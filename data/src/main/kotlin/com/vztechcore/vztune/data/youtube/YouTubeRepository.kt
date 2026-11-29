@@ -100,6 +100,7 @@ class YouTubeRepository @Inject constructor(
     private val ytShortContinuations = mutableMapOf<String, String?>()
     private val ytChannelVideoContinuations = mutableMapOf<String, String?>()
     private val ytChannelPlaylistContinuations = mutableMapOf<String, String?>()
+    private val ytChannelShortsContinuations = mutableMapOf<String, String?>()
     private val videoSearches = mutableMapOf<String, VideoSearchSession>()
     private val playlistSearches = mutableMapOf<String, PlaylistSearchSession>()
     private val shortSearches = mutableMapOf<String, VideoSearchSession>()
@@ -155,6 +156,25 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }.getOrDefault(emptyList())
     }
 
+    // FIX edit-6 - Shorts do canal ganha Buscar mais igual videos/playlists.
+    fun hasMoreChannelShorts(channelId: String): Boolean {
+        if (ytChannelShortsContinuations[channelId] != null) return true
+        return ytChannelShortsContinuations.entries.any { (k, v) -> v != null && (k == channelId || channelId.contains(k) || k.contains(channelId)) }
+    }
+
+    suspend fun loadMoreChannelShorts(channelId: String, pageSize: Int = 100): List<Track> = withContext(Dispatchers.IO) {
+        val ytCont = ytChannelShortsContinuations[channelId]
+            ?: ytChannelShortsContinuations.entries.firstOrNull { (k, v) -> v != null && (channelId.contains(k) || k.contains(channelId)) }?.value
+            ?: return@withContext emptyList()
+        runCatching {
+            val json = InnerTubeYouTube.browseContinuation(ytCont)
+            val (items, next) = YouTubeChannelParser.parseShortsContinuation(json)
+            ytChannelShortsContinuations[channelId] = next
+            if (items.isNotEmpty() || next != null) return@withContext items.distinctBy { it.id }.take(pageSize)
+        }.onFailure { Log.w(TAG, "InnerTube loadMoreChannelShorts failed: ${it.message}") }
+        emptyList()
+    }
+
     fun resetSession() {
         channelVideoSessions.clear()
         channelPlaylistSessions.clear()
@@ -166,6 +186,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         ytShortContinuations.clear()
         ytChannelVideoContinuations.clear()
         ytChannelPlaylistContinuations.clear()
+        ytChannelShortsContinuations.clear()
     }
 
     /** Canal do YouTube (não-artista do YT Music): vídeos que ele postou. */
@@ -1308,7 +1329,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                     videos += parsed.tracks
                     videosCont = parsed.continuation
                     var pages = 1
-                    while (videos.size < 1000 && videosCont != null && pages < 10) {
+                    while (videos.size < 200 && videosCont != null && pages < 10) {
                         val token = videosCont ?: break
                         if (!seenTokens.add(token)) break
                         val cj = InnerTubeYouTube.browseContinuation(token)
@@ -1328,7 +1349,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                         videos += parsed.tracks
                         videosCont = parsed.continuation
                         var pages = 1
-                        while (videos.size < 1000 && videosCont != null && pages < 10) {
+                        while (videos.size < 200 && videosCont != null && pages < 10) {
                             val token = videosCont ?: break
                             if (!seenTokens.add(token)) break
                             val cj = InnerTubeYouTube.browseContinuation(token)
@@ -1350,7 +1371,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                             videos += parsed.videos
                             videosCont = parsed.videosContinuation
                             var pages = 1
-                            while (videos.size < 1000 && videosCont != null && pages < 10) {
+                            while (videos.size < 200 && videosCont != null && pages < 10) {
                                 val token = videosCont ?: break
                                 if (!seenTokens.add(token)) break
                                 val cj = InnerTubeYouTube.browseContinuation(token)
@@ -1373,7 +1394,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                     shorts += parsed.tracks
                     shortsCont = parsed.continuation
                     var pages = 1
-                    while (shorts.size < 500 && shortsCont != null && pages < 10) {
+                    while (shorts.size < 100 && shortsCont != null && pages < 10) {
                         val token = shortsCont ?: break
                         if (!seenTokens.add(token)) break
                         val cj = InnerTubeYouTube.browseContinuation(token)
@@ -1394,7 +1415,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                             shorts += parsed.shorts
                             shortsCont = parsed.shortsContinuation
                             var pages = 1
-                            while (shorts.size < 500 && shortsCont != null && pages < 10) {
+                            while (shorts.size < 100 && shortsCont != null && pages < 10) {
                                 val token = shortsCont ?: break
                                 if (!seenTokens.add(token)) break
                                 val cj = InnerTubeYouTube.browseContinuation(token)
@@ -1440,7 +1461,7 @@ if (channelName.isNotBlank()) {
                         playlists += parsed.playlists
                         playlistsCont = parsed.playlistsContinuation
                         var pages = 1
-                        while (playlists.size < 200 && playlistsCont != null && pages < 5) {
+                        while (playlists.size < 100 && playlistsCont != null && pages < 5) {
                             val token = playlistsCont ?: break
                             if (!seenTokens.add(token)) break
                             val cj = InnerTubeYouTube.browseContinuation(token)
@@ -1485,6 +1506,9 @@ if (channelName.isNotBlank()) {
                 }
                 // Guarda token restante pro loadMore (se bateu o teto, ainda tem mais)
                 ytChannelVideoContinuations[uc] = videosCont
+                // edit-6: guarda token de shorts tambem, senao Buscar mais de shorts nao aparece
+                ytChannelShortsContinuations[uc] = shortsCont
+                ytChannelShortsContinuations[input] = shortsCont
                 ytChannelVideoContinuations[input] = videosCont
                 // FIX PLAYLISTS V2 - param FIXO NewPipe, nao depende de tabParams da Home.
                 // tabParams pode vir null / errado e ai a aba nunca era nem buscada.
@@ -1498,7 +1522,7 @@ if (channelName.isNotBlank()) {
                     var fixedCont: String? = parsedV2.playlistsContinuation ?: InnerTubeYouTube.findContinuationToken(jsonV2)
                     var seenV2 = mutableSetOf<String>()
                     var pagesV2 = 1
-                    while (playlists.size < 200 && fixedCont != null && pagesV2 < 5) {
+                    while (playlists.size < 100 && fixedCont != null && pagesV2 < 5) {
                         val tokenV2 = fixedCont ?: break
                         if (!seenV2.add(tokenV2)) break
                         val cjV2 = InnerTubeYouTube.browseContinuation(tokenV2)

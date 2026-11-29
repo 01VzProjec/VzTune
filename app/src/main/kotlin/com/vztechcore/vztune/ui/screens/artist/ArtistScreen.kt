@@ -104,6 +104,11 @@ import com.vztechcore.vztune.ui.components.sheets.ProfileOptionsSheet
 import androidx.compose.ui.draw.blur
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.text.LinkifiedText
+import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
+import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.text.VzLoadMoreContent
 import com.vztechcore.vztune.ui.components.text.VzLoadMoreContent
 
 private val RowPadding = PaddingValues(horizontal = 16.dp)
@@ -140,6 +145,8 @@ fun ArtistScreen(
     onSavePlaylistToLibrary: (Playlist) -> Unit = {},
     onLoadMoreChannelVideos: () -> Unit = {},
     onLoadMoreChannelPlaylists: () -> Unit = {},
+    onLoadMoreChannelShorts: () -> Unit = {},
+    onToggleYouTubeSubscribe: () -> Unit = {},
     onProfileClick: (Artist) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -147,6 +154,9 @@ fun ArtistScreen(
     val isCollapsed by rememberHeaderCollapsed(listState)
     val nowPlaying = LocalNowPlaying.current
 var selectedChannelTab by remember(state.initialTab) { mutableStateOf(state.initialTab) }
+    var showLoginGate by remember { mutableStateOf(false) }
+    var showLoginExplainer by remember { mutableStateOf(false) }
+    var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
     var channelVideosSort by remember { mutableStateOf(0) } // 0 = Recentes, 1 = Em alta (mais vistos)
     var channelSort by remember { mutableStateOf(0) } // 0 = Mais recentes, 1 = Em alta, 2 = Mais antigos
     var channelDescExpanded by remember { mutableStateOf(false) }
@@ -201,6 +211,9 @@ var viewerImageUrl by remember { mutableStateOf<String?>(null) }
     // Menu de 3 pontinhos: "Canais/Contas encontradas" + Compartilhar. O primeiro abre a lista de perfis com o mesmo nome.
 shortMenu?.let { sh ->
     val shKey = StoredTrack.from(sh).key
+    if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
+
     ShortsOptionsSheet(
         track = sh,
         isFavorite = shKey in favoriteKeys,
@@ -429,7 +442,14 @@ onClick = { onShortClick(it) },
 onMoreClick = { shortMenu = it },
 )
                                     }
-                                } else {
+                                                                if (state.channelShortsHasMore) {
+                                    item(key = "channel_shorts_load_more") {
+                                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMoreChannelShorts() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                                            VzLoadMoreContent(isLoading = state.isLoadingMoreChannelShorts)
+                                        }
+                                    }
+                                }
+} else {
                                     item(key = "channel_shorts_empty") {
                                         Text(
                                             text = "Nenhum Short encontrado",
@@ -783,15 +803,14 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val followShape = RoundedCornerShape(50)
-            Row(
-                Modifier.height(44.dp).clip(followShape).background(if (state.isFollowing) Color.White.copy(alpha = 0.12f) else Color.Transparent).border(1.dp, Color.White.copy(alpha = 0.35f), followShape).clickable { onFollowClick() }.padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(imageVector = if (state.isFollowing) VzIcons.PersonCheck else VzIcons.PersonAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Text(text = if (state.isFollowing) "Inscrito" else "Inscreva-se", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        }
+            VzSubscribeButton(
+                vzSubscribed = state.isFollowing,
+                ytSubscribed = state.isSubscribedYouTube,
+                hasAccount = VzAuth.isLoggedIn,
+                onVzToggle = { onFollowClick() },
+                onYtClick = { onToggleYouTubeSubscribe() },
+                onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
+            )
         if (!state.debugLog.isNullOrBlank()) {
             TextButton(onClick = { showTempLog = true }, modifier = Modifier.padding(horizontal = 12.dp)) {
                 Text(text = "Ver log temporário", color = Color.White.copy(alpha = 0.65f))

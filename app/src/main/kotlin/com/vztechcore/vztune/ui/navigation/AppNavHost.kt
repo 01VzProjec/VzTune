@@ -462,6 +462,8 @@ onShortClick = { t ->
 },
                             onLoadMoreChannelVideos = vm::loadMoreChannelVideos,
                             onLoadMoreChannelPlaylists = vm::loadMoreChannelPlaylists,
+                            onLoadMoreChannelShorts = vm::loadMoreChannelShorts,
+                            onToggleYouTubeSubscribe = vm::onToggleYouTubeSubscribe,
                             onPlaylistPlayNext = vm::onPlaylistPlayNext,
                             onPlaylistAddToQueue = vm::onPlaylistAddToQueue,
                             onSavePlaylistToLibrary = vm::onSavePlaylistToLibrary,

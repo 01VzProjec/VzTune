@@ -350,8 +350,10 @@ class MusicRepository @Inject constructor(
     suspend fun getYouTubePlaylistTracks(playlistId: String): List<Track> = runCatching { youTubeRepository.getYouTubePlaylistTracks(playlistId) }.getOrDefault(emptyList())
     fun hasMoreChannelVideos(channelId: String): Boolean = youTubeRepository.hasMoreChannelVideos(channelId)
     fun hasMoreChannelPlaylists(channelId: String): Boolean = youTubeRepository.hasMoreChannelPlaylists(channelId)
+    fun hasMoreChannelShorts(channelId: String): Boolean = youTubeRepository.hasMoreChannelShorts(channelId)
     suspend fun loadMoreChannelVideos(channelId: String, pageSize: Int = 500): List<Track> = runCatching { youTubeRepository.loadMoreChannelVideos(channelId, pageSize) }.getOrDefault(emptyList())
     suspend fun loadMoreChannelPlaylists(channelId: String, pageSize: Int = 500): List<com.vztechcore.vztune.core.domain.music.Playlist> = runCatching { youTubeRepository.loadMoreChannelPlaylists(channelId, pageSize) }.getOrDefault(emptyList())
+    suspend fun loadMoreChannelShorts(channelId: String, pageSize: Int = 100): List<Track> = runCatching { youTubeRepository.loadMoreChannelShorts(channelId, pageSize) }.getOrDefault(emptyList())
 
     // =====================================================================
     //  Perfis: canal do YouTube x artista do YT Music

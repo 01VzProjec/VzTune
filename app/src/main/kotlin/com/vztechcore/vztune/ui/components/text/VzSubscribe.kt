@@ -84,7 +84,7 @@ fun VzLoadingDots() {
         var n = 1
         while (true) {
             dots = ".".repeat(n)
-            delay(350)
+            delay(150)
             n = if (n >= 3) 1 else n + 1
         }
     }

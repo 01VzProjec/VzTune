@@ -351,22 +351,14 @@ fun ShortsScreen(
                         modifier = Modifier.weight(1f, fill = false).clickable { onOpenChannel() },
                     )
                     Spacer(Modifier.width(10.dp))
-                    Box(
-                        Modifier.height(32.dp).clip(RoundedCornerShape(50))
-                            .background(if (state.isFollowing) Color.White.copy(alpha = 0.15f) else Color.Transparent)
-                            .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(50))
-                            .clickable { onToggleFollow() }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (state.isFollowing) "Inscrito" else "Inscreva-se",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                    VzSubscribeButton(
+                        vzSubscribed = state.isFollowing,
+                        ytSubscribed = ytSubscribed,
+                        hasAccount = VzAuth.isLoggedIn,
+                        onVzToggle = { onToggleFollow() },
+                        onYtClick = { ytSubscribed = !ytSubscribed },
+                        onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
+                    )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = currentTrack.title,

@@ -92,7 +92,8 @@ initialTab = route.initialTab,
                             about = channel.about,
                             isYouTubeChannel = true,
                             channelVideosHasMore = musicRepository.hasMoreChannelVideos(route.id), isLoadingMoreChannelVideos = false,
-                            channelPlaylistsHasMore = musicRepository.hasMoreChannelPlaylists(route.id), isLoadingMoreChannelPlaylists = false,
+                            channelPlaylistsHasMore = musicRepository.hasMoreChannelPlaylists(route.id),
+                            channelShortsHasMore = musicRepository.hasMoreChannelShorts(route.id), isLoadingMoreChannelShorts = false, isLoadingMoreChannelPlaylists = false,
                         )
                     }
                     return@launch
@@ -200,6 +201,31 @@ initialTab = route.initialTab,
                 )
             }
         }
+    }
+
+    // edit-6 - Buscar mais Shorts: proxima pagina, soma na mesma lista.
+    fun loadMoreChannelShorts() {
+        val state = _uiState.value
+        if (state.isLoadingMoreChannelShorts) return
+        if (!state.channelShortsHasMore) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMoreChannelShorts = true) }
+            val more = runCatching { musicRepository.loadMoreChannelShorts(route.id) }.getOrDefault(emptyList())
+            val current = _uiState.value.shorts
+            val merged = (current + more).distinctBy { it.id }
+            _uiState.update {
+                it.copy(
+                    shorts = merged,
+                    channelShortsHasMore = musicRepository.hasMoreChannelShorts(route.id),
+                    isLoadingMoreChannelShorts = false,
+                )
+            }
+        }
+    }
+
+    // edit-6 - Inscreva-se no YouTube (local, gate de login feito na UI). FASE 2: chama InnerTube logado.
+    fun onToggleYouTubeSubscribe() {
+        _uiState.update { it.copy(isSubscribedYouTube = !it.isSubscribedYouTube) }
     }
 
     fun onVideoClick(track: Track) {

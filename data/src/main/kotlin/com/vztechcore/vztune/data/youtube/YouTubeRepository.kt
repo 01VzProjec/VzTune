@@ -1975,7 +1975,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
     private val commentsNextPage = mutableMapOf<String, Page?>()
     private val commentsSessions = mutableMapOf<String, org.schabi.newpipe.extractor.comments.CommentsExtractor>()
 
-    private fun commentsInfoToYt(item: CommentsInfoItem): YtComment {
+    private fun commentsInfoToYt(item: CommentsInfoItem, index: Int = 0, videoId: String = ""): YtComment {
         val text = try { item.name.orEmpty() } catch (_: Exception) { "" }
         val handleRaw = try { item.uploaderName.orEmpty() } catch (_: Exception) { "" }
         val handle = if (handleRaw.startsWith("@")) handleRaw else if (handleRaw.isNotBlank()) "@" + handleRaw else "@usuario"
@@ -1983,7 +1983,11 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val time = try { item.textualUploadDate.orEmpty().ifBlank { "" } } catch (_: Exception) { "" }
         val likes = try { item.likeCount.toLong().coerceAtLeast(0L) } catch (_: Exception) { 0L }
         val replies = try { item.replyCount.coerceAtLeast(0) } catch (_: Exception) { 0 }
-        val id = try { item.url.orEmpty().ifBlank { text.hashCode().toString() } } catch (_: Exception) { text.hashCode().toString() }
+        // FIX crash Key already used: item.url de comentario E A URL DO VIDEO, igual pra todos.
+        // Id tem que ser unico por comentario: videoId + indice + hash do conteudo.
+        val contentHash = (handle + "|" + text + "|" + time).hashCode()
+        val id = if (videoId.isNotBlank()) "${videoId}_c${index}_${contentHash}" else "c${index}_${contentHash}"
+    
         return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies)
     }
 
@@ -1994,7 +1998,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             ex.fetchPage()
             if (ex.isCommentsDisabled) return@withContext YtCommentsPage(emptyList(), false, disabled = true)
             val initial = ex.initialPage
-            val items = initial.items.filterIsInstance<CommentsInfoItem>().map { commentsInfoToYt(it) }.take(pageSize)
+            val items = initial.items.filterIsInstance<CommentsInfoItem>().mapIndexed { idx, it -> commentsInfoToYt(it, idx, videoId) }.distinctBy { it.id }.take(pageSize)
             commentsSessions[videoId] = ex
             commentsNextPage[videoId] = initial.nextPage
             YtCommentsPage(items, initial.nextPage != null, totalCount = runCatching { ex.commentsCount }.getOrNull()?.takeIf { it > 0 })
@@ -2009,7 +2013,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val next = commentsNextPage[videoId] ?: return@withContext YtCommentsPage(emptyList(), false)
         return@withContext runCatching {
             val page = ex.getPage(next)
-            val items = page.items.filterIsInstance<CommentsInfoItem>().map { commentsInfoToYt(it) }.take(pageSize)
+            val items = page.items.filterIsInstance<CommentsInfoItem>().mapIndexed { idx, it -> commentsInfoToYt(it, idx + 1000, videoId) }.distinctBy { it.id }.take(pageSize)
             commentsNextPage[videoId] = page.nextPage
             YtCommentsPage(items, page.nextPage != null)
         }.getOrElse { e ->

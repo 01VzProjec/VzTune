@@ -72,6 +72,7 @@ data class ShortsUiState(
     val commentsError: String? = null,
     val hasMoreComments: Boolean = false,
     val commentsVideoId: String? = null,
+    val commentsTotalCount: Long? = null,
 )
 
 /**
@@ -366,17 +367,35 @@ class ShortsViewModel @Inject constructor(
                 _state.update { it.copy(isCommentsLoading = false, commentsError = "Nao deu pra carregar os comentarios") }
                 return@launch
             }
-            _state.update { it.copy(isCommentsLoading = false, comments = page.comments, hasMoreComments = page.hasMore, commentsError = null) }
+            _state.update { it.copy(isCommentsLoading = false, comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsError = null, commentsTotalCount = page.totalCount ?: it.commentsTotalCount) }
         }
     }
 
-    fun loadMoreComments() {
+        /** Busca total de comentarios + 1a pagina em background quando o Short assenta.
+      *  Assim o numero aparece abaixo do icone SEM abrir a sheet, e quando abrir ja ta em cache.
+      *  Nao mexe em isCommentsLoading pra nao mostrar spinner na tela do Short. */
+    fun prefetchCommentsCount(videoId: String) {
+        val st = _state.value
+        if (st.commentsVideoId == videoId && st.commentsTotalCount != null && st.comments.isNotEmpty()) return
+        viewModelScope.launch {
+            val page = runCatching { musicRepository.getVideoComments(videoId) }.getOrNull() ?: return@launch
+            // So atualiza se ainda for o mesmo video que esta na tela
+            if (_state.value.index !in items.indices) return@launch
+            if (items.getOrNull(_state.value.index)?.id != videoId) return@launch
+            _state.update { cur ->
+                if (cur.commentsVideoId == videoId && cur.comments.isNotEmpty()) cur.copy(commentsTotalCount = page.totalCount ?: cur.commentsTotalCount)
+                else cur.copy(comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsVideoId = videoId, commentsTotalCount = page.totalCount ?: cur.commentsTotalCount)
+            }
+        }
+    }
+
+fun loadMoreComments() {
         val vid = _state.value.commentsVideoId ?: return
         if (!_state.value.hasMoreComments || _state.value.isCommentsLoading) return
         _state.update { it.copy(isCommentsLoading = true) }
         viewModelScope.launch {
             val page = musicRepository.getMoreVideoComments(vid)
-            _state.update { it.copy(isCommentsLoading = false, comments = it.comments + page.comments, hasMoreComments = page.hasMore) }
+            _state.update { st -> val seen = st.comments.map { c -> c.id }.toSet(); val fresh = page.comments.filter { c -> c.id !in seen }; st.copy(isCommentsLoading = false, comments = st.comments + fresh, hasMoreComments = page.hasMore, commentsTotalCount = page.totalCount ?: st.commentsTotalCount) }
         }
     }
 
@@ -404,6 +423,7 @@ selectedQuality = pickStream(cached?.streams.orEmpty(), _state.value.qualityMode
         }
 loadJob?.cancel()
 prefetchAround(index)
+        prefetchCommentsCount(track.id)
 if (cached != null) {
 playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
             if (isFastOnly(cached)) {

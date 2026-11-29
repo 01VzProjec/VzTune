@@ -312,7 +312,7 @@ fun ShortsScreen(
                 )
                 ShortActionLabeled(
                     icon = VzIcons.Comment,
-                    label = state.info?.commentCount?.let { formatPlainCount(it) } ?: "",
+                    label = (state.commentsTotalCount ?: state.info?.commentCount)?.let { formatPlainCount(it) } ?: "",
                 ) {
                     showComments = true
                 }
@@ -403,7 +403,7 @@ fun ShortsScreen(
 
 
     if (showComments) {
-        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = state.info?.commentCount?.let { formatPlainCount(it) } ?: "", comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
+        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = (state.commentsTotalCount ?: state.info?.commentCount)?.let { formatPlainCount(it) } ?: "", comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
     }
     if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
     if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }

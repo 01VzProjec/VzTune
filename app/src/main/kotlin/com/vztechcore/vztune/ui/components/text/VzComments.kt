@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -110,7 +111,7 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                 Text("Nenhum comentario ainda. Seja o primeiro!", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(16.dp))
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    items(sorted, key = { it.id }) { comment ->
+                    itemsIndexed(sorted, key = { idx, c -> c.id + "#" + idx }) { _, comment ->
                         VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
                         if (comment.replies.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp)) {
@@ -179,7 +180,7 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                 Text("Nenhum comentario ainda. Seja o primeiro!", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(16.dp))
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    items(sorted, key = { it.id }) { comment ->
+                    itemsIndexed(sorted, key = { idx, c -> c.id + "#" + idx }) { _, comment ->
                         VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
                         if (comment.replies.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp)) {

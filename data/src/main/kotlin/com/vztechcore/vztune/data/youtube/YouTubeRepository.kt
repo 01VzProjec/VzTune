@@ -636,6 +636,43 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return s
     }
 
+    // ================= FIX AUDIO ORIGINAL PT-BR =================
+    // JazzGhost, Athos e outros canais BR tem 2 faixas: original PT e dublada EN.
+    // Antes: escolhia pelo maior bitrate, e a dublagem EN vencia.
+    // Agora: score por lingua e original, bitrate so desempatar.
+    // Score: ORIGINAL +100, portugues +80, id pt +60, default +20, id 0 +20, id .4 +10
+    // Penalidade: english/ingles -80, id en -60, dub sem original -40
+    private fun scoreInnerTubeAudioFormat(track: org.json.JSONObject?): Int {
+        if (track == null) return 0
+        val id = track.optString("id").orEmpty().lowercase()
+        val display = track.optString("displayName").orEmpty().lowercase()
+        val isDefault = track.optBoolean("audioIsDefault", false)
+        var score = 0
+        if (display.contains("original")) score += 100
+        if (display.contains("portugu")) score += 80
+        if (id.startsWith("pt")) score += 60
+        if (id == "0" || id == "pt-br" || id == "pt") score += 20
+        if (isDefault) score += 20
+        if (id.endsWith(".4")) score += 10
+        if (display.contains("english") || display.contains("ingles")) score -= 80
+        if (id.startsWith("en")) score -= 60
+        if (display.contains("dub") && !display.contains("original")) score -= 40
+        return score
+    }
+
+    private fun scoreNewPipeAudio(s: AudioStream): Int {
+        var v = 0
+        val type = runCatching { s.audioTrackType?.name }.getOrNull().orEmpty()
+        val lang = runCatching { s.audioLocale?.language }.getOrNull().orEmpty().lowercase()
+        val trackId = runCatching { s.audioTrackId }.getOrNull().orEmpty().lowercase()
+        if (type == "ORIGINAL") v += 100
+        if (lang == "pt" || lang.startsWith("pt")) v += 80
+        if (trackId.startsWith("pt")) v += 60
+        if (lang == "en" || trackId.startsWith("en")) v -= 80
+        if (type == "DUBBED" || type == "DESCRIPTIVE") v -= 40
+        return v
+    }
+
     // ================= STREAM RESOLUTION =================
 
     suspend fun getStreamUrl(
@@ -650,6 +687,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             val streaming = playerJson.optJSONObject("streamingData")
             val adaptive = streaming?.optJSONArray("adaptiveFormats")
             var bestUrl: String? = null
+            var bestScore = -1000
             var bestBitrate = -1L
             if (adaptive != null) {
                 for (i in 0 until adaptive.length()) {
@@ -657,8 +695,10 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                     val mime = f.optString("mimeType")
                     if (!mime.contains("audio")) continue
                     val bitrate = f.optLong("bitrate", 0)
-                    val url = f.optString("url").takeIf { it.isNotBlank() }
-                    if (url != null && bitrate > bestBitrate) {
+                    val url = f.optString("url").takeIf { it.isNotBlank() } ?: continue
+                    val score = scoreInnerTubeAudioFormat(f.optJSONObject("audioTrack"))
+                    if (score > bestScore || (score == bestScore && bitrate > bestBitrate)) {
+                        bestScore = score
                         bestBitrate = bitrate
                         bestUrl = url
                     }
@@ -737,6 +777,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             val adaptive5 = streaming5?.optJSONArray("adaptiveFormats")
             var bestItag: String? = null
             var bestMime: String? = null
+            var bestScore5 = -1000
             var bestBitrate5 = -1L
             if (adaptive5 != null) {
                 for (i in 0 until adaptive5.length()) {
@@ -744,7 +785,9 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                     val mime = f.optString("mimeType")
                     if (!mime.contains("audio")) continue
                     val bitrate = f.optLong("bitrate", 0)
-                    if (bitrate > bestBitrate5) {
+                    val score5 = scoreInnerTubeAudioFormat(f.optJSONObject("audioTrack"))
+                    if (score5 > bestScore5 || (score5 == bestScore5 && bitrate > bestBitrate5)) {
+                        bestScore5 = score5
                         bestBitrate5 = bitrate
                         bestItag = f.optString("itag").takeIf { it.isNotBlank() }
                         bestMime = mime
@@ -770,8 +813,9 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             extractor.fetchPage()
 
             val audio = extractor.audioStreams
-                .filter { it.averageBitrate > 0 }
-                .maxByOrNull { it.averageBitrate }
+                .filter { !it.content.isNullOrBlank() }
+                .sortedWith(compareByDescending<AudioStream> { scoreNewPipeAudio(it) }.thenByDescending { it.averageBitrate })
+                .firstOrNull()
                 ?: extractor.audioStreams.firstOrNull()
                 ?: return@runCatching null
 
@@ -794,8 +838,9 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
 
         val audioStreams = extractor.audioStreams
         val bestAudio: AudioStream? = audioStreams
-            .filter { it.averageBitrate > 0 }
-            .maxByOrNull { it.averageBitrate }
+            .filter { !it.content.isNullOrBlank() }
+            .sortedWith(compareByDescending<AudioStream> { scoreNewPipeAudio(it) }.thenByDescending { it.averageBitrate })
+            .firstOrNull()
             ?: audioStreams.firstOrNull()
         if (bestAudio?.content?.isNotBlank() == true) return bestAudio.content
 
@@ -1915,11 +1960,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val list = np?.audioStreams?.filter { !it.content.isNullOrBlank() } ?: return@runCatching null
         if (list.isEmpty()) return@runCatching null
         fun score(s: AudioStream): Int {
-            var v = 0
-            if (runCatching { s.audioTrackType?.name }.getOrNull() == "ORIGINAL") v += 4
-            if (runCatching { s.audioLocale?.language }.getOrNull() == "pt") v += 4
-            if (runCatching { s.audioTrackId }.getOrNull().orEmpty().startsWith("pt")) v += 2
-            return v
+            return scoreNewPipeAudio(s)
         }
         list.sortedWith(compareByDescending<AudioStream> { score(it) }.thenByDescending { it.averageBitrate }).first().content
     }.getOrNull()
@@ -1935,11 +1976,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             if (!f.optString("mimeType").contains("audio")) continue
             val url = f.optString("url").takeIf { it.isNotBlank() } ?: continue
             val track = f.optJSONObject("audioTrack")
-            val id = track?.optString("id").orEmpty()
-            var score = 0
-            if (id.startsWith("pt")) score += 4
-            if (track?.optBoolean("audioIsDefault", false) == true) score += 2
-            if (id.endsWith(".4")) score += 2
+            val score = scoreInnerTubeAudioFormat(track)
             val br = f.optLong("bitrate", 0)
             if (score > bestScore || (score == bestScore && br > bestBr)) { bestScore = score; bestBr = br; best = url }
         }

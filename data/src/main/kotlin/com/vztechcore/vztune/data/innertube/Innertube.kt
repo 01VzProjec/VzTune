@@ -55,7 +55,7 @@ object InnerTube {
             put("client", JSONObject().apply {
                 put("clientName", client.name)
                 put("clientVersion", client.version)
-                put("hl", "pt")
+                put("hl", "pt-BR")
                 put("gl", "BR")
             })
         })

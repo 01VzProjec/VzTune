@@ -34,6 +34,7 @@ class NewPipeDownloader @Inject constructor() : Downloader() {
             .method(request.httpMethod(), requestBody)
             .url(request.url())
             .addHeader("User-Agent", USER_AGENT)
+            .addHeader("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.1")
 
         request.headers().forEach { (name, values) ->
             values.forEach { value -> requestBuilder.addHeader(name, value) }

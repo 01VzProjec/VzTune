@@ -73,7 +73,7 @@ object InnerTubeYouTube {
             put("client", JSONObject().apply {
                 put("clientName", client.name)
                 put("clientVersion", client.version)
-                put("hl", "pt")
+                put("hl", "pt-BR")
                 put("gl", "BR")
                 visitorData?.takeIf { it.isNotBlank() }?.let { put("visitorData", it) }
             })

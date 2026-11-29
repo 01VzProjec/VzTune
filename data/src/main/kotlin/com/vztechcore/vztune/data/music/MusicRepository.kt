@@ -73,6 +73,12 @@ class MusicRepository @Inject constructor(
     /** Shorts: streams de video + detalhes (views, likes, descricao, data, avatar). */
     suspend fun getShortStreamsFast(videoId: String): List<YouTubeRepository.ShortVideoStream> =
         runCatching { youTubeRepository.getShortStreamsFast(videoId) }.getOrDefault(emptyList())
+    /** Comentarios reais via NewPipe CommentsExtractor, SEM conta. Delega pro YouTubeRepository. */
+    suspend fun getVideoComments(videoId: String, pageSize: Int = 30) =
+        runCatching { youTubeRepository.getVideoComments(videoId, pageSize) }.getOrDefault(YouTubeRepository.YtCommentsPage(emptyList(), false))
+    suspend fun getMoreVideoComments(videoId: String, pageSize: Int = 30) =
+        runCatching { youTubeRepository.getMoreVideoComments(videoId, pageSize) }.getOrDefault(YouTubeRepository.YtCommentsPage(emptyList(), false))
+
     suspend fun getShortPlaybackInfo(videoId: String) =
         runCatching { youTubeRepository.getShortPlaybackInfo(videoId) }.getOrNull()
     /** Sugestões de busca — delegate direto pro YTMusic. */

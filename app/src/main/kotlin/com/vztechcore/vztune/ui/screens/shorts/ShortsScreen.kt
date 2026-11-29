@@ -98,6 +98,10 @@ fun ShortsScreen(
     onToggleFavorite: () -> Unit,
     onToggleFollow: () -> Unit,
     onOpenChannel: () -> Unit,
+    onRetry: () -> Unit = {},
+    onLoadComments: (String) -> Unit = {},
+    onLoadMoreComments: () -> Unit = {},
+    onRetryComments: () -> Unit = {},
 ) {
     val context = LocalContext.current
     if (state.items.isEmpty()) {
@@ -152,6 +156,10 @@ fun ShortsScreen(
         label = "shortsDescPad",
     )
 
+    // Abriu comentarios -> carrega reais via NewPipe, nao sample.
+    LaunchedEffect(showComments) {
+        if (showComments) onLoadComments(currentTrack.id)
+    }
     val gestureModifier = Modifier
         .pointerInput(Unit) {
             detectTapGestures(
@@ -260,11 +268,12 @@ fun ShortsScreen(
                 modifier = Modifier.align(Alignment.Center).size(34.dp),
             )
         }
-        if (!state.isLoading && state.info == null && state.items.isNotEmpty()) {
+        // Erro real do player OU sem info: mostra motivo + Tentar de novo que limpa cache e recarrega (retryCurrent).
+        if ((!state.isLoading && state.info == null && state.items.isNotEmpty()) || state.playerError != null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Video nao carregou", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+                Text(state.playerError ?: "Video nao carregou", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { onPageSettled(pagerState.settledPage) }.padding(horizontal = 18.dp, vertical = 10.dp)) { Text("Tentar de novo", color = Color.Black, fontWeight = FontWeight.Bold) }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { onRetry() }.padding(horizontal = 18.dp, vertical = 10.dp)) { Text("Tentar de novo", color = Color.Black, fontWeight = FontWeight.Bold) }
             }
         }
 
@@ -393,7 +402,7 @@ fun ShortsScreen(
 
 
     if (showComments) {
-        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = state.info?.commentCount?.let { formatPlainCount(it) } ?: "", comments = sampleCommentsFor(currentTrack.id), onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
+        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = state.info?.commentCount?.let { formatPlainCount(it) } ?: "", comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
     }
     if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
     if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }

@@ -23,6 +23,8 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import com.vztechcore.vztune.data.innertube.InnerTubeYouTube
 import java.time.OffsetDateTime
 import org.schabi.newpipe.extractor.localization.DateWrapper
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
+import org.schabi.newpipe.extractor.Page
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -473,10 +475,15 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
     // FIX9_ALL - Quando a busca ja veio filtrada pra Shorts, TODO item E Shorts.
     // Nao filtra por /shorts/ nem por duracao: o NewPipe devolve Shorts com URL watch?v=
     // mesmo filtrado, e o FIX8 jogava tudo fora por causa disso.
+    // NewPipe oficial: StreamInfoItem.isShortFormContent() e o sinal que o app NewPipe usa pra dizer que e Short.
+    // Antes: pegava TUDO (video normal junto). Agora: se o NewPipe marcou como Short, aceita; senao, cai pros outros parsers.
     private fun parseShortItemsAll(items: List<InfoItem>): List<SearchHit.ShortHit> {
+        // Dedup por videoId + mantem ordem do YouTube (nao reordena, igual NewPipe)
+        val seen = mutableSetOf<String>()
         return items.filterIsInstance<StreamInfoItem>().mapNotNull { stream ->
             val rawUrl = stream.url ?: return@mapNotNull null
             val videoId = extractVideoId(rawUrl) ?: return@mapNotNull null
+            if (!seen.add(videoId)) return@mapNotNull null
             SearchHit.ShortHit(
                 Track(
                     id = videoId,
@@ -511,10 +518,11 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
     private fun parseShortItemsLoose(items: List<InfoItem>): List<SearchHit.ShortHit> {
         return items.filterIsInstance<StreamInfoItem>().mapNotNull { stream ->
             val rawUrl = stream.url ?: return@mapNotNull null
+            // Sinal oficial NewPipe primeiro, depois URL /shorts/, depois duracao curta 1..65s (fallback)
+            val isShortForm = runCatching { stream.isShortFormContent }.getOrDefault(false)
             val isShortsUrl = rawUrl.contains("/shorts/")
-            // Fallback: video curto (1s a 65s) com URL de watch pode ser Shorts que o YouTube devolveu como video normal.
             val isShortDuration = stream.duration in 1..65
-            if (!isShortsUrl && !isShortDuration) return@mapNotNull null
+            if (!isShortForm && !isShortsUrl && !isShortDuration) return@mapNotNull null
             val videoId = extractVideoId(rawUrl) ?: return@mapNotNull null
             SearchHit.ShortHit(
                 Track(
@@ -1960,6 +1968,57 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         list.distinctBy { it.id }.take(50)
     }
 
+    // ================= COMENTARIOS REAIS - NewPipe CommentsExtractor, SEM conta =================
+    // Mesmo sistema do app NewPipe (github.com/teamnewpipe/newpipe):
+    // ServiceList.YouTube.getCommentsExtractor("https://www.youtube.com/watch?v=ID") -> fetchPage() -> initialPage / getPage(next)
+    // CommentsInfoItem: name = texto, uploaderName, uploaderAvatars, textualUploadDate, likeCount, replyCount
+    // Nao precisa conta, nao precisa API key. Paginacao via Page guardada aqui por videoId.
+    private val commentsNextPage = mutableMapOf<String, Page?>()
+    private val commentsSessions = mutableMapOf<String, org.schabi.newpipe.extractor.comments.CommentsExtractor>()
+
+    private fun commentsInfoToYt(item: CommentsInfoItem): YtComment {
+        val text = try { item.name.orEmpty() } catch (_: Exception) { "" }
+        val handleRaw = try { item.uploaderName.orEmpty() } catch (_: Exception) { "" }
+        val handle = if (handleRaw.startsWith("@")) handleRaw else if (handleRaw.isNotBlank()) "@" + handleRaw else "@usuario"
+        val avatar = try { item.uploaderAvatars.lastOrNull()?.url } catch (_: Exception) { null }
+        val time = try { item.textualUploadDate.orEmpty().ifBlank { "" } } catch (_: Exception) { "" }
+        val likes = try { item.likeCount.toLong().coerceAtLeast(0L) } catch (_: Exception) { 0L }
+        val replies = try { item.replyCount.coerceAtLeast(0) } catch (_: Exception) { 0 }
+        val id = try { item.url.orEmpty().ifBlank { text.hashCode().toString() } } catch (_: Exception) { text.hashCode().toString() }
+        return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies)
+    }
+
+    suspend fun getVideoComments(videoId: String, pageSize: Int = 30): YtCommentsPage = withContext(Dispatchers.IO) {
+        if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext YtCommentsPage(emptyList(), false)
+        return@withContext runCatching {
+            val ex = ServiceList.YouTube.getCommentsExtractor("https://www.youtube.com/watch?v=$videoId")
+            ex.fetchPage()
+            if (ex.isCommentsDisabled) return@withContext YtCommentsPage(emptyList(), false, disabled = true)
+            val initial = ex.initialPage
+            val items = initial.items.filterIsInstance<CommentsInfoItem>().map { commentsInfoToYt(it) }.take(pageSize)
+            commentsSessions[videoId] = ex
+            commentsNextPage[videoId] = initial.nextPage
+            YtCommentsPage(items, initial.nextPage != null, totalCount = runCatching { ex.commentsCount }.getOrNull()?.takeIf { it > 0 })
+        }.getOrElse { e ->
+            Log.w(TAG, "getVideoComments failed for $videoId: ${e.message}")
+            YtCommentsPage(emptyList(), false)
+        }
+    }
+
+    suspend fun getMoreVideoComments(videoId: String, pageSize: Int = 30): YtCommentsPage = withContext(Dispatchers.IO) {
+        val ex = commentsSessions[videoId] ?: return@withContext getVideoComments(videoId, pageSize)
+        val next = commentsNextPage[videoId] ?: return@withContext YtCommentsPage(emptyList(), false)
+        return@withContext runCatching {
+            val page = ex.getPage(next)
+            val items = page.items.filterIsInstance<CommentsInfoItem>().map { commentsInfoToYt(it) }.take(pageSize)
+            commentsNextPage[videoId] = page.nextPage
+            YtCommentsPage(items, page.nextPage != null)
+        }.getOrElse { e ->
+            Log.w(TAG, "getMoreVideoComments failed for $videoId: ${e.message}")
+            YtCommentsPage(emptyList(), false)
+        }
+    }
+
     // ================= SHORTS (tela cheia) =================
     /** Stream de video pra tela Shorts. [audioUrl] != null = video-only que precisa merge com audio. */
     data class ShortVideoStream(val url: String, val qualityLabel: String, val height: Int, val audioUrl: String? = null)
@@ -1975,6 +2034,25 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val durationSeconds: Long = 0L,
         val publishDateText: String? = null,
         val commentCount: Long? = null,
+    )
+
+    /** Comentario real do YouTube via NewPipe CommentsExtractor, SEM conta. Igual app NewPipe. */
+    data class YtComment(
+        val id: String,
+        val avatarUrl: String?,
+        val handle: String,
+        val text: String,
+        val timeLabel: String,
+        val likeCount: Long,
+        val replyCount: Int = 0,
+        val replies: List<YtComment> = emptyList(),
+    )
+    /** Pagina de comentarios: nextPage e opaco (Page do NewPipe serializado como string nao da, entao guardamos sessao no repo). */
+    data class YtCommentsPage(
+        val comments: List<YtComment>,
+        val hasMore: Boolean,
+        val totalCount: Int? = null,
+        val disabled: Boolean = false,
     )
 
     private val shortMonths = listOf("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez")
@@ -2039,7 +2117,40 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
 
     /** Fast-path: so InnerTube, sem NewPipe. Toca quase instantaneo igual o YouTube. */
     suspend fun getShortStreamsFast(videoId: String): List<ShortVideoStream> = withContext(Dispatchers.IO) {
-        runCatching { buildInnerTubeStreams(InnerTubeYouTube.player(videoId), null) }.getOrDefault(emptyList())
+        // 1) InnerTube rapido (1 request) - quando funciona, toca na hora.
+        val fromIt = runCatching { buildInnerTubeStreams(InnerTubeYouTube.player(videoId), null) }.getOrDefault(emptyList())
+        if (fromIt.isNotEmpty()) return@withContext fromIt
+        // 2) Fallback NewPipe - mesmo sistema do app NewPipe, SEM conta.
+        // Sem isso, quando InnerTube volta 403 / sem formats, o Short ficava preto e Tentar de novo repetia o mesmo vazio.
+        if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext emptyList()
+        return@withContext runCatching {
+            val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            ex.fetchPage()
+            val out = mutableListOf<ShortVideoStream>()
+            val npAudio = pickBestAudio(ex)
+            runCatching {
+                ex.videoStreams.forEach { s ->
+                    val u = s.content
+                    if (!u.isNullOrBlank()) {
+                        val res = s.resolution.orEmpty()
+                        val h = res.removeSuffix("p").toIntOrNull() ?: 0
+                        out += ShortVideoStream(u, res.ifBlank { "Auto" }, h)
+                    }
+                }
+            }
+            runCatching {
+                ex.videoOnlyStreams.forEach { s ->
+                    val u = s.content
+                    if (!u.isNullOrBlank() && npAudio != null) {
+                        val res = s.resolution.orEmpty()
+                        val h = res.removeSuffix("p").toIntOrNull() ?: 0
+                        out += ShortVideoStream(u, res.ifBlank { "Auto" }, h, npAudio)
+                    }
+                }
+            }
+            runCatching { ex.hlsUrl?.takeIf { it.isNotBlank() }?.let { out += ShortVideoStream(it, "Auto (HLS)", 0) } }
+            out.sortedByDescending { it.height }
+        }.getOrDefault(emptyList())
     }
 
     /** Contagem de comentarios via next (commentsEntryPointHeaderRenderer.commentCount). */

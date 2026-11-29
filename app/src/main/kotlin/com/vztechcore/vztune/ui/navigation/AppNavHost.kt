@@ -508,6 +508,10 @@ composable<Routes.Shorts> {
 onQualityModeSelect = vm::selectQualityMode,
             onToggleFavorite = vm::toggleFavorite,
             onToggleFollow = vm::toggleFollow,
+            onRetry = vm::retryCurrent,
+            onLoadComments = vm::loadComments,
+            onLoadMoreComments = vm::loadMoreComments,
+            onRetryComments = vm::retryComments,
             onOpenChannel = {
                 navController.navigate(
                     Routes.Artist(

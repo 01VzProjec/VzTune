@@ -43,6 +43,7 @@ import com.vztechcore.vztune.ui.icons.actions.ThumbUpOutline
 
 data class VzComment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<VzComment> = emptyList(), val isLiked: Boolean = false)
 
+// APENAS FALLBACK - comentarios reais agora vem de YouTubeRepository.getVideoComments via NewPipe. Mantido pra nao quebrar preview / teste.
 fun sampleCommentsFor(videoId: String): List<VzComment> {
     return listOf(
         VzComment("c1", null, "@jazzghost", "Esse Short ficou muito bom! Quem mais veio pelo VzTune? https://youtube.com", "ha 2 horas", 128, replies = listOf(
@@ -55,6 +56,85 @@ fun sampleCommentsFor(videoId: String): List<VzComment> {
 }
 
 enum class VzCommentSort { RECENT, TOP }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<VzComment>, isLoading: Boolean, hasMore: Boolean, onLoadMore: () -> Unit, commentsError: String?, onRetryComments: () -> Unit, onDismiss: () -> Unit, onLikeClick: (VzComment) -> Unit) {
+    var sort by remember { mutableStateOf(VzCommentSort.RECENT) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var openRepliesFor by remember { mutableStateOf<VzComment?>(null) }
+    val sorted = remember(comments, sort) { when (sort) { VzCommentSort.RECENT -> comments; VzCommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
+        if (openRepliesFor != null) {
+            val parent = openRepliesFor!!
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("<", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.clickable { openRepliesFor = null }.padding(8.dp))
+                    Text("Respostas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+                }
+                Spacer(Modifier.height(8.dp))
+                VzCommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick)
+                Spacer(Modifier.height(12.dp))
+                parent.replies.forEach { reply -> VzCommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
+            }
+            return@ModalBottomSheet
+        }
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Comentarios", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(commentCountLabel, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+                Spacer(Modifier.width(8.dp))
+                Box {
+                    IconButton(onClick = { showSortMenu = !showSortMenu }) { Icon(VzIcons.Sort, "Ordenar", tint = Color.White) }
+                    if (showSortMenu) {
+                        Column(Modifier.background(Color(0xFF1E2740)).padding(8.dp)) {
+                            Text("Mais recentes", color = if (sort == VzCommentSort.RECENT) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.RECENT) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.RECENT; showSortMenu = false }.padding(8.dp))
+                            Text("Mais famosos", color = if (sort == VzCommentSort.TOP) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.TOP) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.TOP; showSortMenu = false }.padding(8.dp))
+                        }
+                    }
+                }
+                IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+            }
+            if (commentsError != null && sorted.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(commentsError, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.clip(CircleShape).background(Color.White).clickable { onRetryComments() }.padding(horizontal = 16.dp, vertical = 8.dp)) { Text("Tentar de novo", color = Color.Black, fontWeight = FontWeight.Bold) }
+                }
+            } else if (sorted.isEmpty() && isLoading) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                }
+            } else if (sorted.isEmpty()) {
+                Text("Nenhum comentario ainda. Seja o primeiro!", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(16.dp))
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    items(sorted, key = { it.id }) { comment ->
+                        VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
+                        if (comment.replies.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp)) {
+                                Box(Modifier.width(2.dp).height(24.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Spacer(Modifier.width(8.dp))
+                                Text("${comment.replies.size} Respostas >", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { openRepliesFor = comment }.padding(vertical = 4.dp))
+                            }
+                            VzCommentRow(comment = comment.replies.first(), indent = 1, onLikeClick = onLikeClick)
+                        }
+                    }
+                    if (hasMore) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMore() }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    Text(if (isLoading) "Carregando..." else "Carregar mais comentarios", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

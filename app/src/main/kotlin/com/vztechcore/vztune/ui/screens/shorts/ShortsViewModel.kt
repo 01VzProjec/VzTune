@@ -1,6 +1,7 @@
 package com.vztechcore.vztune.ui.screens.shorts
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
 import java.io.File
 import kotlinx.coroutines.withContext
@@ -62,6 +64,14 @@ data class ShortsUiState(
     // Cue de pause/play: token muda a cada toque; a tela anima o icone.
     val cueToken: Long = 0L,
     val cueIsPause: Boolean = false,
+    // Erro do player: quando ExoPlayer falha (403, formato expirou), mostra Tentar de novo de verdade.
+    val playerError: String? = null,
+    // Comentarios reais (NewPipe), nao sample.
+    val comments: List<YouTubeRepository.YtComment> = emptyList(),
+    val isCommentsLoading: Boolean = false,
+    val commentsError: String? = null,
+    val hasMoreComments: Boolean = false,
+    val commentsVideoId: String? = null,
 )
 
 /**
@@ -207,8 +217,16 @@ class ShortsViewModel @Inject constructor(
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) {
-                        _state.update { it.copy(isLoading = false) }
+                        _state.update { it.copy(isLoading = false, playerError = null) }
                     }
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    // Antes: nao tinha listener de erro -> ficava preto, sem mensagem, Tentar de novo nao fazia nada.
+                    // Agora: marca erro, tira loading, e tenta o proximo stream da lista (ex: HLS falhou -> tenta progressivo).
+                    val msg = error.message ?: "Falha ao reproduzir"
+                    Log.w("VzTuneShorts", "player error: $msg")
+                    _state.update { it.copy(isLoading = false, playerError = msg) }
+                    tryNextStream()
                 }
             })
         }
@@ -304,11 +322,77 @@ class ShortsViewModel @Inject constructor(
     private fun keyOf(index: Int): String =
         items.getOrNull(index)?.let { StoredTrack.from(it).key } ?: ""
 
+    // Fallback de streams: quando o stream atual falha (403 / formato), tenta o proximo da lista antes de mostrar erro.
+    private var currentStreams: List<YouTubeRepository.ShortVideoStream> = emptyList()
+    private var currentStreamIndex: Int = 0
+    private var currentVideoId: String? = null
+
+    private fun tryNextStream() {
+        val nextIdx = currentStreamIndex + 1
+        if (nextIdx >= currentStreams.size) return // acabou a lista, deixa o erro na tela pro usuario tentar de novo
+        val next = currentStreams[nextIdx]
+        currentStreamIndex = nextIdx
+        _state.update { it.copy(playerError = null, isLoading = true) }
+        playStream(next, player.currentPosition)
+    }
+
+    /** Tentar de novo DE VERDADE: limpa cache quebrado, para o player, zera erro e recarrega do zero. */
+    fun retryCurrent() {
+        val idx = _state.value.index
+        val track = items.getOrNull(idx) ?: return
+        infoCache.remove(track.id)
+        infoCacheAt.remove(track.id)
+        currentStreams = emptyList()
+        currentStreamIndex = 0
+        runCatching { player.stop() }
+        runCatching { player.clearMediaItems() }
+        _state.update { it.copy(playerError = null, isLoading = true, info = null) }
+        onPageSettled(idx, forceReload = true)
+    }
+
+    /** Comentarios reais: carrega primeira pagina quando abre a sheet. */
+    fun loadComments(videoId: String) {
+        if (_state.value.commentsVideoId == videoId && _state.value.comments.isNotEmpty()) return
+        if (_state.value.isCommentsLoading) return
+        _state.update { it.copy(isCommentsLoading = true, commentsError = null, commentsVideoId = videoId, comments = emptyList()) }
+        viewModelScope.launch {
+            val page = musicRepository.getVideoComments(videoId)
+            if (page.disabled) {
+                _state.update { it.copy(isCommentsLoading = false, comments = emptyList(), hasMoreComments = false) }
+                return@launch
+            }
+            if (page.comments.isEmpty() && !_state.value.hasMoreComments) {
+                // Pode ser erro de rede: marca erro pra sheet mostrar Tentar de novo, nao vazio fake
+                _state.update { it.copy(isCommentsLoading = false, commentsError = "Nao deu pra carregar os comentarios") }
+                return@launch
+            }
+            _state.update { it.copy(isCommentsLoading = false, comments = page.comments, hasMoreComments = page.hasMore, commentsError = null) }
+        }
+    }
+
+    fun loadMoreComments() {
+        val vid = _state.value.commentsVideoId ?: return
+        if (!_state.value.hasMoreComments || _state.value.isCommentsLoading) return
+        _state.update { it.copy(isCommentsLoading = true) }
+        viewModelScope.launch {
+            val page = musicRepository.getMoreVideoComments(vid)
+            _state.update { it.copy(isCommentsLoading = false, comments = it.comments + page.comments, hasMoreComments = page.hasMore) }
+        }
+    }
+
+    fun retryComments() {
+        val vid = _state.value.commentsVideoId ?: items.getOrNull(_state.value.index)?.id ?: return
+        _state.update { it.copy(comments = emptyList(), commentsVideoId = null) }
+        loadComments(vid)
+    }
+
     /** Chamado quando o pager assenta numa pagina: carrega info + troca o video. */
-    fun onPageSettled(index: Int) {
+    fun onPageSettled(index: Int) { onPageSettled(index, forceReload = false) }
+
+    fun onPageSettled(index: Int, forceReload: Boolean) {
         if (index !in items.indices) return
         val track = items[index]
-        val cached = getValidCached(track.id)
+        val cached = if (forceReload) null else getValidCached(track.id)
         _state.update {
             it.copy(
                 index = index,
@@ -365,6 +449,16 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
     @OptIn(UnstableApi::class)
     private fun playStream(stream: YouTubeRepository.ShortVideoStream?, startPosMs: Long) {
         if (stream == null) return
+        // Guarda lista pra fallback: se esse stream falhar, tryNextStream pega o proximo.
+        val infoStreams = _state.value.info?.streams.orEmpty()
+        if (infoStreams.isNotEmpty()) {
+            currentStreams = infoStreams
+            currentStreamIndex = infoStreams.indexOf(stream).coerceAtLeast(0)
+            currentVideoId = items.getOrNull(_state.value.index)?.id
+        } else {
+            currentStreams = listOf(stream)
+            currentStreamIndex = 0
+        }
         val audioUrl = stream.audioUrl
         if (audioUrl != null) {
             val factory = ProgressiveMediaSource.Factory(cacheDataSourceFactory)

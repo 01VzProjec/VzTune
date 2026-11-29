@@ -180,7 +180,7 @@ fun ShortsScreen(
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = false // SINGLE: sem feed, nao vai p/ proximo / anterior,
+                userScrollEnabled = false, // SINGLE: sem feed, nao vai p/ proximo / anterior
                 beyondViewportPageCount = 1,
             ) { page ->
                 val track = state.items[page]

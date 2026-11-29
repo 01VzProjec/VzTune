@@ -1,31 +1,49 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-edit_shorts_single.py - VzTune: SHORT UNICO + DESCRICAO JA ABERTA + LINKIFIED COMPARTILHADO
-SO ADICIONA / AJUSTA, NAO APAGA NADA.
+edit-2.py - VzTune: FIX BUILD ShortsScreen.kt:184 - virgula comida pelo comentario
 
-O que faz:
- 1. LinkifiedText.kt: ganha #hashtag (azul claro, sem acao) sem perder URL / email / nick / telefone.
-    Cores que ja existiam e sao mantidas:
-      URL    = 0xFF2F6BFF azul marinho, clica -> sheet Copiar / Abrir no navegador
-      EMAIL e @nick = 0xFF5AB0FF azul claro, clica -> copia
-      PHONE  = 0xFF3DDC84 verde, clica -> copia como WhatsApp
-      HASHTAG = 0xFF5AB0FF azul claro, clica -> nao faz nada (igual antes)
- 2. Cria VzDescription.kt novo em ui/components/text/:
-      VzDescriptionText(...) -> so chama LinkifiedText (mesmo sistema em todo lugar)
-      VzDescriptionSheet(...) -> BottomSheet reutilizavel p/ Shorts, Videos, Musicas, Canais, Artistas
-        titulo + canal + stats + descricao com LinkifiedText + botao fechar
- 3. ShortsScreen.kt: MODO UNICO
-      - VerticalPager userScrollEnabled = false -> nao da pra ir pro proximo / anterior
-      - showDescription comeca true -> descricao ja vem aberta, da pra fechar normal
-      - ShortDescriptionText passa a delegar p/ LinkifiedText (ganha email / nick / telefone / sheet de URL)
- 4. ShortsViewModel.kt: prefetchAround vira no-op (sem feed, sem prefetch)
- 5. ChannelAbout.kt: passa a usar VzDescriptionText (prova que e o mesmo componente)
+ERRO QUE TU MANDOU:
+  ShortsScreen.kt:184:41 Expecting an element
+  ShortsScreen.kt:184:42 Expecting ','
+  :app:kspDebugKotlin FAILED
+
+CAUSA RAIZ (meu erro no script anterior, edit_shorts_single.py):
+  Eu troquei:
+    userScrollEnabled = !zoomed,
+  por:
+    userScrollEnabled = false // SINGLE: sem feed, nao vai p/ proximo / anterior,
+  O // comenta TUDO ate o fim da linha, inclusive a virgula que ficou depois dele.
+  Pro Kotlin a linha virou:
+    userScrollEnabled = false
+  sem virgula. Ai na linha seguinte:
+    beyondViewportPageCount = 1,
+  o compilador esperava uma virgula depois do argumento anterior e achou o '='
+  na coluna 41 -> "Expecting an element" / "Expecting ','" na linha 184.
+
+CORRECAO:
+  Virgula ANTES do comentario, nunca depois:
+    userScrollEnabled = false, // SINGLE: sem feed...
+  Assim o Kotlin ve a virgula e ignora so o comentario.
+
+O QUE ESSE SCRIPT FAZ (so conserta + garante o resto, sem mexer no ViewModel):
+  1. ShortsScreen.kt: conserta a linha userScrollEnabled nos 3 estados possiveis:
+       - original:  userScrollEnabled = !zoomed,
+       - quebrada:  userScrollEnabled = false // SINGLE... , (virgula dentro do comentario)
+       - quebrada2: userScrollEnabled = false // SINGLE... (sem virgula)
+     -> vira: userScrollEnabled = false, // SINGLE...
+     + garante: import VzDescriptionText, showDescription=true, ShortDescriptionText delega p/ VzDescriptionText
+  2. LinkifiedText.kt: garante #hashtag (se ainda nao tiver)
+  3. Cria VzDescription.kt se ainda nao existir
+  4. ChannelAbout.kt: garante uso de VzDescriptionText (se ainda nao tiver)
+  5. NAO mexe em ShortsViewModel.kt (deixa teu prefetch V2 / audio PT-BR do edit.py intacto)
+  6. VERIFICA no fim: se a linha userScrollEnabled nao tiver "false," -> aborta com ERRO, nao deixa quebrado.
 
 Uso na raiz do projeto:
-  python3 edit_shorts_single.py --dry
-  python3 edit_shorts_single.py
-Idempotente: se ja aplicou, pula.
+  python3 edit-2.py --dry
+  python3 edit-2.py
+Idempotente: rodar 2x nao duplica, nao quebra de novo.
+Base: sempre de acordo com o dump atual que tu mandar. Esse foi testado contra o dump do ShortsScreen.
 """
 import os, sys, re
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -43,50 +61,142 @@ def write(p, rel, s):
     open(p, "w", encoding="utf-8", newline="\n").write(s)
     print("GRAVADO: " + rel)
 
-def patch(path, rel, name, old, new):
-    s = open(path, encoding="utf-8").read()
-    if new in s:
-        print("OK - ja aplicado, pulei: " + rel + " : " + name); return s
-    if old not in s:
-        print("AVISO: trecho nao achado em " + rel + " : " + name + " -> pulei, verifica manual"); return s
-    s = s.replace(old, new, 1)
-    print("OK - " + rel + " : " + name)
-    if not DRY:
-        open(path, "w", encoding="utf-8", newline="\n").write(s)
-    return s
+# ============ 1. ShortsScreen.kt - FIX PRINCIPAL ============
+S_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsScreen.kt"
+sp, ss = read(S_REL)
+orig = ss
 
-# ============ 1. LinkifiedText.kt - hashtag ============
+# --- 1a. FIX userScrollEnabled: troca a LINHA INTEIRA, virgula antes do comentario ---
+# Pega qualquer linha que contenha userScrollEnabled e reescreve ela certa, mantendo indentacao.
+m = re.search(r"(?m)^([ \t]*)userScrollEnabled.*$", ss)
+if not m:
+    print("ERRO: nao achei userScrollEnabled em " + S_REL)
+    sys.exit(1)
+indent = m.group(1)
+fixed_line = indent + "userScrollEnabled = false, // SINGLE: sem feed, nao vai p/ proximo / anterior"
+if m.group(0).strip() == fixed_line.strip():
+    print("OK - ja corrigido, pulei: " + S_REL + " : userScrollEnabled com virgula")
+else:
+    print("CORRIGINDO: " + S_REL + " : userScrollEnabled")
+    print("  ANTES: " + m.group(0).strip())
+    print("  DEPOIS: " + fixed_line.strip())
+    ss = ss[:m.start()] + fixed_line + ss[m.end():]
+
+# --- 1b. import VzDescriptionText ---
+if "VzDescriptionText" not in ss:
+    if "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser" in ss:
+        ss = ss.replace(
+            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser",
+            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser\nimport com.vztechcore.vztune.ui.components.text.VzDescriptionText",
+            1)
+        print("OK - " + S_REL + " : import VzDescriptionText")
+    else:
+        mm = re.search(r"import com\.vztechcore\.vztune\.ui\.components\.text\.[^\n]+", ss)
+        if mm:
+            ss = ss.replace(mm.group(0), mm.group(0) + "\nimport com.vztechcore.vztune.ui.components.text.VzDescriptionText", 1)
+            print("OK - " + S_REL + " : import VzDescriptionText (fallback)")
+        else:
+            print("AVISO: nao achei import de text em ShortsScreen, pulei import")
+else:
+    print("OK - ja tem, pulei: " + S_REL + " : import VzDescriptionText")
+
+# --- 1c. showDescription comeca true (linha sem virgula depois, comentario seguro) ---
+if "var showDescription by remember { mutableStateOf(true)" in ss:
+    print("OK - ja aplicado, pulei: " + S_REL + " : descricao ja vem aberta")
+elif "var showDescription by remember { mutableStateOf(false) }" in ss:
+    ss = ss.replace(
+        "var showDescription by remember { mutableStateOf(false) }",
+        "var showDescription by remember { mutableStateOf(true) } // SINGLE: descricao ja vem aberta, fecha com X",
+        1)
+    print("OK - " + S_REL + " : descricao ja vem aberta")
+else:
+    print("AVISO: nao achei showDescription em " + S_REL + ", pulei (verifica manual)")
+
+# --- 1d. ShortDescriptionText delega p/ VzDescriptionText (so a DEFINICAO, a ultima) ---
+if "VzDescriptionText(text = text)" in ss and "private fun ShortDescriptionText" in ss:
+    print("OK - ja aplicado, pulei: " + S_REL + " : ShortDescriptionText ja delega")
+elif "private fun ShortDescriptionText" in ss:
+    start = ss.rfind("private fun ShortDescriptionText")
+    comp_start = ss.rfind("@Composable", 0, start)
+    if comp_start == -1:
+        comp_start = start
+    brace_start = ss.find("{", start)
+    depth = 0
+    end_idx = -1
+    for _i in range(brace_start, len(ss)):
+        if ss[_i] == "{":
+            depth += 1
+        elif ss[_i] == "}":
+            depth -= 1
+            if depth == 0:
+                end_idx = _i
+                break
+    if end_idx != -1:
+        new_func = """@Composable
+private fun ShortDescriptionText(text: String) {
+    // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
+    // URL marinho + sheet, email/nick azul claro copia, telefone verde copia WhatsApp.
+    VzDescriptionText(text = text)
+}
+"""
+        ss = ss[:comp_start] + new_func + ss[end_idx+1:]
+        print("OK - " + S_REL + " : ShortDescriptionText delega p/ VzDescriptionText")
+    else:
+        print("AVISO: nao consegui delimitar ShortDescriptionText, pulei")
+else:
+    print("AVISO: nao achei ShortDescriptionText em ShortsScreen")
+
+# --- 1e. VERIFICACAO FINAL: a linha tem que ter "false," antes do comentario ---
+mm2 = re.search(r"(?m)^.*userScrollEnabled.*$", ss)
+if mm2:
+    line = mm2.group(0)
+    if "userScrollEnabled = false," in line:
+        print("VERIFICADO: " + S_REL + " : linha certa -> " + line.strip())
+    else:
+        print("ERRO FATAL: linha userScrollEnabled ainda sem virgula: " + line)
+        print("Nao gravei nada de ShortsScreen pra nao deixar quebrado.")
+        sys.exit(1)
+if ss != orig:
+    write(sp, S_REL, ss)
+else:
+    print("OK - nada mudou em " + S_REL)
+
+# ============ 2. LinkifiedText.kt - garante hashtag ============
 LINK_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/LinkifiedText.kt"
 lp, ls = read(LINK_REL)
+orig2 = ls
 if "HASHTAG" not in ls:
-    # enum
-    ls = patch(lp, LINK_REL, "enum ganha HASHTAG",
-        "private enum class LinkKind { EMAIL, NICK, PHONE, URL }",
-        "private enum class LinkKind { EMAIL, NICK, PHONE, URL, HASHTAG }")
-    # regex hashtag
-    ls = patch(lp, LINK_REL, "HashtagRegex",
-        "// @nick so vale",
-        "// #hashtag: mesma cor do nick, sem acao. Nao pega # dentro de URL (prioridade menor).\nprivate val HashtagRegex = Regex(\"#[A-Za-z0-9_\\u00C0-\\u00FF]+\")\n// @nick so vale")
-    # findLinks: adiciona hashtags com prioridade 4
-    ls = patch(lp, LINK_REL, "findLinks ganha hashtag",
-        "    NickRegex.findAll(text).forEach { m ->",
-        "    HashtagRegex.findAll(text).forEach { m ->\n        candidates.add(LinkSpan(m.range.first, m.range.last + 1, LinkKind.HASHTAG, m.value) to 4)\n    }\n    NickRegex.findAll(text).forEach { m ->")
-    # buildLinkedString: estilo hashtag
-    ls = patch(lp, LINK_REL, "buildLinkedString hashtag cor",
-        "                LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)",
-        "                LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)\n                LinkKind.HASHTAG -> SpanStyle(color = EmailNickColor)")
-    # click: hashtag nao faz nada
-    ls = patch(lp, LINK_REL, "click hashtag ignora",
-        "                        LinkKind.URL.name -> sheetUrl = value",
-        "                        LinkKind.URL.name -> sheetUrl = value\n                        LinkKind.HASHTAG.name -> Unit")
-    # doc do componente
-    ls = patch(lp, LINK_REL, "doc hashtag",
-        " * - site (azul escuro): clicou, sobe menu",
-        " * - #hashtag (azul claro): so cor, sem acao.\n * - site (azul escuro): clicou, sobe menu")
+    def rep(old, new, name):
+        global_ls = None
+        return None
+    # Faz na mao com replaces simples, cada um checado
+    if "private enum class LinkKind { EMAIL, NICK, PHONE, URL }" in ls:
+        ls = ls.replace("private enum class LinkKind { EMAIL, NICK, PHONE, URL }",
+                        "private enum class LinkKind { EMAIL, NICK, PHONE, URL, HASHTAG }", 1)
+        print("OK - " + LINK_REL + " : enum ganha HASHTAG")
+    if "HashtagRegex" not in ls and "// @nick so vale" in ls:
+        ls = ls.replace("// @nick so vale",
+                        "// #hashtag: mesma cor do nick, sem acao. Nao pega # dentro de URL (prioridade menor).\nprivate val HashtagRegex = Regex(\"#[A-Za-z0-9_\\u00C0-\\u00FF]+\")\n// @nick so vale", 1)
+        print("OK - " + LINK_REL + " : HashtagRegex")
+    if "LinkKind.HASHTAG" not in ls:
+        if "    NickRegex.findAll(text).forEach { m ->" in ls:
+            ls = ls.replace("    NickRegex.findAll(text).forEach { m ->",
+                            "    HashtagRegex.findAll(text).forEach { m ->\n        candidates.add(LinkSpan(m.range.first, m.range.last + 1, LinkKind.HASHTAG, m.value) to 4)\n    }\n    NickRegex.findAll(text).forEach { m ->", 1)
+            print("OK - " + LINK_REL + " : findLinks ganha hashtag")
+        if "LinkKind.URL -> SpanStyle(color = UrlColor" in ls:
+            ls = ls.replace("LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)",
+                            "LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)\n                LinkKind.HASHTAG -> SpanStyle(color = EmailNickColor)", 1)
+            print("OK - " + LINK_REL + " : buildLinkedString hashtag cor")
+        if "LinkKind.URL.name -> sheetUrl = value" in ls:
+            ls = ls.replace("LinkKind.URL.name -> sheetUrl = value",
+                            "LinkKind.URL.name -> sheetUrl = value\n                        LinkKind.HASHTAG.name -> Unit", 1)
+            print("OK - " + LINK_REL + " : click hashtag ignora")
+    if ls != orig2:
+        write(lp, LINK_REL, ls)
 else:
     print("OK - ja aplicado, pulei: " + LINK_REL + " : HASHTAG ja existe")
 
-# ============ 2. Cria VzDescription.kt ============
+# ============ 3. VzDescription.kt - cria se nao existir ============
 VZ_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/VzDescription.kt"
 vz_path = os.path.join(ROOT, VZ_REL)
 if os.path.exists(vz_path):
@@ -140,9 +250,6 @@ import com.vztechcore.vztune.ui.icons.actions.Close
  *  E-mail e @nick = azul claro 0xFF5AB0FF, clica -> copia
  *  Telefone / WhatsApp = verde 0xFF3DDC84, clica -> copia como WhatsApp
  *  #hashtag = azul claro, so cor
- *
- * Usa em: Descricao de Shorts, Videos, Musicas, Canais, Artistas, etc.
- * Nao duplica regex / cor / sheet em cada tela.
  */
 @Composable
 fun VzDescriptionText(
@@ -163,7 +270,6 @@ fun VzDescriptionText(
     )
 }
 
-/** Uma linha de stat da descricao: valor em cima, label embaixo. */
 @Composable
 fun VzDescStat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -173,11 +279,6 @@ fun VzDescStat(value: String, label: String) {
     }
 }
 
-/**
- * BottomSheet de descricao reutilizavel.
- * Shorts usa com showDescription=true inicial. Videos / Musicas / Canais usam do mesmo jeito,
- * so mudando titulo, stats e descricao. Fecha com X ou arrastando.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VzDescriptionSheet(
@@ -262,115 +363,22 @@ fun VzDescriptionSheet(
         open(vz_path, "w", encoding="utf-8", newline="\n").write(vz_code)
     print("GRAVADO: " + VZ_REL + " (novo arquivo)")
 
-# ============ 3. ShortsScreen.kt ============
-S_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsScreen.kt"
-sp, ss = read(S_REL)
-# import VzDescription
-if "VzDescriptionText" not in ss:
-    # adiciona import depois do import de openUrlInBrowser
-    if "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser" in ss:
-        ss = patch(sp, S_REL, "import VzDescriptionText",
-            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser",
-            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser\nimport com.vztechcore.vztune.ui.components.text.VzDescriptionText")
-    else:
-        # fallback: primeiro import de components.text
-        m = re.search(r"import com\.vztechcore\.vztune\.ui\.components\.text\.[^\n]+", ss)
-        if m:
-            ss = patch(sp, S_REL, "import VzDescriptionText fallback", m.group(0), m.group(0) + "\nimport com.vztechcore.vztune.ui.components.text.VzDescriptionText")
-        else:
-            print("AVISO: nao achei import de text em ShortsScreen, pulei import")
-# showDescription comeca true
-ss = patch(sp, S_REL, "descricao ja vem aberta",
-    "var showDescription by remember { mutableStateOf(false) }",
-    "var showDescription by remember { mutableStateOf(true) } // SINGLE: descricao ja vem aberta, fecha com X")
-# VerticalPager sem scroll = modo unico
-if "userScrollEnabled = false // SINGLE" in ss:
-    print("OK - ja aplicado, pulei: " + S_REL + " : pager sem scroll")
-elif "userScrollEnabled = !zoomed" in ss:
-    ss = patch(sp, S_REL, "pager sem scroll = modo unico",
-        "userScrollEnabled = !zoomed",
-        "userScrollEnabled = false // SINGLE: sem feed, nao vai p/ proximo / anterior")
-elif "userScrollEnabled" in ss:
-    print("AVISO: userScrollEnabled ja diferente em ShortsScreen, verifica manual")
-else:
-    print("AVISO: nao achei userScrollEnabled em ShortsScreen")
-# ShortDescriptionText delega p/ LinkifiedText (mantem assinatura, troca corpo)
-# ATENCAO: tem 2 ocorrencias de ShortDescriptionText: a CHAMADA (ShortDescriptionText(descText))
-# e a DEFINICAO (private fun ShortDescriptionText). So troca a DEFINICAO, a ultima.
-if "VzDescriptionText(text = text)" in ss and "private fun ShortDescriptionText" in ss:
-    print("OK - ja aplicado, pulei: " + S_REL + " : ShortDescriptionText ja delega")
-elif "private fun ShortDescriptionText" in ss:
-    start = ss.rfind("private fun ShortDescriptionText")
-    comp_start = ss.rfind("@Composable", 0, start)
-    if comp_start == -1:
-        comp_start = start
-    # fim da funcao por contagem de chaves a partir do primeiro { da definicao
-    brace_start = ss.find("{", start)
-    depth = 0
-    end_idx = -1
-    for _i in range(brace_start, len(ss)):
-        if ss[_i] == "{":
-            depth += 1
-        elif ss[_i] == "}":
-            depth -= 1
-            if depth == 0:
-                end_idx = _i
-                break
-    if comp_start != -1 and end_idx != -1:
-        new_func = """@Composable
-private fun ShortDescriptionText(text: String) {
-    // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
-    // URL marinho + sheet, email/nick azul claro copia, telefone verde copia WhatsApp.
-    VzDescriptionText(text = text)
-}
-"""
-        new_ss = ss[:comp_start] + new_func + ss[end_idx+1:]
-        if new_ss != ss:
-            ss = new_ss
-            if not DRY:
-                open(sp, "w", encoding="utf-8", newline="\n").write(ss)
-            print("OK - " + S_REL + " : ShortDescriptionText delega p/ VzDescriptionText")
-        else:
-            print("AVISO: ShortDescriptionText nao mudou")
-    else:
-        print("AVISO: nao consegui delimitar ShortDescriptionText, pulei")
-else:
-    print("AVISO: nao achei ShortDescriptionText em ShortsScreen")
-
-# ============ 4. ShortsViewModel.kt - desliga prefetch ============
-VM_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsViewModel.kt"
-vp, vs = read(VM_REL)
-if "SINGLE: sem prefetch" not in vs:
-    # prefetchAround vira no-op: insere return no inicio
-    if "private fun prefetchAround(index: Int)" in vs:
-        vs = patch(vp, VM_REL, "prefetchAround no-op",
-            "private fun prefetchAround(index: Int) {",
-            "private fun prefetchAround(index: Int) {\n        // SINGLE: sem feed, sem prefetch. So carrega o Short atual.\n        return")
-    else:
-        print("AVISO: nao achei prefetchAround em ViewModel")
-else:
-    print("OK - ja aplicado, pulei: " + VM_REL + " : prefetch desligado")
-
-# ============ 5. ChannelAbout.kt - usa VzDescriptionText ============
+# ============ 4. ChannelAbout.kt ============
 CA_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/artist/ChannelAbout.kt"
 cp, cs = read(CA_REL)
 if "VzDescriptionText" not in cs:
     if "import com.vztechcore.vztune.ui.components.text.LinkifiedText" in cs:
-        cs = patch(cp, CA_REL, "import VzDescriptionText",
-            "import com.vztechcore.vztune.ui.components.text.LinkifiedText",
-            "import com.vztechcore.vztune.ui.components.text.VzDescriptionText")
-        cs = patch(cp, CA_REL, "ChannelAbout usa VzDescriptionText",
-            "LinkifiedText(",
-            "VzDescriptionText(")
+        cs = cs.replace("import com.vztechcore.vztune.ui.components.text.LinkifiedText",
+                        "import com.vztechcore.vztune.ui.components.text.VzDescriptionText", 1)
+        cs = cs.replace("LinkifiedText(", "VzDescriptionText(", 1)
+        write(cp, CA_REL, cs)
+        print("OK - " + CA_REL + " : usa VzDescriptionText")
     else:
         print("AVISO: ChannelAbout sem LinkifiedText, pulei")
 else:
     print("OK - ja aplicado, pulei: " + CA_REL)
 
 print("")
-print("=== FIM ===")
-if DRY:
-    print("DRY-RUN ok. Roda sem --dry: python3 edit_shorts_single.py")
-else:
-    print("Aplicado. Testa: clica num Short -> abre so ele, sem swipe, descricao ja aberta, fecha com X.")
-    print("Na descricao, testa: URL abre sheet Copiar / Abrir no navegador, email / @nick copia, telefone verde copia WhatsApp.")
+print("=== FIM edit-2.py ===")
+print("Nao mexi em ShortsViewModel.kt pra nao desfazer teu prefetch V2 / audio PT-BR do edit.py.")
+print("Roda o build de novo: se der outro erro, manda o log com numero da linha que eu corrijo no edit-3.py.")

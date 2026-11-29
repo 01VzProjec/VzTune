@@ -47,7 +47,7 @@ private val EmailNickColor = Color(0xFF5AB0FF)
 private val PhoneColor = Color(0xFF3DDC84)
 private val UrlColor = Color(0xFF2F6BFF)
 
-private enum class LinkKind { EMAIL, NICK, PHONE, URL }
+private enum class LinkKind { EMAIL, NICK, PHONE, URL, HASHTAG }
 
 private data class LinkSpan(val start: Int, val end: Int, val kind: LinkKind, val value: String)
 
@@ -55,6 +55,8 @@ private val UrlRegex = Regex("(?:https?://|www\\.)[^\\s<>\"']+", RegexOption.IGN
 private val EmailRegex = Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)+")
 // (xx) xxxxx-xxxx | (xx)xxxxx-xxxx | (xx)x xxxx-xxxx | (37)9 9935-6789 | opcional +55
 private val PhoneRegex = Regex("(?:\\+55\\s?)?\\(\\d{2}\\)\\s?(?:\\d\\s)?\\d{4,5}-\\d{4}")
+// #hashtag: mesma cor do nick, sem acao. Nao pega # dentro de URL (prioridade menor).
+private val HashtagRegex = Regex("#[A-Za-z0-9_\u00C0-\u00FF]+")
 // @nick so vale na MESMA palavra: o espaco termina o link. Nao pega o @ de dentro de e-mail.
 private val NickRegex = Regex("(?<![A-Za-z0-9._%+\\-@])@[A-Za-z0-9_.\\-]{2,}")
 
@@ -69,6 +71,9 @@ private fun findLinks(text: String): List<LinkSpan> {
     }
     PhoneRegex.findAll(text).forEach { m ->
         candidates.add(LinkSpan(m.range.first, m.range.last + 1, LinkKind.PHONE, m.value) to 2)
+    }
+    HashtagRegex.findAll(text).forEach { m ->
+        candidates.add(LinkSpan(m.range.first, m.range.last + 1, LinkKind.HASHTAG, m.value) to 4)
     }
     NickRegex.findAll(text).forEach { m ->
         val trimmed = m.value.trimEnd('.', '-')
@@ -96,6 +101,7 @@ private fun buildLinkedString(text: String): AnnotatedString {
                 LinkKind.EMAIL, LinkKind.NICK -> SpanStyle(color = EmailNickColor)
                 LinkKind.PHONE -> SpanStyle(color = PhoneColor)
                 LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)
+                LinkKind.HASHTAG -> SpanStyle(color = EmailNickColor)
             }
             val startIndex = length
             withStyle(style) { append(text.substring(link.start, link.end)) }
@@ -127,6 +133,7 @@ fun openUrlInBrowser(context: Context, url: String) {
  * Texto com links clicaveis:
  * - e-mail (azul claro) e @usuario (azul claro): clicou, copia.
  * - telefone (xx) xxxxx-xxxx (verde): clicou, copia como numero de WhatsApp.
+ * - #hashtag (azul claro): so cor, sem acao.
  * - site (azul escuro): clicou, sobe menu "Copiar" / "Abrir no navegador".
  * Toque fora dos links chama [onPlainClick].
  */
@@ -176,6 +183,7 @@ fun LinkifiedText(
                         LinkKind.NICK.name -> copyToClipboard(context, value, "Usuário copiado")
                         LinkKind.PHONE.name -> copyToClipboard(context, value, "Número de WhatsApp copiado")
                         LinkKind.URL.name -> sheetUrl = value
+                        LinkKind.HASHTAG.name -> Unit
                     }
                 }
             }

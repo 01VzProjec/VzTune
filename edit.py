@@ -1,316 +1,376 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-edit_shorts.py - VzTune: SHORTS PREFETCH V2 - SO O SISTEMA NOVO
-NAO APAGA NADA, SO ADICIONA O SISTEMA NOVO.
-So adiciona o sistema novo de cache / prefetch nos Shorts.
+edit_shorts_single.py - VzTune: SHORT UNICO + DESCRICAO JA ABERTA + LINKIFIED COMPARTILHADO
+SO ADICIONA / AJUSTA, NAO APAGA NADA.
 
-Teu esquema:
-  Estando no Short 3:
-    -2 e -1: KEEP. Ja estao guardados, nao rebaixa se valido por 30 min.
-    +1 (teu "short 2"): FULL. Fast-path InnerTube + warm 600KB (~3s) WiFi / 350KB dados.
-    +2 (teu "short 1"): PEEK. Fast-path + warm 300KB (~1.5s) 360p, delay 800ms.
-  Janela total: [-2, -1, ATUAL, +1, +2]
-
-O que muda (so ShortsViewModel.kt):
-  - infoCache ganha timestamp + getValidCached / putCached / pruneCache
-  - player usa CacheDataSource + SimpleCache 250MB LRU em vez de DefaultHttpDataSource puro
-  - prefetchAround nao chama mais getShortPlaybackInfo pesado (NewPipe + comentarios)
-    chama so getShortStreamsFast (1 request InnerTube) + warm dos primeiros bytes
-  - onPageSettled reusa cache valido, e se for fast-only busca detalhes depois sem reiniciar video
-  - scroll rapido cancela prefetch fora da janela
+O que faz:
+ 1. LinkifiedText.kt: ganha #hashtag (azul claro, sem acao) sem perder URL / email / nick / telefone.
+    Cores que ja existiam e sao mantidas:
+      URL    = 0xFF2F6BFF azul marinho, clica -> sheet Copiar / Abrir no navegador
+      EMAIL e @nick = 0xFF5AB0FF azul claro, clica -> copia
+      PHONE  = 0xFF3DDC84 verde, clica -> copia como WhatsApp
+      HASHTAG = 0xFF5AB0FF azul claro, clica -> nao faz nada (igual antes)
+ 2. Cria VzDescription.kt novo em ui/components/text/:
+      VzDescriptionText(...) -> so chama LinkifiedText (mesmo sistema em todo lugar)
+      VzDescriptionSheet(...) -> BottomSheet reutilizavel p/ Shorts, Videos, Musicas, Canais, Artistas
+        titulo + canal + stats + descricao com LinkifiedText + botao fechar
+ 3. ShortsScreen.kt: MODO UNICO
+      - VerticalPager userScrollEnabled = false -> nao da pra ir pro proximo / anterior
+      - showDescription comeca true -> descricao ja vem aberta, da pra fechar normal
+      - ShortDescriptionText passa a delegar p/ LinkifiedText (ganha email / nick / telefone / sheet de URL)
+ 4. ShortsViewModel.kt: prefetchAround vira no-op (sem feed, sem prefetch)
+ 5. ChannelAbout.kt: passa a usar VzDescriptionText (prova que e o mesmo componente)
 
 Uso na raiz do projeto:
-  python3 edit_shorts.py --dry
-  python3 edit_shorts.py
-Se ja tiver aplicado, ele pula e nao duplica.
+  python3 edit_shorts_single.py --dry
+  python3 edit_shorts_single.py
+Idempotente: se ja aplicou, pula.
 """
-import os
-import sys
-import re
-
+import os, sys, re
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DRY = "--dry" in sys.argv
 
-def read_file(rel):
-    path = os.path.join(ROOT, rel)
-    if not os.path.exists(path):
-        print("ERRO: nao achei " + rel)
-        sys.exit(1)
-    return path, open(path, encoding="utf-8").read()
+def read(rel):
+    p = os.path.join(ROOT, rel)
+    if not os.path.exists(p):
+        print("ERRO: nao achei " + rel); sys.exit(1)
+    return p, open(p, encoding="utf-8").read()
 
-def write_file(path, rel, content):
+def write(p, rel, s):
     if DRY:
-        print("DRY - nao gravei " + rel)
-        return
-    open(path, "w", encoding="utf-8", newline="\n").write(content)
+        print("DRY - nao gravei " + rel); return
+    open(p, "w", encoding="utf-8", newline="\n").write(s)
     print("GRAVADO: " + rel)
 
-SHORTS_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsViewModel.kt"
+def patch(path, rel, name, old, new):
+    s = open(path, encoding="utf-8").read()
+    if new in s:
+        print("OK - ja aplicado, pulei: " + rel + " : " + name); return s
+    if old not in s:
+        print("AVISO: trecho nao achado em " + rel + " : " + name + " -> pulei, verifica manual"); return s
+    s = s.replace(old, new, 1)
+    print("OK - " + rel + " : " + name)
+    if not DRY:
+        open(path, "w", encoding="utf-8", newline="\n").write(s)
+    return s
 
-SHORTS_CACHE_BLOCK = """    // ============ SHORTS PREFETCH V2 - JANELA [-2, -1, ATUAL, +1, +2] ============
-    // Teu esquema: estando no 3, -1 e -2 ja estao guardados, +1 ja baixa cache cheio, +2 so pega pico.
-    // -1, -2: KEEP. Nao re-baixa se valido por 30 min, nao apaga ao trocar de pagina.
-    // +1 (teu "short 2"): FULL. Fast-path InnerTube + warm 600KB (~3s) em WiFi, 350KB em dados.
-    // +2 (teu "short 1"): PEEK. Fast-path + warm 300KB (~1.5s) em 360p, delay 800ms pra nao roubar banda.
-    // Info TTL 30 min: URL googlevideo dura ~6h, 30 min e seguro. Bytes ficam no SimpleCache 250MB LRU.
-    private val infoCacheAt = mutableMapOf<String, Long>()
-    private val SHORTS_INFO_TTL_MS = 30L * 60L * 1000L
-    private val SHORTS_CACHE_BYTES = 250L * 1024L * 1024L
+# ============ 1. LinkifiedText.kt - hashtag ============
+LINK_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/LinkifiedText.kt"
+lp, ls = read(LINK_REL)
+if "HASHTAG" not in ls:
+    # enum
+    ls = patch(lp, LINK_REL, "enum ganha HASHTAG",
+        "private enum class LinkKind { EMAIL, NICK, PHONE, URL }",
+        "private enum class LinkKind { EMAIL, NICK, PHONE, URL, HASHTAG }")
+    # regex hashtag
+    ls = patch(lp, LINK_REL, "HashtagRegex",
+        "// @nick so vale",
+        "// #hashtag: mesma cor do nick, sem acao. Nao pega # dentro de URL (prioridade menor).\nprivate val HashtagRegex = Regex(\"#[A-Za-z0-9_\\u00C0-\\u00FF]+\")\n// @nick so vale")
+    # findLinks: adiciona hashtags com prioridade 4
+    ls = patch(lp, LINK_REL, "findLinks ganha hashtag",
+        "    NickRegex.findAll(text).forEach { m ->",
+        "    HashtagRegex.findAll(text).forEach { m ->\n        candidates.add(LinkSpan(m.range.first, m.range.last + 1, LinkKind.HASHTAG, m.value) to 4)\n    }\n    NickRegex.findAll(text).forEach { m ->")
+    # buildLinkedString: estilo hashtag
+    ls = patch(lp, LINK_REL, "buildLinkedString hashtag cor",
+        "                LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)",
+        "                LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)\n                LinkKind.HASHTAG -> SpanStyle(color = EmailNickColor)")
+    # click: hashtag nao faz nada
+    ls = patch(lp, LINK_REL, "click hashtag ignora",
+        "                        LinkKind.URL.name -> sheetUrl = value",
+        "                        LinkKind.URL.name -> sheetUrl = value\n                        LinkKind.HASHTAG.name -> Unit")
+    # doc do componente
+    ls = patch(lp, LINK_REL, "doc hashtag",
+        " * - site (azul escuro): clicou, sobe menu",
+        " * - #hashtag (azul claro): so cor, sem acao.\n * - site (azul escuro): clicou, sobe menu")
+else:
+    print("OK - ja aplicado, pulei: " + LINK_REL + " : HASHTAG ja existe")
 
-    @OptIn(UnstableApi::class)
-    private val shortsCache: SimpleCache by lazy {
-        SimpleCache(File(context.cacheDir, "shorts_cache"), LeastRecentlyUsedCacheEvictor(SHORTS_CACHE_BYTES), StandaloneDatabaseProvider(context))
+# ============ 2. Cria VzDescription.kt ============
+VZ_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/VzDescription.kt"
+vz_path = os.path.join(ROOT, VZ_REL)
+if os.path.exists(vz_path):
+    print("OK - ja existe, pulei: " + VZ_REL)
+else:
+    vz_code = """package com.vztechcore.vztune.ui.components.text
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.actions.Close
+
+/**
+ * VzDescription - componente compartilhado de descricao.
+ * Usa o MESMO sistema do canal (LinkifiedText):
+ *  URL = azul marinho 0xFF2F6BFF, sheet Copiar / Abrir no navegador
+ *  E-mail e @nick = azul claro 0xFF5AB0FF, clica -> copia
+ *  Telefone / WhatsApp = verde 0xFF3DDC84, clica -> copia como WhatsApp
+ *  #hashtag = azul claro, so cor
+ *
+ * Usa em: Descricao de Shorts, Videos, Musicas, Canais, Artistas, etc.
+ * Nao duplica regex / cor / sheet em cada tela.
+ */
+@Composable
+fun VzDescriptionText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = Color.White.copy(alpha = 0.85f),
+    maxLines: Int = Int.MAX_VALUE,
+    onPlainClick: (() -> Unit)? = null,
+) {
+    LinkifiedText(
+        text = text,
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        onPlainClick = onPlainClick,
+    )
+}
+
+/** Uma linha de stat da descricao: valor em cima, label embaixo. */
+@Composable
+fun VzDescStat(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
     }
+}
 
-    @OptIn(UnstableApi::class)
-    private val cacheDataSourceFactory: CacheDataSource.Factory by lazy {
-        CacheDataSource.Factory().setCache(shortsCache).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
-    }
-
-    private fun getValidCached(id: String): YouTubeRepository.ShortPlaybackInfo? {
-        val info = infoCache[id] ?: return null
-        val at = infoCacheAt[id] ?: return null
-        if (System.currentTimeMillis() - at > SHORTS_INFO_TTL_MS) {
-            infoCache.remove(id)
-            infoCacheAt.remove(id)
-            return null
-        }
-        return info
-    }
-
-    private fun putCached(id: String, info: YouTubeRepository.ShortPlaybackInfo) {
-        infoCache[id] = info
-        infoCacheAt[id] = System.currentTimeMillis()
-    }
-
-    private fun isFastOnly(info: YouTubeRepository.ShortPlaybackInfo): Boolean {
-        return info.description == null && info.viewCount == null && info.likeCount == null
-    }
-
-    private fun pruneCache(current: Int) {
-        val keep = (current - 2..current + 2).mapNotNull { items.getOrNull(it)?.id }.toSet()
-        val now = System.currentTimeMillis()
-        val toRemove = infoCache.keys.filter { id ->
-            val expired = (now - (infoCacheAt[id] ?: 0L)) > SHORTS_INFO_TTL_MS
-            val far = id !in keep && infoCache.size > 12
-            expired || far
-        }
-        toRemove.forEach { infoCache.remove(it); infoCacheAt.remove(it) }
-        val it = prefetchJobs.entries.iterator()
-        while (it.hasNext()) {
-            val e = it.next()
-            val idx = items.indexOfFirst { t -> t.id == e.key }
-            val farJob = idx == -1 || idx < current - 2 || idx > current + 2
-            if (farJob) {
-                e.value.cancel()
-                it.remove()
+/**
+ * BottomSheet de descricao reutilizavel.
+ * Shorts usa com showDescription=true inicial. Videos / Musicas / Canais usam do mesmo jeito,
+ * so mudando titulo, stats e descricao. Fecha com X ou arrastando.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VzDescriptionSheet(
+    title: String,
+    description: String,
+    channelName: String = "",
+    channelHandle: String? = null,
+    channelAvatarUrl: String? = null,
+    likeText: String? = null,
+    viewText: String? = null,
+    publishedText: String? = null,
+    onClose: () -> Unit,
+    onOpenChannel: (() -> Unit)? = null,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF121829),
+        contentColor = Color.White,
+        scrimColor = Color.Transparent,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())
+                .navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onClose) {
+                    Icon(VzIcons.Close, "Fechar descricao", tint = Color.White)
+                }
             }
-        }
-    }
-
-"""
-
-SHORTS_PREFETCH_NEW = """    // SHORTS_PREFETCH_V2
-    private fun prefetchAround(index: Int) {
-        pruneCache(index)
-        // -1 e -2: ja estao guardados, nao faz nada.
-        // +1: FULL, +2: PEEK. Nada de getShortPlaybackInfo pesado no prefetch.
-        val fullTrack = items.getOrNull(index + 1)
-        if (fullTrack != null && getValidCached(fullTrack.id) == null && prefetchJobs[fullTrack.id]?.isActive != true) {
-            prefetchJobs[fullTrack.id] = viewModelScope.launch {
-                prefetchOne(fullTrack.id, maxBytes = if (isWifi()) 600L * 1024L else 350L * 1024L, delayMs = 0L)
-            }
-        }
-        val peekTrack = items.getOrNull(index + 2)
-        if (peekTrack != null && getValidCached(peekTrack.id) == null && prefetchJobs[peekTrack.id]?.isActive != true) {
-            prefetchJobs[peekTrack.id] = viewModelScope.launch {
-                prefetchOne(peekTrack.id, maxBytes = 300L * 1024L, delayMs = 800L)
-            }
-        }
-    }
-
-    private fun pickPrefetchStream(streams: List<YouTubeRepository.ShortVideoStream>): YouTubeRepository.ShortVideoStream? {
-        if (streams.isEmpty()) return null
-        return streams.sortedBy { it.height }.firstOrNull { it.height in 360..480 }
-            ?: streams.sortedBy { it.height }.firstOrNull { it.height in 240..360 }
-            ?: streams.minByOrNull { it.height }
-    }
-
-    private suspend fun prefetchOne(videoId: String, maxBytes: Long, delayMs: Long) {
-        if (delayMs > 0L) delay(delayMs)
-        val fast = musicRepository.getShortStreamsFast(videoId)
-        if (fast.isEmpty()) return
-        putCached(videoId, YouTubeRepository.ShortPlaybackInfo(streams = fast))
-        val pick = pickPrefetchStream(fast) ?: return
-        warmPeekBytes(pick, maxBytes)
-    }
-
-    @OptIn(UnstableApi::class)
-    private suspend fun warmPeekBytes(stream: YouTubeRepository.ShortVideoStream, maxBytes: Long) {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                warmOneUrl(stream.url, maxBytes)
-                stream.audioUrl?.let { warmOneUrl(it, maxBytes / 2) }
-            }
-        }
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun warmOneUrl(url: String, maxBytes: Long) {
-        if (url.isBlank() || maxBytes <= 0L) return
-        var ds: androidx.media3.datasource.DataSource? = null
-        try {
-            ds = cacheDataSourceFactory.createDataSource()
-            val spec = DataSpec(Uri.parse(url))
-            ds.open(spec)
-            val buf = ByteArray(32 * 1024)
-            var readTotal = 0L
-            while (readTotal < maxBytes) {
-                val n = ds.read(buf, 0, buf.size)
-                if (n == -1) break
-                readTotal += n
-            }
-        } catch (_: Exception) {
-        } finally {
-            runCatching { ds?.close() }
-        }
-    }
-
-"""
-
-def main():
-    print("=== VzTune SHORTS PREFETCH V2 - so sistema novo ===")
-    if DRY:
-        print("MODO DRY-RUN: nao vou gravar nada")
-    print("")
-    path, s = read_file(SHORTS_REL)
-    if "SHORTS_PREFETCH_V2" in s:
-        print("OK - ja aplicado, pulei: " + SHORTS_REL)
-        return
-    orig = s
-    # 1. Imports
-    imports_to_add = [
-        "import android.net.Uri",
-        "import androidx.media3.common.util.UnstableApi",
-        "import androidx.media3.datasource.DataSpec",
-        "import androidx.media3.datasource.cache.CacheDataSource",
-        "import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor",
-        "import androidx.media3.datasource.cache.SimpleCache",
-        "import androidx.media3.database.StandaloneDatabaseProvider",
-        "import kotlinx.coroutines.Dispatchers",
-        "import kotlinx.coroutines.delay",
-        "import kotlinx.coroutines.withContext",
-        "import java.io.File",
-    ]
-    for imp in imports_to_add:
-        if imp not in s:
-            anchor = "import androidx.media3.datasource.DefaultHttpDataSource"
-            if anchor in s:
-                s = s.replace(anchor, anchor + "\n" + imp, 1)
-            else:
-                m = re.search(r"import .+\n", s)
-                if m:
-                    s = s[:m.end()] + imp + "\n" + s[m.end():]
-            print("OK - import " + imp)
-    # 2. Bloco cache
-    anchor_info = "    private val infoCache = mutableMapOf<String, YouTubeRepository.ShortPlaybackInfo>()"
-    if anchor_info not in s:
-        print("ERRO: nao achei infoCache em " + SHORTS_REL)
-        sys.exit(1)
-    s = s.replace(anchor_info, anchor_info + "\n" + SHORTS_CACHE_BLOCK, 1)
-    print("OK - bloco cache TTL 30min + SimpleCache 250MB")
-    # 3. Troca prefetchAround
-    start = s.find("    private fun prefetchAround")
-    if start == -1:
-        start = s.find("private fun prefetchAround")
-    if start == -1:
-        print("ERRO: nao achei prefetchAround")
-        sys.exit(1)
-    end = s.find("    private fun keyOf", start)
-    if end == -1:
-        end = s.find("private fun keyOf", start)
-    if end == -1:
-        print("ERRO: nao achei keyOf depois de prefetchAround")
-        sys.exit(1)
-    s = s[:start] + SHORTS_PREFETCH_NEW + s[end:]
-    print("OK - prefetchAround V2 (+1 FULL, +2 PEEK, -1/-2 KEEP)")
-    # 4. onPageSettled usa getValidCached
-    if "        val cached = infoCache[track.id]" in s:
-        s = s.replace("        val cached = infoCache[track.id]", "        val cached = getValidCached(track.id)", 1)
-        print("OK - onPageSettled usa getValidCached")
-    elif "val cached = infoCache[track.id]" in s:
-        s = s.replace("val cached = infoCache[track.id]", "val cached = getValidCached(track.id)", 1)
-        print("OK - onPageSettled usa getValidCached (variacao)")
-    else:
-        print("AVISO: nao achei val cached = infoCache")
-    # 5. cached fast-only busca detalhes depois
-    old_cached_block = """        if (cached != null) {
-            playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
-            return
-        }"""
-    new_cached_block = """        if (cached != null) {
-            playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
-            if (isFastOnly(cached)) {
-                loadJob = viewModelScope.launch {
-                    val full2 = musicRepository.getShortPlaybackInfo(track.id)
-                    if (full2 != null) {
-                        putCached(track.id, full2)
-                        if (_state.value.index == index) {
-                            _state.update { it.copy(info = full2, isLoading = false) }
+            Spacer(Modifier.height(10.dp))
+            if (channelName.isNotBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = onOpenChannel != null) { onOpenChannel?.invoke() }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+                        if (!channelAvatarUrl.isNullOrBlank()) {
+                            AsyncImage(model = channelAvatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(channelName, style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!channelHandle.isNullOrBlank()) {
+                            Text(channelHandle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
                         }
                     }
                 }
             }
-            return
-        }"""
-    if old_cached_block in s:
-        s = s.replace(old_cached_block, new_cached_block, 1)
-        print("OK - cached fast-only busca detalhes depois")
+            if (likeText != null || viewText != null || publishedText != null) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    VzDescStat(likeText ?: "\\u2014", "Marcacoes Gostei")
+                    VzDescStat(viewText ?: "\\u2014", "Visualizacoes")
+                    VzDescStat(publishedText ?: "\\u2014", "Atras")
+                }
+            }
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(12.dp)
+            ) {
+                VzDescriptionText(text = description)
+            }
+        }
+    }
+}
+"""
+    if not DRY:
+        os.makedirs(os.path.dirname(vz_path), exist_ok=True)
+        open(vz_path, "w", encoding="utf-8", newline="\n").write(vz_code)
+    print("GRAVADO: " + VZ_REL + " (novo arquivo)")
+
+# ============ 3. ShortsScreen.kt ============
+S_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsScreen.kt"
+sp, ss = read(S_REL)
+# import VzDescription
+if "VzDescriptionText" not in ss:
+    # adiciona import depois do import de openUrlInBrowser
+    if "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser" in ss:
+        ss = patch(sp, S_REL, "import VzDescriptionText",
+            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser",
+            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser\nimport com.vztechcore.vztune.ui.components.text.VzDescriptionText")
     else:
-        pat = re.compile(r"(if \(cached != null\) \{\s*playStream\(pickStream\(cached\.streams[^\n]*\n\s*return\s*\})", re.MULTILINE)
-        m = pat.search(s)
+        # fallback: primeiro import de components.text
+        m = re.search(r"import com\.vztechcore\.vztune\.ui\.components\.text\.[^\n]+", ss)
         if m:
-            old_seg = m.group(1)
-            new_seg = old_seg.replace("return", """if (isFastOnly(cached)) {
-                loadJob = viewModelScope.launch {
-                    val full2 = musicRepository.getShortPlaybackInfo(track.id)
-                    if (full2 != null) {
-                        putCached(track.id, full2)
-                        if (_state.value.index == index) {
-                            _state.update { it.copy(info = full2, isLoading = false) }
-                        }
-                    }
-                }
-            }
-            return""", 1)
-            s = s.replace(old_seg, new_seg, 1)
-            print("OK - cached fast-only (variacao regex)")
+            ss = patch(sp, S_REL, "import VzDescriptionText fallback", m.group(0), m.group(0) + "\nimport com.vztechcore.vztune.ui.components.text.VzDescriptionText")
         else:
-            print("AVISO: nao apliquei fast-only, play do cache ainda funciona")
-    # 6. putCached no full
-    if "infoCache[track.id] = full" in s:
-        s = s.replace("infoCache[track.id] = full", "putCached(track.id, full)", 1)
-        print("OK - putCached full")
-    # 7. playStream usa cache
-    old_factory = "val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory())"
-    if old_factory in s:
-        s = s.replace(old_factory, "val factory = ProgressiveMediaSource.Factory(cacheDataSourceFactory)", 1)
-        print("OK - playStream usa CacheDataSource")
+            print("AVISO: nao achei import de text em ShortsScreen, pulei import")
+# showDescription comeca true
+ss = patch(sp, S_REL, "descricao ja vem aberta",
+    "var showDescription by remember { mutableStateOf(false) }",
+    "var showDescription by remember { mutableStateOf(true) } // SINGLE: descricao ja vem aberta, fecha com X")
+# VerticalPager sem scroll = modo unico
+if "userScrollEnabled = false // SINGLE" in ss:
+    print("OK - ja aplicado, pulei: " + S_REL + " : pager sem scroll")
+elif "userScrollEnabled = !zoomed" in ss:
+    ss = patch(sp, S_REL, "pager sem scroll = modo unico",
+        "userScrollEnabled = !zoomed",
+        "userScrollEnabled = false // SINGLE: sem feed, nao vai p/ proximo / anterior")
+elif "userScrollEnabled" in ss:
+    print("AVISO: userScrollEnabled ja diferente em ShortsScreen, verifica manual")
+else:
+    print("AVISO: nao achei userScrollEnabled em ShortsScreen")
+# ShortDescriptionText delega p/ LinkifiedText (mantem assinatura, troca corpo)
+# ATENCAO: tem 2 ocorrencias de ShortDescriptionText: a CHAMADA (ShortDescriptionText(descText))
+# e a DEFINICAO (private fun ShortDescriptionText). So troca a DEFINICAO, a ultima.
+if "VzDescriptionText(text = text)" in ss and "private fun ShortDescriptionText" in ss:
+    print("OK - ja aplicado, pulei: " + S_REL + " : ShortDescriptionText ja delega")
+elif "private fun ShortDescriptionText" in ss:
+    start = ss.rfind("private fun ShortDescriptionText")
+    comp_start = ss.rfind("@Composable", 0, start)
+    if comp_start == -1:
+        comp_start = start
+    # fim da funcao por contagem de chaves a partir do primeiro { da definicao
+    brace_start = ss.find("{", start)
+    depth = 0
+    end_idx = -1
+    for _i in range(brace_start, len(ss)):
+        if ss[_i] == "{":
+            depth += 1
+        elif ss[_i] == "}":
+            depth -= 1
+            if depth == 0:
+                end_idx = _i
+                break
+    if comp_start != -1 and end_idx != -1:
+        new_func = """@Composable
+private fun ShortDescriptionText(text: String) {
+    // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
+    // URL marinho + sheet, email/nick azul claro copia, telefone verde copia WhatsApp.
+    VzDescriptionText(text = text)
+}
+"""
+        new_ss = ss[:comp_start] + new_func + ss[end_idx+1:]
+        if new_ss != ss:
+            ss = new_ss
+            if not DRY:
+                open(sp, "w", encoding="utf-8", newline="\n").write(ss)
+            print("OK - " + S_REL + " : ShortDescriptionText delega p/ VzDescriptionText")
+        else:
+            print("AVISO: ShortDescriptionText nao mudou")
     else:
-        print("AVISO: nao achei factory do playStream")
-    # 8. OptIn
-    if "private fun playStream" in s and "@OptIn(UnstableApi::class)\n    private fun playStream" not in s:
-        s = s.replace("    private fun playStream", "    @OptIn(UnstableApi::class)\n    private fun playStream", 1)
-        print("OK - @OptIn no playStream")
-    if s != orig:
-        write_file(path, SHORTS_REL, s)
-    print("")
-    print("=== FIM ===")
-    if DRY:
-        print("DRY-RUN ok. Roda sem --dry: python3 edit_shorts.py")
-    else:
-        print("Aplicado. Testa: abre Shorts no 3, espera 1s, swipe pro +1 sem loading, volta pro -1 na hora.")
+        print("AVISO: nao consegui delimitar ShortDescriptionText, pulei")
+else:
+    print("AVISO: nao achei ShortDescriptionText em ShortsScreen")
 
-if __name__ == "__main__":
-    main()
+# ============ 4. ShortsViewModel.kt - desliga prefetch ============
+VM_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsViewModel.kt"
+vp, vs = read(VM_REL)
+if "SINGLE: sem prefetch" not in vs:
+    # prefetchAround vira no-op: insere return no inicio
+    if "private fun prefetchAround(index: Int)" in vs:
+        vs = patch(vp, VM_REL, "prefetchAround no-op",
+            "private fun prefetchAround(index: Int) {",
+            "private fun prefetchAround(index: Int) {\n        // SINGLE: sem feed, sem prefetch. So carrega o Short atual.\n        return")
+    else:
+        print("AVISO: nao achei prefetchAround em ViewModel")
+else:
+    print("OK - ja aplicado, pulei: " + VM_REL + " : prefetch desligado")
+
+# ============ 5. ChannelAbout.kt - usa VzDescriptionText ============
+CA_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/artist/ChannelAbout.kt"
+cp, cs = read(CA_REL)
+if "VzDescriptionText" not in cs:
+    if "import com.vztechcore.vztune.ui.components.text.LinkifiedText" in cs:
+        cs = patch(cp, CA_REL, "import VzDescriptionText",
+            "import com.vztechcore.vztune.ui.components.text.LinkifiedText",
+            "import com.vztechcore.vztune.ui.components.text.VzDescriptionText")
+        cs = patch(cp, CA_REL, "ChannelAbout usa VzDescriptionText",
+            "LinkifiedText(",
+            "VzDescriptionText(")
+    else:
+        print("AVISO: ChannelAbout sem LinkifiedText, pulei")
+else:
+    print("OK - ja aplicado, pulei: " + CA_REL)
+
+print("")
+print("=== FIM ===")
+if DRY:
+    print("DRY-RUN ok. Roda sem --dry: python3 edit_shorts_single.py")
+else:
+    print("Aplicado. Testa: clica num Short -> abre so ele, sem swipe, descricao ja aberta, fecha com X.")
+    print("Na descricao, testa: URL abre sheet Copiar / Abrir no navegador, email / @nick copia, telefone verde copia WhatsApp.")

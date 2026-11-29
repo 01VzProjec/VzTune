@@ -235,6 +235,8 @@ class ShortsViewModel @Inject constructor(
      *  Quando o usuario desliza, o cache ja tem tudo -> toca sem delay de busca. */
     // SHORTS_PREFETCH_V2
     private fun prefetchAround(index: Int) {
+        // SINGLE: sem feed, sem prefetch. So carrega o Short atual.
+        return
         pruneCache(index)
         // -1 e -2: ja estao guardados, nao faz nada.
         // +1: FULL, +2: PEEK. Nada de getShortPlaybackInfo pesado no prefetch.

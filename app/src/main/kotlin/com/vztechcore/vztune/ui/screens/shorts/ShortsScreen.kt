@@ -52,6 +52,7 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
+import com.vztechcore.vztune.ui.components.text.VzDescriptionText
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
@@ -109,7 +110,7 @@ fun ShortsScreen(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var interfaceHidden by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    var showDescription by remember { mutableStateOf(false) }
+    var showDescription by remember { mutableStateOf(true) } // SINGLE: descricao ja vem aberta, fecha com X
     var showQuality by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var cueVisible by remember { mutableStateOf(false) }
@@ -179,7 +180,7 @@ fun ShortsScreen(
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = !zoomed,
+                userScrollEnabled = false // SINGLE: sem feed, nao vai p/ proximo / anterior,
                 beyondViewportPageCount = 1,
             ) { page ->
                 val track = state.items[page]
@@ -635,36 +636,11 @@ private fun shortAgo(text: String?): String {
 
 @Composable
 private fun ShortDescriptionText(text: String) {
-    val context = LocalContext.current
-    val annotated = remember(text) {
-        buildAnnotatedString {
-            var last = 0
-            Regex("(#[A-Za-z0-9_À-ÿ]+)|(https?://[^ <>]+)|(www[.][^ <>]+)").findAll(text).forEach { m ->
-                if (m.range.first > last) append(text.substring(last, m.range.first))
-                val v = m.value
-                val isTag = v.startsWith("#")
-                withStyle(SpanStyle(color = HashtagBlue)) { append(v) }
-                if (!isTag) addStringAnnotation("url", v, length - v.length, length)
-                last = m.range.last + 1
-            }
-            if (last < text.length) append(text.substring(last))
-        }
-    }
-    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-    Text(
-        text = annotated,
-        style = MaterialTheme.typography.bodyMedium,
-        color = Color.White.copy(alpha = 0.85f),
-        onTextLayout = { layout = it },
-        modifier = Modifier.pointerInput(annotated) {
-            detectTapGestures { pos ->
-                val off = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
-                val hit = annotated.getStringAnnotations("url", off, off).firstOrNull()
-                if (hit != null) openUrlInBrowser(context, hit.item)
-            }
-        },
-    )
+    // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
+    // URL marinho + sheet, email/nick azul claro copia, telefone verde copia WhatsApp.
+    VzDescriptionText(text = text)
 }
+
 
 @Composable
 private fun ShortsCircleButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {

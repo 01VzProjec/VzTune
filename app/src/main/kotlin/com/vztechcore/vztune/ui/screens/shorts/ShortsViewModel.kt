@@ -9,6 +9,17 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import java.io.File
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.common.util.UnstableApi
+import android.net.Uri
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -71,6 +82,68 @@ class ShortsViewModel @Inject constructor(
     private val route = savedStateHandle.toRoute<Routes.Shorts>()
     private val items: List<Track> = ShortsFeed.get(route.feedKey)
     private val infoCache = mutableMapOf<String, YouTubeRepository.ShortPlaybackInfo>()
+    // ============ SHORTS PREFETCH V2 - JANELA [-2, -1, ATUAL, +1, +2] ============
+    // Teu esquema: estando no 3, -1 e -2 ja estao guardados, +1 ja baixa cache cheio, +2 so pega pico.
+    // -1, -2: KEEP. Nao re-baixa se valido por 30 min, nao apaga ao trocar de pagina.
+    // +1 (teu "short 2"): FULL. Fast-path InnerTube + warm 600KB (~3s) em WiFi, 350KB em dados.
+    // +2 (teu "short 1"): PEEK. Fast-path + warm 300KB (~1.5s) em 360p, delay 800ms pra nao roubar banda.
+    // Info TTL 30 min: URL googlevideo dura ~6h, 30 min e seguro. Bytes ficam no SimpleCache 250MB LRU.
+    private val infoCacheAt = mutableMapOf<String, Long>()
+    private val SHORTS_INFO_TTL_MS = 30L * 60L * 1000L
+    private val SHORTS_CACHE_BYTES = 250L * 1024L * 1024L
+
+    @OptIn(UnstableApi::class)
+    private val shortsCache: SimpleCache by lazy {
+        SimpleCache(File(context.cacheDir, "shorts_cache"), LeastRecentlyUsedCacheEvictor(SHORTS_CACHE_BYTES), StandaloneDatabaseProvider(context))
+    }
+
+    @OptIn(UnstableApi::class)
+    private val cacheDataSourceFactory: CacheDataSource.Factory by lazy {
+        CacheDataSource.Factory().setCache(shortsCache).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
+    }
+
+    private fun getValidCached(id: String): YouTubeRepository.ShortPlaybackInfo? {
+        val info = infoCache[id] ?: return null
+        val at = infoCacheAt[id] ?: return null
+        if (System.currentTimeMillis() - at > SHORTS_INFO_TTL_MS) {
+            infoCache.remove(id)
+            infoCacheAt.remove(id)
+            return null
+        }
+        return info
+    }
+
+    private fun putCached(id: String, info: YouTubeRepository.ShortPlaybackInfo) {
+        infoCache[id] = info
+        infoCacheAt[id] = System.currentTimeMillis()
+    }
+
+    private fun isFastOnly(info: YouTubeRepository.ShortPlaybackInfo): Boolean {
+        return info.description == null && info.viewCount == null && info.likeCount == null
+    }
+
+    private fun pruneCache(current: Int) {
+        val keep = (current - 2..current + 2).mapNotNull { items.getOrNull(it)?.id }.toSet()
+        val now = System.currentTimeMillis()
+        val toRemove = infoCache.keys.filter { id ->
+            val expired = (now - (infoCacheAt[id] ?: 0L)) > SHORTS_INFO_TTL_MS
+            val far = id !in keep && infoCache.size > 12
+            expired || far
+        }
+        toRemove.forEach { infoCache.remove(it); infoCacheAt.remove(it) }
+        val it = prefetchJobs.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            val idx = items.indexOfFirst { t -> t.id == e.key }
+            val farJob = idx == -1 || idx < current - 2 || idx > current + 2
+            if (farJob) {
+                e.value.cancel()
+                it.remove()
+            }
+        }
+    }
+
+
     private var favKeys: Set<String> = emptySet()
     private var loadJob: Job? = null
 
@@ -160,17 +233,72 @@ class ShortsViewModel @Inject constructor(
 
     /** Assim que assenta num Short, ja resolve o link do proximo, do anterior e do +2.
      *  Quando o usuario desliza, o cache ja tem tudo -> toca sem delay de busca. */
+    // SHORTS_PREFETCH_V2
     private fun prefetchAround(index: Int) {
-for (i in listOf(index + 1, index - 1, index + 2, index + 3)) {
-            val t = items.getOrNull(i) ?: continue
-            if (infoCache.containsKey(t.id)) continue
-            if (prefetchJobs[t.id]?.isActive == true) continue
-            prefetchJobs[t.id] = viewModelScope.launch {
-                val info = musicRepository.getShortPlaybackInfo(t.id)
-                if (info != null) infoCache[t.id] = info
+        pruneCache(index)
+        // -1 e -2: ja estao guardados, nao faz nada.
+        // +1: FULL, +2: PEEK. Nada de getShortPlaybackInfo pesado no prefetch.
+        val fullTrack = items.getOrNull(index + 1)
+        if (fullTrack != null && getValidCached(fullTrack.id) == null && prefetchJobs[fullTrack.id]?.isActive != true) {
+            prefetchJobs[fullTrack.id] = viewModelScope.launch {
+                prefetchOne(fullTrack.id, maxBytes = if (isWifi()) 600L * 1024L else 350L * 1024L, delayMs = 0L)
+            }
+        }
+        val peekTrack = items.getOrNull(index + 2)
+        if (peekTrack != null && getValidCached(peekTrack.id) == null && prefetchJobs[peekTrack.id]?.isActive != true) {
+            prefetchJobs[peekTrack.id] = viewModelScope.launch {
+                prefetchOne(peekTrack.id, maxBytes = 300L * 1024L, delayMs = 800L)
             }
         }
     }
+
+    private fun pickPrefetchStream(streams: List<YouTubeRepository.ShortVideoStream>): YouTubeRepository.ShortVideoStream? {
+        if (streams.isEmpty()) return null
+        return streams.sortedBy { it.height }.firstOrNull { it.height in 360..480 }
+            ?: streams.sortedBy { it.height }.firstOrNull { it.height in 240..360 }
+            ?: streams.minByOrNull { it.height }
+    }
+
+    private suspend fun prefetchOne(videoId: String, maxBytes: Long, delayMs: Long) {
+        if (delayMs > 0L) delay(delayMs)
+        val fast = musicRepository.getShortStreamsFast(videoId)
+        if (fast.isEmpty()) return
+        putCached(videoId, YouTubeRepository.ShortPlaybackInfo(streams = fast))
+        val pick = pickPrefetchStream(fast) ?: return
+        warmPeekBytes(pick, maxBytes)
+    }
+
+    @OptIn(UnstableApi::class)
+    private suspend fun warmPeekBytes(stream: YouTubeRepository.ShortVideoStream, maxBytes: Long) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                warmOneUrl(stream.url, maxBytes)
+                stream.audioUrl?.let { warmOneUrl(it, maxBytes / 2) }
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun warmOneUrl(url: String, maxBytes: Long) {
+        if (url.isBlank() || maxBytes <= 0L) return
+        var ds: androidx.media3.datasource.DataSource? = null
+        try {
+            ds = cacheDataSourceFactory.createDataSource()
+            val spec = DataSpec(Uri.parse(url))
+            ds.open(spec)
+            val buf = ByteArray(32 * 1024)
+            var readTotal = 0L
+            while (readTotal < maxBytes) {
+                val n = ds.read(buf, 0, buf.size)
+                if (n == -1) break
+                readTotal += n
+            }
+        } catch (_: Exception) {
+        } finally {
+            runCatching { ds?.close() }
+        }
+    }
+
     private fun keyOf(index: Int): String =
         items.getOrNull(index)?.let { StoredTrack.from(it).key } ?: ""
 
@@ -178,7 +306,7 @@ for (i in listOf(index + 1, index - 1, index + 2, index + 3)) {
     fun onPageSettled(index: Int) {
         if (index !in items.indices) return
         val track = items[index]
-        val cached = infoCache[track.id]
+        val cached = getValidCached(track.id)
         _state.update {
             it.copy(
                 index = index,
@@ -192,6 +320,17 @@ loadJob?.cancel()
 prefetchAround(index)
 if (cached != null) {
 playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
+            if (isFastOnly(cached)) {
+                loadJob = viewModelScope.launch {
+                    val full2 = musicRepository.getShortPlaybackInfo(track.id)
+                    if (full2 != null) {
+                        putCached(track.id, full2)
+                        if (_state.value.index == index) {
+                            _state.update { it.copy(info = full2, isLoading = false) }
+                        }
+                    }
+                }
+            }
             return
         }
         loadJob = viewModelScope.launch {
@@ -212,7 +351,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
             // Detalhes (likes, comentarios, descricao, data) chegam depois, sem reiniciar o video.
             val full = musicRepository.getShortPlaybackInfo(track.id)
             if (full != null) {
-                infoCache[track.id] = full
+                putCached(track.id, full)
                 if (_state.value.index == index) {
                     _state.update { it.copy(info = full, isLoading = false) }
                 }
@@ -221,11 +360,12 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
             }
         }
     }
+    @OptIn(UnstableApi::class)
     private fun playStream(stream: YouTubeRepository.ShortVideoStream?, startPosMs: Long) {
         if (stream == null) return
         val audioUrl = stream.audioUrl
         if (audioUrl != null) {
-            val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory())
+            val factory = ProgressiveMediaSource.Factory(cacheDataSourceFactory)
             val video = factory.createMediaSource(MediaItem.fromUri(stream.url))
             val audio = factory.createMediaSource(MediaItem.fromUri(audioUrl))
             player.setMediaSource(MergingMediaSource(true, true, video, audio))

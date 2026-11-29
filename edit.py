@@ -1,270 +1,316 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-edit.py - FIX AUDIO ORIGINAL PT-BR + TITULOS PT-BR
-Problema: videos e Shorts do JazzGhost, Athos e outros canais BR tavam vindo com audio dublado em ingles
-e titulo as vezes em ingles, mesmo o canal sendo brasileiro.
+edit_shorts.py - VzTune: SHORTS PREFETCH V2 - SO O SISTEMA NOVO
+NAO APAGA NADA, SO ADICIONA O SISTEMA NOVO.
+So adiciona o sistema novo de cache / prefetch nos Shorts.
 
-Causa raiz (achei no dump):
-  - getStreamUrl e getAudioStreamInfo pegavam o audio pelo MAIOR BITRATE, sem olhar lingua.
-    A dublagem em ingles muitas vezes tem bitrate maior, entao ela vencia.
-  - extractFromUrl (fallback NewPipe) fazia a mesma coisa: maxBy bitrate.
-  - pickBestAudio e pickInnerTubeAudio ja tinham uma ideia de score, mas fraco (4 pontos)
-    e so usado nos Shorts, nao no player principal.
-  - InnerTube usava hl="pt" em vez de hl="pt-BR" e NewPipeDownloader nao mandava Accept-Language,
-    entao alguns titulos vinham traduzidos pra ingles.
+Teu esquema:
+  Estando no Short 3:
+    -2 e -1: KEEP. Ja estao guardados, nao rebaixa se valido por 30 min.
+    +1 (teu "short 2"): FULL. Fast-path InnerTube + warm 600KB (~3s) WiFi / 350KB dados.
+    +2 (teu "short 1"): PEEK. Fast-path + warm 300KB (~1.5s) 360p, delay 800ms.
+  Janela total: [-2, -1, ATUAL, +1, +2]
 
-O que esse edit.py faz:
-  1. Cria 2 helpers em YouTubeRepository: scoreInnerTubeAudioFormat + scoreNewPipeAudio
-     - ORIGINAL +100, portugues +80, id pt +60, default +20, id 0 +20
-     - English / dublado sem ser original: -80 / -60 / -40
-     - Bitrate so desempatar, nunca decidir sozinho
-  2. Usa esse score em getStreamUrl (InnerTube), getAudioStreamInfo (InnerTube + NewPipe),
-     extractFromUrl, pickBestAudio e pickInnerTubeAudio (Shorts)
-  3. Troca hl "pt" -> "pt-BR" em Innertube.kt e InnerTubeYouTube.kt
-  4. Adiciona Accept-Language pt-BR no NewPipeDownloader
-  5. Nao apaga nenhum arquivo, nao mexe em UI, nao muda funcao de download
+O que muda (so ShortsViewModel.kt):
+  - infoCache ganha timestamp + getValidCached / putCached / pruneCache
+  - player usa CacheDataSource + SimpleCache 250MB LRU em vez de DefaultHttpDataSource puro
+  - prefetchAround nao chama mais getShortPlaybackInfo pesado (NewPipe + comentarios)
+    chama so getShortStreamsFast (1 request InnerTube) + warm dos primeiros bytes
+  - onPageSettled reusa cache valido, e se for fast-only busca detalhes depois sem reiniciar video
+  - scroll rapido cancela prefetch fora da janela
 
-Uso:
-  python3 edit.py --dry  -> so mostra, nao muda nada
-  python3 edit.py         -> aplica de verdade
+Uso na raiz do projeto:
+  python3 edit_shorts.py --dry
+  python3 edit_shorts.py
+Se ja tiver aplicado, ele pula e nao duplica.
 """
-
 import os
 import sys
+import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DRY = "--dry" in sys.argv
 
-def apply_file(rel, replacements):
+def read_file(rel):
     path = os.path.join(ROOT, rel)
     if not os.path.exists(path):
         print("ERRO: nao achei " + rel)
         sys.exit(1)
-    s = open(path, encoding="utf-8").read()
-    orig = s
-    for name, old, new in replacements:
-        cnt = s.count(old)
-        if cnt == 0:
-            print("ERRO: trecho nao achado em " + rel + " : " + name)
-            print("  -> ja aplicado ou arquivo mudou. Abortando pra nao quebrar.")
-            sys.exit(1)
-        if cnt != 1:
-            print("ERRO: trecho achado " + str(cnt) + "x em " + rel + " : " + name + " (esperado 1)")
-            sys.exit(1)
-        s = s.replace(old, new)
-        print("OK - " + rel + " : " + name)
-    if s == orig:
-        print("AVISO: nada mudou em " + rel)
-        return
+    return path, open(path, encoding="utf-8").read()
+
+def write_file(path, rel, content):
     if DRY:
         print("DRY - nao gravei " + rel)
         return
-    open(path, "w", encoding="utf-8", newline="\n").write(s)
+    open(path, "w", encoding="utf-8", newline="\n").write(content)
     print("GRAVADO: " + rel)
 
-# ============ 1. YouTubeRepository.kt ============
-YT_REPO = "data/src/main/kotlin/com/vztechcore/vztune/data/youtube/YouTubeRepository.kt"
+SHORTS_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsViewModel.kt"
 
-HELPERS_OLD = "    // ================= STREAM RESOLUTION =================\n"
-HELPERS_NEW = """    // ================= FIX AUDIO ORIGINAL PT-BR =================
-    // JazzGhost, Athos e outros canais BR tem 2 faixas: original PT e dublada EN.
-    // Antes: escolhia pelo maior bitrate, e a dublagem EN vencia.
-    // Agora: score por lingua e original, bitrate so desempatar.
-    // Score: ORIGINAL +100, portugues +80, id pt +60, default +20, id 0 +20, id .4 +10
-    // Penalidade: english/ingles -80, id en -60, dub sem original -40
-    private fun scoreInnerTubeAudioFormat(track: org.json.JSONObject?): Int {
-        if (track == null) return 0
-        val id = track.optString("id").orEmpty().lowercase()
-        val display = track.optString("displayName").orEmpty().lowercase()
-        val isDefault = track.optBoolean("audioIsDefault", false)
-        var score = 0
-        if (display.contains("original")) score += 100
-        if (display.contains("portugu")) score += 80
-        if (id.startsWith("pt")) score += 60
-        if (id == "0" || id == "pt-br" || id == "pt") score += 20
-        if (isDefault) score += 20
-        if (id.endsWith(".4")) score += 10
-        if (display.contains("english") || display.contains("ingles")) score -= 80
-        if (id.startsWith("en")) score -= 60
-        if (display.contains("dub") && !display.contains("original")) score -= 40
-        return score
+SHORTS_CACHE_BLOCK = """    // ============ SHORTS PREFETCH V2 - JANELA [-2, -1, ATUAL, +1, +2] ============
+    // Teu esquema: estando no 3, -1 e -2 ja estao guardados, +1 ja baixa cache cheio, +2 so pega pico.
+    // -1, -2: KEEP. Nao re-baixa se valido por 30 min, nao apaga ao trocar de pagina.
+    // +1 (teu "short 2"): FULL. Fast-path InnerTube + warm 600KB (~3s) em WiFi, 350KB em dados.
+    // +2 (teu "short 1"): PEEK. Fast-path + warm 300KB (~1.5s) em 360p, delay 800ms pra nao roubar banda.
+    // Info TTL 30 min: URL googlevideo dura ~6h, 30 min e seguro. Bytes ficam no SimpleCache 250MB LRU.
+    private val infoCacheAt = mutableMapOf<String, Long>()
+    private val SHORTS_INFO_TTL_MS = 30L * 60L * 1000L
+    private val SHORTS_CACHE_BYTES = 250L * 1024L * 1024L
+
+    @OptIn(UnstableApi::class)
+    private val shortsCache: SimpleCache by lazy {
+        SimpleCache(File(context.cacheDir, "shorts_cache"), LeastRecentlyUsedCacheEvictor(SHORTS_CACHE_BYTES), StandaloneDatabaseProvider(context))
     }
 
-    private fun scoreNewPipeAudio(s: AudioStream): Int {
-        var v = 0
-        val type = runCatching { s.audioTrackType?.name }.getOrNull().orEmpty()
-        val lang = runCatching { s.audioLocale?.language }.getOrNull().orEmpty().lowercase()
-        val trackId = runCatching { s.audioTrackId }.getOrNull().orEmpty().lowercase()
-        if (type == "ORIGINAL") v += 100
-        if (lang == "pt" || lang.startsWith("pt")) v += 80
-        if (trackId.startsWith("pt")) v += 60
-        if (lang == "en" || trackId.startsWith("en")) v -= 80
-        if (type == "DUBBED" || type == "DESCRIPTIVE") v -= 40
-        return v
+    @OptIn(UnstableApi::class)
+    private val cacheDataSourceFactory: CacheDataSource.Factory by lazy {
+        CacheDataSource.Factory().setCache(shortsCache).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
     }
 
-    // ================= STREAM RESOLUTION =================
+    private fun getValidCached(id: String): YouTubeRepository.ShortPlaybackInfo? {
+        val info = infoCache[id] ?: return null
+        val at = infoCacheAt[id] ?: return null
+        if (System.currentTimeMillis() - at > SHORTS_INFO_TTL_MS) {
+            infoCache.remove(id)
+            infoCacheAt.remove(id)
+            return null
+        }
+        return info
+    }
+
+    private fun putCached(id: String, info: YouTubeRepository.ShortPlaybackInfo) {
+        infoCache[id] = info
+        infoCacheAt[id] = System.currentTimeMillis()
+    }
+
+    private fun isFastOnly(info: YouTubeRepository.ShortPlaybackInfo): Boolean {
+        return info.description == null && info.viewCount == null && info.likeCount == null
+    }
+
+    private fun pruneCache(current: Int) {
+        val keep = (current - 2..current + 2).mapNotNull { items.getOrNull(it)?.id }.toSet()
+        val now = System.currentTimeMillis()
+        val toRemove = infoCache.keys.filter { id ->
+            val expired = (now - (infoCacheAt[id] ?: 0L)) > SHORTS_INFO_TTL_MS
+            val far = id !in keep && infoCache.size > 12
+            expired || far
+        }
+        toRemove.forEach { infoCache.remove(it); infoCacheAt.remove(it) }
+        val it = prefetchJobs.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            val idx = items.indexOfFirst { t -> t.id == e.key }
+            val farJob = idx == -1 || idx < current - 2 || idx > current + 2
+            if (farJob) {
+                e.value.cancel()
+                it.remove()
+            }
+        }
+    }
+
 """
 
-GETSTREAM_OLD = """            var bestUrl: String? = null
-            var bestBitrate = -1L
-            if (adaptive != null) {
-                for (i in 0 until adaptive.length()) {
-                    val f = adaptive.optJSONObject(i) ?: continue
-                    val mime = f.optString("mimeType")
-                    if (!mime.contains("audio")) continue
-                    val bitrate = f.optLong("bitrate", 0)
-                    val url = f.optString("url").takeIf { it.isNotBlank() }
-                    if (url != null && bitrate > bestBitrate) {
-                        bestBitrate = bitrate
-                        bestUrl = url
-                    }
-                }
-            }"""
-GETSTREAM_NEW = """            var bestUrl: String? = null
-            var bestScore = -1000
-            var bestBitrate = -1L
-            if (adaptive != null) {
-                for (i in 0 until adaptive.length()) {
-                    val f = adaptive.optJSONObject(i) ?: continue
-                    val mime = f.optString("mimeType")
-                    if (!mime.contains("audio")) continue
-                    val bitrate = f.optLong("bitrate", 0)
-                    val url = f.optString("url").takeIf { it.isNotBlank() } ?: continue
-                    val score = scoreInnerTubeAudioFormat(f.optJSONObject("audioTrack"))
-                    if (score > bestScore || (score == bestScore && bitrate > bestBitrate)) {
-                        bestScore = score
-                        bestBitrate = bitrate
-                        bestUrl = url
-                    }
-                }
-            }"""
+SHORTS_PREFETCH_NEW = """    // SHORTS_PREFETCH_V2
+    private fun prefetchAround(index: Int) {
+        pruneCache(index)
+        // -1 e -2: ja estao guardados, nao faz nada.
+        // +1: FULL, +2: PEEK. Nada de getShortPlaybackInfo pesado no prefetch.
+        val fullTrack = items.getOrNull(index + 1)
+        if (fullTrack != null && getValidCached(fullTrack.id) == null && prefetchJobs[fullTrack.id]?.isActive != true) {
+            prefetchJobs[fullTrack.id] = viewModelScope.launch {
+                prefetchOne(fullTrack.id, maxBytes = if (isWifi()) 600L * 1024L else 350L * 1024L, delayMs = 0L)
+            }
+        }
+        val peekTrack = items.getOrNull(index + 2)
+        if (peekTrack != null && getValidCached(peekTrack.id) == null && prefetchJobs[peekTrack.id]?.isActive != true) {
+            prefetchJobs[peekTrack.id] = viewModelScope.launch {
+                prefetchOne(peekTrack.id, maxBytes = 300L * 1024L, delayMs = 800L)
+            }
+        }
+    }
 
-AUDIOINFO_IT_OLD = """            var bestItag: String? = null
-            var bestMime: String? = null
-            var bestBitrate5 = -1L
-            if (adaptive5 != null) {
-                for (i in 0 until adaptive5.length()) {
-                    val f = adaptive5.optJSONObject(i) ?: continue
-                    val mime = f.optString("mimeType")
-                    if (!mime.contains("audio")) continue
-                    val bitrate = f.optLong("bitrate", 0)
-                    if (bitrate > bestBitrate5) {
-                        bestBitrate5 = bitrate
-                        bestItag = f.optString("itag").takeIf { it.isNotBlank() }
-                        bestMime = mime
-                    }
-                }
-            }"""
-AUDIOINFO_IT_NEW = """            var bestItag: String? = null
-            var bestMime: String? = null
-            var bestScore5 = -1000
-            var bestBitrate5 = -1L
-            if (adaptive5 != null) {
-                for (i in 0 until adaptive5.length()) {
-                    val f = adaptive5.optJSONObject(i) ?: continue
-                    val mime = f.optString("mimeType")
-                    if (!mime.contains("audio")) continue
-                    val bitrate = f.optLong("bitrate", 0)
-                    val score5 = scoreInnerTubeAudioFormat(f.optJSONObject("audioTrack"))
-                    if (score5 > bestScore5 || (score5 == bestScore5 && bitrate > bestBitrate5)) {
-                        bestScore5 = score5
-                        bestBitrate5 = bitrate
-                        bestItag = f.optString("itag").takeIf { it.isNotBlank() }
-                        bestMime = mime
-                    }
-                }
-            }"""
+    private fun pickPrefetchStream(streams: List<YouTubeRepository.ShortVideoStream>): YouTubeRepository.ShortVideoStream? {
+        if (streams.isEmpty()) return null
+        return streams.sortedBy { it.height }.firstOrNull { it.height in 360..480 }
+            ?: streams.sortedBy { it.height }.firstOrNull { it.height in 240..360 }
+            ?: streams.minByOrNull { it.height }
+    }
 
-EXTRACT_OLD = """        val audioStreams = extractor.audioStreams
-        val bestAudio: AudioStream? = audioStreams
-            .filter { it.averageBitrate > 0 }
-            .maxByOrNull { it.averageBitrate }
-            ?: audioStreams.firstOrNull()"""
-EXTRACT_NEW = """        val audioStreams = extractor.audioStreams
-        val bestAudio: AudioStream? = audioStreams
-            .filter { !it.content.isNullOrBlank() }
-            .sortedWith(compareByDescending<AudioStream> { scoreNewPipeAudio(it) }.thenByDescending { it.averageBitrate })
-            .firstOrNull()
-            ?: audioStreams.firstOrNull()"""
+    private suspend fun prefetchOne(videoId: String, maxBytes: Long, delayMs: Long) {
+        if (delayMs > 0L) delay(delayMs)
+        val fast = musicRepository.getShortStreamsFast(videoId)
+        if (fast.isEmpty()) return
+        putCached(videoId, YouTubeRepository.ShortPlaybackInfo(streams = fast))
+        val pick = pickPrefetchStream(fast) ?: return
+        warmPeekBytes(pick, maxBytes)
+    }
 
-AUDIOINFO_NP_OLD = """            val audio = extractor.audioStreams
-                .filter { it.averageBitrate > 0 }
-                .maxByOrNull { it.averageBitrate }
-                ?: extractor.audioStreams.firstOrNull()"""
-AUDIOINFO_NP_NEW = """            val audio = extractor.audioStreams
-                .filter { !it.content.isNullOrBlank() }
-                .sortedWith(compareByDescending<AudioStream> { scoreNewPipeAudio(it) }.thenByDescending { it.averageBitrate })
-                .firstOrNull()
-                ?: extractor.audioStreams.firstOrNull()"""
+    @OptIn(UnstableApi::class)
+    private suspend fun warmPeekBytes(stream: YouTubeRepository.ShortVideoStream, maxBytes: Long) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                warmOneUrl(stream.url, maxBytes)
+                stream.audioUrl?.let { warmOneUrl(it, maxBytes / 2) }
+            }
+        }
+    }
 
-PICKBEST_OLD = """        fun score(s: AudioStream): Int {
-            var v = 0
-            if (runCatching { s.audioTrackType?.name }.getOrNull() == "ORIGINAL") v += 4
-            if (runCatching { s.audioLocale?.language }.getOrNull() == "pt") v += 4
-            if (runCatching { s.audioTrackId }.getOrNull().orEmpty().startsWith("pt")) v += 2
-            return v
-        }"""
-PICKBEST_NEW = """        fun score(s: AudioStream): Int {
-            return scoreNewPipeAudio(s)
-        }"""
+    @OptIn(UnstableApi::class)
+    private fun warmOneUrl(url: String, maxBytes: Long) {
+        if (url.isBlank() || maxBytes <= 0L) return
+        var ds: androidx.media3.datasource.DataSource? = null
+        try {
+            ds = cacheDataSourceFactory.createDataSource()
+            val spec = DataSpec(Uri.parse(url))
+            ds.open(spec)
+            val buf = ByteArray(32 * 1024)
+            var readTotal = 0L
+            while (readTotal < maxBytes) {
+                val n = ds.read(buf, 0, buf.size)
+                if (n == -1) break
+                readTotal += n
+            }
+        } catch (_: Exception) {
+        } finally {
+            runCatching { ds?.close() }
+        }
+    }
 
-PICK_IT_OLD = """            val track = f.optJSONObject("audioTrack")
-            val id = track?.optString("id").orEmpty()
-            var score = 0
-            if (id.startsWith("pt")) score += 4
-            if (track?.optBoolean("audioIsDefault", false) == true) score += 2
-            if (id.endsWith(".4")) score += 2"""
-PICK_IT_NEW = """            val track = f.optJSONObject("audioTrack")
-            val score = scoreInnerTubeAudioFormat(track)"""
-
-# ============ 2. InnerTube hl fix ============
-HL_OLD = 'put("hl", "pt")'
-HL_NEW = 'put("hl", "pt-BR")'
-
-# ============ 3. NewPipeDownloader Accept-Language ============
-NP_DOWN_OLD = """        val requestBuilder = okhttp3.Request.Builder()
-            .method(request.httpMethod(), requestBody)
-            .url(request.url())
-            .addHeader("User-Agent", USER_AGENT)"""
-NP_DOWN_NEW = """        val requestBuilder = okhttp3.Request.Builder()
-            .method(request.httpMethod(), requestBody)
-            .url(request.url())
-            .addHeader("User-Agent", USER_AGENT)
-            .addHeader("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.1")"""
+"""
 
 def main():
-    print("=== VzTune FIX Audio Original PT-BR ===")
+    print("=== VzTune SHORTS PREFETCH V2 - so sistema novo ===")
     if DRY:
         print("MODO DRY-RUN: nao vou gravar nada")
     print("")
-    apply_file(YT_REPO, [
-        ("helpers score audio", HELPERS_OLD, HELPERS_NEW),
-        ("getStreamUrl usa score", GETSTREAM_OLD, GETSTREAM_NEW),
-        ("getAudioStreamInfo InnerTube usa score", AUDIOINFO_IT_OLD, AUDIOINFO_IT_NEW),
-        ("extractFromUrl usa score", EXTRACT_OLD, EXTRACT_NEW),
-        ("getAudioStreamInfo NewPipe usa score", AUDIOINFO_NP_OLD, AUDIOINFO_NP_NEW),
-        ("pickBestAudio usa score novo", PICKBEST_OLD, PICKBEST_NEW),
-        ("pickInnerTubeAudio usa score novo", PICK_IT_OLD, PICK_IT_NEW),
-    ])
-    print("")
-    apply_file("data/src/main/kotlin/com/vztechcore/vztune/data/innertube/Innertube.kt", [
-        ("hl pt -> pt-BR YT Music", HL_OLD, HL_NEW),
-    ])
-    apply_file("data/src/main/kotlin/com/vztechcore/vztune/data/innertube/InnerTubeYouTube.kt", [
-        ("hl pt -> pt-BR YouTube", HL_OLD, HL_NEW),
-    ])
-    apply_file("data/src/main/kotlin/com/vztechcore/vztune/data/youtube/NewPipeDownloader.kt", [
-        ("Accept-Language pt-BR", NP_DOWN_OLD, NP_DOWN_NEW),
-    ])
+    path, s = read_file(SHORTS_REL)
+    if "SHORTS_PREFETCH_V2" in s:
+        print("OK - ja aplicado, pulei: " + SHORTS_REL)
+        return
+    orig = s
+    # 1. Imports
+    imports_to_add = [
+        "import android.net.Uri",
+        "import androidx.media3.common.util.UnstableApi",
+        "import androidx.media3.datasource.DataSpec",
+        "import androidx.media3.datasource.cache.CacheDataSource",
+        "import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor",
+        "import androidx.media3.datasource.cache.SimpleCache",
+        "import androidx.media3.database.StandaloneDatabaseProvider",
+        "import kotlinx.coroutines.Dispatchers",
+        "import kotlinx.coroutines.delay",
+        "import kotlinx.coroutines.withContext",
+        "import java.io.File",
+    ]
+    for imp in imports_to_add:
+        if imp not in s:
+            anchor = "import androidx.media3.datasource.DefaultHttpDataSource"
+            if anchor in s:
+                s = s.replace(anchor, anchor + "\n" + imp, 1)
+            else:
+                m = re.search(r"import .+\n", s)
+                if m:
+                    s = s[:m.end()] + imp + "\n" + s[m.end():]
+            print("OK - import " + imp)
+    # 2. Bloco cache
+    anchor_info = "    private val infoCache = mutableMapOf<String, YouTubeRepository.ShortPlaybackInfo>()"
+    if anchor_info not in s:
+        print("ERRO: nao achei infoCache em " + SHORTS_REL)
+        sys.exit(1)
+    s = s.replace(anchor_info, anchor_info + "\n" + SHORTS_CACHE_BLOCK, 1)
+    print("OK - bloco cache TTL 30min + SimpleCache 250MB")
+    # 3. Troca prefetchAround
+    start = s.find("    private fun prefetchAround")
+    if start == -1:
+        start = s.find("private fun prefetchAround")
+    if start == -1:
+        print("ERRO: nao achei prefetchAround")
+        sys.exit(1)
+    end = s.find("    private fun keyOf", start)
+    if end == -1:
+        end = s.find("private fun keyOf", start)
+    if end == -1:
+        print("ERRO: nao achei keyOf depois de prefetchAround")
+        sys.exit(1)
+    s = s[:start] + SHORTS_PREFETCH_NEW + s[end:]
+    print("OK - prefetchAround V2 (+1 FULL, +2 PEEK, -1/-2 KEEP)")
+    # 4. onPageSettled usa getValidCached
+    if "        val cached = infoCache[track.id]" in s:
+        s = s.replace("        val cached = infoCache[track.id]", "        val cached = getValidCached(track.id)", 1)
+        print("OK - onPageSettled usa getValidCached")
+    elif "val cached = infoCache[track.id]" in s:
+        s = s.replace("val cached = infoCache[track.id]", "val cached = getValidCached(track.id)", 1)
+        print("OK - onPageSettled usa getValidCached (variacao)")
+    else:
+        print("AVISO: nao achei val cached = infoCache")
+    # 5. cached fast-only busca detalhes depois
+    old_cached_block = """        if (cached != null) {
+            playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
+            return
+        }"""
+    new_cached_block = """        if (cached != null) {
+            playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
+            if (isFastOnly(cached)) {
+                loadJob = viewModelScope.launch {
+                    val full2 = musicRepository.getShortPlaybackInfo(track.id)
+                    if (full2 != null) {
+                        putCached(track.id, full2)
+                        if (_state.value.index == index) {
+                            _state.update { it.copy(info = full2, isLoading = false) }
+                        }
+                    }
+                }
+            }
+            return
+        }"""
+    if old_cached_block in s:
+        s = s.replace(old_cached_block, new_cached_block, 1)
+        print("OK - cached fast-only busca detalhes depois")
+    else:
+        pat = re.compile(r"(if \(cached != null\) \{\s*playStream\(pickStream\(cached\.streams[^\n]*\n\s*return\s*\})", re.MULTILINE)
+        m = pat.search(s)
+        if m:
+            old_seg = m.group(1)
+            new_seg = old_seg.replace("return", """if (isFastOnly(cached)) {
+                loadJob = viewModelScope.launch {
+                    val full2 = musicRepository.getShortPlaybackInfo(track.id)
+                    if (full2 != null) {
+                        putCached(track.id, full2)
+                        if (_state.value.index == index) {
+                            _state.update { it.copy(info = full2, isLoading = false) }
+                        }
+                    }
+                }
+            }
+            return""", 1)
+            s = s.replace(old_seg, new_seg, 1)
+            print("OK - cached fast-only (variacao regex)")
+        else:
+            print("AVISO: nao apliquei fast-only, play do cache ainda funciona")
+    # 6. putCached no full
+    if "infoCache[track.id] = full" in s:
+        s = s.replace("infoCache[track.id] = full", "putCached(track.id, full)", 1)
+        print("OK - putCached full")
+    # 7. playStream usa cache
+    old_factory = "val factory = ProgressiveMediaSource.Factory(DefaultHttpDataSource.Factory())"
+    if old_factory in s:
+        s = s.replace(old_factory, "val factory = ProgressiveMediaSource.Factory(cacheDataSourceFactory)", 1)
+        print("OK - playStream usa CacheDataSource")
+    else:
+        print("AVISO: nao achei factory do playStream")
+    # 8. OptIn
+    if "private fun playStream" in s and "@OptIn(UnstableApi::class)\n    private fun playStream" not in s:
+        s = s.replace("    private fun playStream", "    @OptIn(UnstableApi::class)\n    private fun playStream", 1)
+        print("OK - @OptIn no playStream")
+    if s != orig:
+        write_file(path, SHORTS_REL, s)
     print("")
     print("=== FIM ===")
     if DRY:
-        print("DRY-RUN ok. Roda sem --dry pra aplicar: python3 edit.py")
+        print("DRY-RUN ok. Roda sem --dry: python3 edit_shorts.py")
     else:
-        print("Aplicado. Agora limpa cache do app e testa um video do JazzGhost e um Short do Athos.")
-        print("Se ainda vier dublado, me manda o videoId que eu vejo o log do audioTrack.")
+        print("Aplicado. Testa: abre Shorts no 3, espera 1s, swipe pro +1 sem loading, volta pro -1 na hora.")
 
 if __name__ == "__main__":
     main()

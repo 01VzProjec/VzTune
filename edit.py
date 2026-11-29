@@ -1,59 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-edit-4.py - VzTune: FIX do ERRO FATAL falso no --dry + mesmo fix do edit-3.py
-
-ERRO QUE TU MANDOU:
-  VzDescription.kt:136:147 Unresolved reference 'fillMaxSize'.
-  :app:compileDebugKotlin FAILED
-
-CAUSA RAIZ (meu erro no edit_shorts_single.py / edit-2.py):
-  No VzDescription.kt eu importei:
-    import androidx.compose.foundation.layout.fillMaxWidth
-  mas NAO importei:
-    import androidx.compose.foundation.layout.fillMaxSize
-  E na linha 136 eu uso:
-    AsyncImage(..., modifier = Modifier.fillMaxSize())
-    -> o 'fillMaxSize' comeca exatamente na coluna 147 dessa linha.
-  Como os imports sao explicitos (nao tem `import ...layout.*`), o Kotlin nao acha
-  o fillMaxSize e da "Unresolved reference".
-  O edit-2.py nao corrigiu porque ele pulava a criacao com "ja existe, pulei" -
-  o arquivo quebrado do primeiro script continuou la.
-
-CORRECAO:
-  Adicionar 1 linha de import, depois do fillMaxWidth:
-    import androidx.compose.foundation.layout.fillMaxSize
-  Nao precisa trocar nenhum codigo, o uso ja estava certo.
-
-O QUE ERA O ERRO FATAL DO --dry (que tu mandou):
-  NAO era erro do teu arquivo nem do build. Era bug MEU de verificacao:
-    CORRIGINDO: ... adicionado import -> ele achou o fix, certo
-    DRY - nao gravei ... -> certo, no --dry ele NAO pode gravar
-    ERRO FATAL: ... ainda sem import -> ERRADO, falso alarme
-  Por que: pra verificar eu relia o arquivo DO DISCO. Mas no --dry eu nao gravei,
-  entao o disco ainda estava sem o import, e ele achou que o fix falhou.
-  No modo normal (sem --dry) ele grava e depois le o disco, ai passa.
-  No edit-4.py a verificacao olha o conteudo JA CORRIGIDO na memoria,
-  nao o disco. No --dry nao vai mais dar ERRO FATAL.
-  Ou seja: teu arquivo estava certo, o script que te assustou a toa.
-
-O QUE ESSE SCRIPT FAZ:
-  1. VzDescription.kt: se nao existir, cria ja CORRETO (com fillMaxSize).
-     Se existir e faltar o import, adiciona o import (vale p/ versao do
-     edit_shorts_single com fillMaxSize na linha 136 E p/ versao do edit-2.py
-     com fillMaxSize na linha 127 - acha pelo conteudo, nao pela linha).
-     Se ja tiver o import, pula.
-  2. Re-garante o fix do edit-2.py em ShortsScreen.kt (virgula antes do // em
-     userScrollEnabled), caso tu tenha voltado o arquivo do dump.
-  3. Re-garante LinkifiedText hashtag + ChannelAbout VzDescriptionText.
-  4. NAO mexe em ShortsViewModel.kt (deixa teu prefetch V2 / audio PT-BR do edit.py intacto).
-  5. VERIFICA no fim: todo uso de Modifier.fillMaxSize tem que ter o import.
-
-Uso na raiz do projeto:
-  python3 edit-4.py --dry
-  python3 edit-4.py
-Idempotente: rodar 2x nao duplica o import.
-Base: dump atual que tu mandar. Testado contra as 2 versoes do VzDescription.kt.
+edit-5b.py - VzTune: FASE 1 parte 2 - VzAuth, VzComments, VzSubscribe, Shorts, Canal
+Roda DEPOIS do edit-5.py. Junto eles formam a FASE 1 completa.
+Uso: python3 edit-5b.py --dry / python3 edit-5b.py
 """
 import os, sys, re
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -71,12 +21,133 @@ def write(p, rel, s):
     open(p, "w", encoding="utf-8", newline="\n").write(s)
     print("GRAVADO: " + rel)
 
-VZ_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/VzDescription.kt"
-VZ_CODE_CORRETO = """package com.vztechcore.vztune.ui.components.text
+def write_new(rel, content):
+    p = os.path.join(ROOT, rel)
+    if os.path.exists(p):
+        old = open(p, encoding="utf-8").read()
+        if old.strip() == content.strip():
+            print("OK - ja existe, pulei: " + rel); return
+        print("ATUALIZANDO: " + rel)
+    if DRY:
+        print("DRY - nao gravei " + rel); return
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w", encoding="utf-8", newline="\n").write(content)
+    print("GRAVADO: " + rel + " (novo)")
+
+# ---- VzAuth.kt ----
+VZ_AUTH = """package com.vztechcore.vztune.ui.components.text
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.actions.ChevronRight
+
+object VzAuth {
+    private const val PREFS = "vztune_auth"
+    private const val KEY_LOGGED = "is_logged_in"
+    var isLoggedIn by mutableStateOf(false)
+        private set
+    val hasYouTubeAccount: Boolean get() = isLoggedIn
+    fun init(context: Context) {
+        isLoggedIn = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LOGGED, false)
+    }
+    fun simulateLogin(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LOGGED, true).apply()
+        isLoggedIn = true
+    }
+    fun logout(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LOGGED, false).apply()
+        isLoggedIn = false
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VzAuthGateSheet(title: String = "Nao da pra interagir sem conta", message: String = "Pra curtir, responder ou se inscrever no YouTube, conecta tua conta do Google. Sem conta, tu so consegue ver e ouvir.", onDismiss: () -> Unit, onGoLogin: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable { onGoLogin() }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Ir para a pagina de login", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+                Text(">", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.6f))
+                Spacer(Modifier.width(4.dp))
+                Icon(VzIcons.ChevronRight, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Tu pode continuar usando o VzTune sem login, so sem curtir e comentar.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+            Text("Conectar conta do Google", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Text("Pra que serve?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Curtir videos, musicas e Shorts, curtir e responder comentarios, criar playlists no YouTube e se inscrever em canais no YouTube direto pelo VzTune.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+            Spacer(Modifier.height(10.dp))
+            Text("Como funciona?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Tu faz login no site do Google dentro do app, igual no navegador. A gente nao ve tua senha, so guarda os cookies da sessao pra mandar os likes. Se trocar a senha, vai pedir login de novo.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+            Spacer(Modifier.height(10.dp))
+            Text("Risco?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Usar cliente de terceiros vai contra os Termos do Google. Na pratica, curtir e criar playlist quase nunca da problema, mas conecta por tua conta e risco.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { VzAuth.simulateLogin(context); onDismiss() }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (VzAuth.isLoggedIn) "Ja conectado (modo teste)" else "Simular login p/ testar (FASE 1)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = Color.Black, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+            }
+            if (VzAuth.isLoggedIn) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.1f)).clickable { VzAuth.logout(context); onDismiss() }.padding(vertical = 12.dp)) {
+                    Text("Sair da conta de teste", style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.padding(horizontal = 14.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("FASE 2: esse botao vira WebView real do Google.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
+        }
+    }
+}
+"""
+write_new("app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/VzAuth.kt", VZ_AUTH)
+
+# ---- VzComments.kt ----
+VZ_COMMENTS = """package com.vztechcore.vztune.ui.components.text
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -84,15 +155,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,273 +169,322 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
+import com.vztechcore.vztune.ui.icons.actions.Sort
+import com.vztechcore.vztune.ui.icons.actions.ThumbDownOutline
+import com.vztechcore.vztune.ui.icons.actions.ThumbUpOutline
 
-/**
- * VzDescription - componente compartilhado de descricao.
- * Usa o MESMO sistema do canal (LinkifiedText):
- *  URL = azul marinho 0xFF2F6BFF, sheet Copiar / Abrir no navegador
- *  E-mail e @nick = azul claro 0xFF5AB0FF, clica -> copia
- *  Telefone / WhatsApp = verde 0xFF3DDC84, clica -> copia como WhatsApp
- *  #hashtag = azul claro, so cor
- */
-@Composable
-fun VzDescriptionText(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.bodyMedium,
-    color: Color = Color.White.copy(alpha = 0.85f),
-    maxLines: Int = Int.MAX_VALUE,
-    onPlainClick: (() -> Unit)? = null,
-) {
-    LinkifiedText(
-        text = text,
-        modifier = modifier,
-        style = style,
-        color = color,
-        maxLines = maxLines,
-        onPlainClick = onPlainClick,
+data class VzComment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<VzComment> = emptyList(), val isLiked: Boolean = false)
+
+fun sampleCommentsFor(videoId: String): List<VzComment> {
+    return listOf(
+        VzComment("c1", null, "@jazzghost", "Esse Short ficou muito bom! Quem mais veio pelo VzTune? https://youtube.com", "ha 2 horas", 128, replies = listOf(
+            VzComment("c1r1", null, "@athos", "Eu vim! Muito bom mesmo", "ha 1 hora", 12),
+            VzComment("c1r2", null, "@vtzin", "Valeu! Tamo junto", "ha 50 min", 8)
+        )),
+        VzComment("c2", null, "@maria", "Alguem sabe o nome da musica? Me chama no whats (11) 99999-9999", "ha 5 horas", 45),
+        VzComment("c3", null, "@pedro", "Primeiro! #vztune #shorts", "ontem", 9)
     )
 }
 
-@Composable
-fun VzDescStat(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
-    }
-}
+enum class VzCommentSort { RECENT, TOP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VzDescriptionSheet(
-    title: String,
-    description: String,
-    channelName: String = "",
-    channelHandle: String? = null,
-    channelAvatarUrl: String? = null,
-    likeText: String? = null,
-    viewText: String? = null,
-    publishedText: String? = null,
-    onClose: () -> Unit,
-    onOpenChannel: (() -> Unit)? = null,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onClose,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF121829),
-        contentColor = Color.White,
-        scrimColor = Color.Transparent,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())
-                .navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp)
-        ) {
+fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<VzComment>, onDismiss: () -> Unit, onLikeClick: (VzComment) -> Unit) {
+    var sort by remember { mutableStateOf(VzCommentSort.RECENT) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var openRepliesFor by remember { mutableStateOf<VzComment?>(null) }
+    val sorted = remember(comments, sort) { when (sort) { VzCommentSort.RECENT -> comments; VzCommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
+        if (openRepliesFor != null) {
+            val parent = openRepliesFor!!
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("<", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.clickable { openRepliesFor = null }.padding(8.dp))
+                    Text("Respostas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+                }
+                Spacer(Modifier.height(8.dp))
+                VzCommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick)
+                Spacer(Modifier.height(12.dp))
+                parent.replies.forEach { reply -> VzCommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
+            }
+            return@ModalBottomSheet
+        }
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Comentarios", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(commentCountLabel, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+                Spacer(Modifier.width(8.dp))
+                Box {
+                    IconButton(onClick = { showSortMenu = !showSortMenu }) { Icon(VzIcons.Sort, "Ordenar", tint = Color.White) }
+                    if (showSortMenu) {
+                        Column(Modifier.background(Color(0xFF1E2740)).padding(8.dp)) {
+                            Text("Mais recentes", color = if (sort == VzCommentSort.RECENT) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.RECENT) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.RECENT; showSortMenu = false }.padding(8.dp))
+                            Text("Mais famosos", color = if (sort == VzCommentSort.TOP) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.TOP) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.TOP; showSortMenu = false }.padding(8.dp))
+                        }
+                    }
+                }
+                IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+            }
+            if (sorted.isEmpty()) {
+                Text("Nenhum comentario ainda. Seja o primeiro!", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(16.dp))
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    items(sorted, key = { it.id }) { comment ->
+                        VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
+                        if (comment.replies.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp)) {
+                                Box(Modifier.width(2.dp).height(24.dp).background(Color.White.copy(alpha = 0.25f)))
+                                Spacer(Modifier.width(8.dp))
+                                Text("${comment.replies.size} Respostas >", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { openRepliesFor = comment }.padding(vertical = 4.dp))
+                            }
+                            VzCommentRow(comment = comment.replies.first(), indent = 1, onLikeClick = onLikeClick)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VzCommentRow(comment: VzComment, indent: Int, onLikeClick: (VzComment) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = (16 + indent * 24).dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
+            if (!comment.avatarUrl.isNullOrBlank()) {
+                AsyncImage(model = comment.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Text(comment.handle.take(2).uppercase(), style = MaterialTheme.typography.bodySmall, color = Color.White, modifier = Modifier.align(Alignment.Center))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(comment.handle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
+            Spacer(Modifier.height(2.dp))
+            VzDescriptionText(text = comment.text, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onClose) {
-                    Icon(VzIcons.Close, "Fechar descricao", tint = Color.White)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            if (channelName.isNotBlank()) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = onOpenChannel != null) { onOpenChannel?.invoke() }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
-                        if (!channelAvatarUrl.isNullOrBlank()) {
-                            AsyncImage(model = channelAvatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(channelName, style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!channelHandle.isNullOrBlank()) {
-                            Text(channelHandle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
-                        }
-                    }
-                }
-            }
-            if (likeText != null || viewText != null || publishedText != null) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    VzDescStat(likeText ?: "\\u2014", "Marcacoes Gostei")
-                    VzDescStat(viewText ?: "\\u2014", "Visualizacoes")
-                    VzDescStat(publishedText ?: "\\u2014", "Atras")
-                }
-            }
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .padding(12.dp)
-            ) {
-                VzDescriptionText(text = description)
+                Icon(VzIcons.ThumbUpOutline, "Curtir comentario", tint = if (comment.isLiked) Color(0xFF5AB0FF) else Color(0xFFE3E3E3), modifier = Modifier.size(20.dp).clickable { onLikeClick(comment) })
+                Spacer(Modifier.width(4.dp))
+                Text(if (comment.likeCount > 0) comment.likeCount.toString() else "", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
+                Spacer(Modifier.width(12.dp))
+                Icon(VzIcons.ThumbDownOutline, "Desgostei", tint = Color(0xFFE3E3E3), modifier = Modifier.size(20.dp).clickable { onLikeClick(comment) })
+                Spacer(Modifier.width(12.dp))
+                Text(comment.timeLabel, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f))
             }
         }
     }
 }
 """
+write_new("app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/VzComments.kt", VZ_COMMENTS)
 
-# ============ 1. VzDescription.kt - FIX PRINCIPAL ============
-vz_path = os.path.join(ROOT, VZ_REL)
-if not os.path.exists(vz_path):
-    if not DRY:
-        os.makedirs(os.path.dirname(vz_path), exist_ok=True)
-        open(vz_path, "w", encoding="utf-8", newline="\n").write(VZ_CODE_CORRETO)
-    print("GRAVADO: " + VZ_REL + " (criado ja correto, com import fillMaxSize)")
-else:
-    p, s = read(VZ_REL)
-    orig = s
-    if "import androidx.compose.foundation.layout.fillMaxSize" in s:
-        print("OK - ja corrigido, pulei: " + VZ_REL + " : import fillMaxSize ja existe")
-    else:
-        # Usa fillMaxSize mas nao importou -> adiciona depois do fillMaxWidth se existir,
-        # senao depois do primeiro import de layout.
-        if "Modifier.fillMaxSize" not in s:
-            print("AVISO: " + VZ_REL + " nao usa fillMaxSize, nada pra corrigir, pulei")
-        elif "import androidx.compose.foundation.layout.fillMaxWidth" in s:
-            s = s.replace(
-                "import androidx.compose.foundation.layout.fillMaxWidth",
-                "import androidx.compose.foundation.layout.fillMaxSize\nimport androidx.compose.foundation.layout.fillMaxWidth",
-                1)
-            print("CORRIGINDO: " + VZ_REL + " : adicionado import fillMaxSize depois do fillMaxWidth")
-        else:
-            m = re.search(r"import androidx\.compose\.foundation\.layout\.[^\n]+\n", s)
-            if m:
-                s = s[:m.end()] + "import androidx.compose.foundation.layout.fillMaxSize\n" + s[m.end():]
-                print("CORRIGINDO: " + VZ_REL + " : adicionado import fillMaxSize (fallback)")
-            else:
-                print("ERRO: nao achei nenhum import de layout em " + VZ_REL)
-                sys.exit(1)
-        if s != orig:
-            write(p, VZ_REL, s)
-    # VERIFICACAO (CORRIGIDA no edit-4.py):
-    # Antes eu relia o arquivo DO DISCO pra verificar. No --dry eu NAO gravo,
-    # entao o disco ainda estava sem o import e ele gritava ERRO FATAL a toa.
-    # Agora verifica na memoria (o conteudo ja corrigido), nao no disco.
-    if "Modifier.fillMaxSize" in s and "import androidx.compose.foundation.layout.fillMaxSize" not in s:
-        print("ERRO FATAL: " + VZ_REL + " ainda sem import fillMaxSize.")
-        sys.exit(1)
-    print("VERIFICADO: " + VZ_REL + " : uso de fillMaxSize tem import (verificado na memoria, nao no disco)")
+# ---- VzSubscribe.kt ----
+VZ_SUB = """package com.vztechcore.vztune.ui.components.text
 
-# ============ 2. ShortsScreen.kt - re-garante fix do edit-2.py ============
-S_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsScreen.kt"
-sp, ss = read(S_REL)
-orig_ss = ss
-m = re.search(r"(?m)^([ \t]*)userScrollEnabled.*$", ss)
-if m:
-    indent = m.group(1)
-    fixed_line = indent + "userScrollEnabled = false, // SINGLE: sem feed, nao vai p/ proximo / anterior"
-    if m.group(0).strip() != fixed_line.strip():
-        print("CORRIGINDO: " + S_REL + " : userScrollEnabled (virgula antes do //)")
-        ss = ss[:m.start()] + fixed_line + ss[m.end():]
-    else:
-        print("OK - ja corrigido, pulei: " + S_REL + " : userScrollEnabled com virgula")
-else:
-    print("AVISO: nao achei userScrollEnabled em " + S_REL)
-if "VzDescriptionText" not in ss:
-    if "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser" in ss:
-        ss = ss.replace(
-            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser",
-            "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser\nimport com.vztechcore.vztune.ui.components.text.VzDescriptionText", 1)
-        print("OK - " + S_REL + " : import VzDescriptionText")
-    else:
-        print("AVISO: nao achei import de text em ShortsScreen, pulei import")
-if "var showDescription by remember { mutableStateOf(true)" not in ss and "var showDescription by remember { mutableStateOf(false) }" in ss:
-    ss = ss.replace(
-        "var showDescription by remember { mutableStateOf(false) }",
-        "var showDescription by remember { mutableStateOf(true) } // SINGLE: descricao ja vem aberta, fecha com X", 1)
-    print("OK - " + S_REL + " : descricao ja vem aberta")
-if "VzDescriptionText(text = text)" not in ss and "private fun ShortDescriptionText" in ss:
-    start = ss.rfind("private fun ShortDescriptionText")
-    comp_start = ss.rfind("@Composable", 0, start)
-    if comp_start == -1:
-        comp_start = start
-    brace_start = ss.find("{", start)
-    depth = 0
-    end_idx = -1
-    for _i in range(brace_start, len(ss)):
-        if ss[_i] == "{":
-            depth += 1
-        elif ss[_i] == "}":
-            depth -= 1
-            if depth == 0:
-                end_idx = _i
-                break
-    if end_idx != -1:
-        new_func = """@Composable
-private fun ShortDescriptionText(text: String) {
-    // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
-    VzDescriptionText(text = text)
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.actions.PersonAdd
+import com.vztechcore.vztune.ui.icons.actions.PersonCheck
+import com.vztechcore.vztune.ui.icons.navigation.Search
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VzSubscribeButton(vzSubscribed: Boolean, ytSubscribed: Boolean, hasAccount: Boolean, onVzToggle: () -> Unit, onYtClick: () -> Unit, onNeedLogin: () -> Unit, modifier: Modifier = Modifier) {
+    var showMenu by remember { mutableStateOf(false) }
+    val any = vzSubscribed || ytSubscribed
+    val label = if (any) "Inscrito" else "Inscreva-se"
+    val bg = when {
+        vzSubscribed && ytSubscribed -> Brush.horizontalGradient(listOf(Color.White, Color.White))
+        vzSubscribed xor ytSubscribed -> Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0.12f)))
+        else -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+    }
+    val textColor = if (vzSubscribed && ytSubscribed) Color.Black else Color.White
+    Box(modifier.height(32.dp).clip(RoundedCornerShape(50)).background(bg).border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(50)).clickable { showMenu = true }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (any) VzIcons.PersonCheck else VzIcons.PersonAdd, null, tint = textColor, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = textColor, fontWeight = FontWeight.Bold)
+        }
+    }
+    if (showMenu) {
+        ModalBottomSheet(onDismissRequest = { showMenu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+                Text("Inscrever-se", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable { onVzToggle(); showMenu = false }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (vzSubscribed) "Inscrito no VzTune (tocar p/ sair)" else "Inscreva-se no VzTune", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (hasAccount) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.04f)).clickable { if (!hasAccount) { showMenu = false; onNeedLogin() } else { onYtClick(); showMenu = false } }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (ytSubscribed) "Inscrito no YouTube" else "Inscreva-se no YouTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (hasAccount) Color.White else Color.White.copy(alpha = 0.45f), modifier = Modifier.weight(1f))
+                    if (!hasAccount) Text("Sem conta", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.45f))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(if (vzSubscribed xor ytSubscribed) "Inscrito em so um app - botao fica com metade pintada." else "Escolhe onde quer se inscrever.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+            }
+        }
+    }
+}
+
+@Composable
+fun VzLoadingDots() {
+    var dots by remember { mutableStateOf(".") }
+    LaunchedEffect(Unit) {
+        var n = 1
+        while (true) {
+            dots = ".".repeat(n)
+            delay(350)
+            n = if (n >= 3) 1 else n + 1
+        }
+    }
+    Text(dots, style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+fun VzLoadMoreContent(isLoading: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (isLoading) {
+            Text("Buscando", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(2.dp))
+            VzLoadingDots()
+        } else {
+            Text("Buscar mais", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Icon(VzIcons.Search, "Buscar mais", tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 """
-        ss = ss[:comp_start] + new_func + ss[end_idx+1:]
-        print("OK - " + S_REL + " : ShortDescriptionText delega p/ VzDescriptionText")
-if ss != orig_ss:
+write_new("app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/VzSubscribe.kt", VZ_SUB)
+
+# ---- ShortsScreen.kt ----
+S_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsScreen.kt"
+sp, ss = read(S_REL)
+orig = ss
+if "VzCommentsSheet" not in ss:
+    ss = ss.replace("import com.vztechcore.vztune.ui.components.text.openUrlInBrowser", "import com.vztechcore.vztune.ui.components.text.openUrlInBrowser\nimport com.vztechcore.vztune.ui.components.text.VzAuth\nimport com.vztechcore.vztune.ui.components.text.VzAuthGateSheet\nimport com.vztechcore.vztune.ui.components.text.VzCommentsSheet\nimport com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet\nimport com.vztechcore.vztune.ui.components.text.VzSubscribeButton\nimport com.vztechcore.vztune.ui.components.text.sampleCommentsFor", 1)
+    print("OK - ShortsScreen: imports")
+if "var showComments" not in ss:
+    ss = ss.replace("    var showMenu by remember { mutableStateOf(false) }", "    var showMenu by remember { mutableStateOf(false) }\n    var showComments by remember { mutableStateOf(false) }\n    var showLoginGate by remember { mutableStateOf(false) }\n    var showLoginExplainer by remember { mutableStateOf(false) }\n    var ytSubscribed by remember { mutableStateOf(false) }\n    var loginGateTitle by remember { mutableStateOf(\"Nao da pra interagir sem conta\") }", 1)
+    print("OK - ShortsScreen: estados")
+if "scrollToPage(state.index)" not in ss:
+    ss = ss.replace("    LaunchedEffect(pagerState.settledPage) {", "    LaunchedEffect(state.index) {\n        if (pagerState.currentPage != state.index && state.index in state.items.indices) { pagerState.scrollToPage(state.index) }\n    }\n    LaunchedEffect(Unit) { if (state.items.isNotEmpty()) onPageSettled(state.index) }\n    LaunchedEffect(pagerState.settledPage) {", 1)
+    print("OK - ShortsScreen: fix tela preta")
+if "loginGateTitle = " not in ss:
+    ss = ss.replace("                    onClick = onToggleFavorite,", "                    onClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = \"Nao da pra curtir sem conta\"; showLoginGate = true } else onToggleFavorite() },", 1)
+    print("OK - ShortsScreen: coracao pede login")
+if 'Toast.makeText(context, "Coment' in ss:
+    ss = ss.replace('                    Toast.makeText(context, "Comentários em breve ;)", Toast.LENGTH_SHORT).show()', '                    showComments = true', 1)
+    print("OK - ShortsScreen: comentario abre sheet")
+# Seguir -> Inscreva-se (troca texto, submenu completo vem no edit-6 p/ canal)
+# Shorts tem quebra de linha: Text(\n text = if ... - usa regex
+import re as _re
+m_seg = _re.search(r'text = if \(state\.isFollowing\) "Seguindo" else "Seguir"', ss)
+if m_seg:
+    ss = ss[:m_seg.start()] + 'text = if (state.isFollowing) "Inscrito" else "Inscreva-se"' + ss[m_seg.end():]
+    print("OK - ShortsScreen: Seguir -> Inscreva-se (texto)")
+if "Tentar de novo" not in ss:
+    anchor = "        if (state.isLoading) {"
+    idx = ss.find(anchor)
+    end = ss.find("\n        }", idx)
+    if end != -1:
+        insert = "\n        if (!state.isLoading && state.info == null && state.items.isNotEmpty()) {\n            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {\n                Text(\"Video nao carregou\", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)\n                Spacer(Modifier.height(8.dp))\n                Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { onPageSettled(pagerState.settledPage) }.padding(horizontal = 18.dp, vertical = 10.dp)) { Text(\"Tentar de novo\", color = Color.Black, fontWeight = FontWeight.Bold) }\n            }\n        }\n"
+        ss = ss[:end+len("\n        }")] + insert + ss[end+len("\n        }"):]
+        print("OK - ShortsScreen: retry tela preta")
+if "VzCommentsSheet(" not in ss:
+    if "    if (showMenu) {" in ss:
+        sheets = "\n    if (showComments) {\n        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = state.info?.commentCount?.let { formatPlainCount(it) } ?: \"\", comments = sampleCommentsFor(currentTrack.id), onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = \"Nao da pra curtir comentario sem conta\"; showLoginGate = true; showComments = false } })\n    }\n    if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }\n    if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }\n\n"
+        ss = ss.replace("    if (showMenu) {", sheets + "    if (showMenu) {", 1)
+        print("OK - ShortsScreen: sheets")
+if ss != orig:
     write(sp, S_REL, ss)
 else:
     print("OK - nada mudou em " + S_REL)
 
-# ============ 3. LinkifiedText.kt - garante hashtag ============
-LINK_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/components/text/LinkifiedText.kt"
-lp, ls = read(LINK_REL)
-if "HASHTAG" not in ls:
-    if "private enum class LinkKind { EMAIL, NICK, PHONE, URL }" in ls:
-        ls = ls.replace("private enum class LinkKind { EMAIL, NICK, PHONE, URL }",
-                        "private enum class LinkKind { EMAIL, NICK, PHONE, URL, HASHTAG }", 1)
-    if "HashtagRegex" not in ls and "// @nick so vale" in ls:
-        ls = ls.replace("// @nick so vale",
-                        "// #hashtag: mesma cor do nick, sem acao.\nprivate val HashtagRegex = Regex(\"#[A-Za-z0-9_\\u00C0-\\u00FF]+\")\n// @nick so vale", 1)
-    if "LinkKind.HASHTAG" not in ls:
-        if "    NickRegex.findAll(text).forEach { m ->" in ls:
-            ls = ls.replace("    NickRegex.findAll(text).forEach { m ->",
-                            "    HashtagRegex.findAll(text).forEach { m ->\n        candidates.add(LinkSpan(m.range.first, m.range.last + 1, LinkKind.HASHTAG, m.value) to 4)\n    }\n    NickRegex.findAll(text).forEach { m ->", 1)
-        if "LinkKind.URL -> SpanStyle(color = UrlColor" in ls:
-            ls = ls.replace("LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)",
-                            "LinkKind.URL -> SpanStyle(color = UrlColor, textDecoration = TextDecoration.Underline)\n                LinkKind.HASHTAG -> SpanStyle(color = EmailNickColor)", 1)
-        if "LinkKind.URL.name -> sheetUrl = value" in ls:
-            ls = ls.replace("LinkKind.URL.name -> sheetUrl = value",
-                            "LinkKind.URL.name -> sheetUrl = value\n                        LinkKind.HASHTAG.name -> Unit", 1)
-    write(lp, LINK_REL, ls)
-    print("OK - " + LINK_REL + " : hashtag garantido")
+# ---- ArtistViewModel.kt - limita 200/100/100 ----
+AVM_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/artist/ArtistViewModel.kt"
+ap, av = read(AVM_REL)
+orig_av = av
+if ".take(200)" not in av:
+    av = av.replace("                            videos = channel.videos, videosMore = null,", "                            videos = channel.videos.take(200), videosMore = null, // edit-5: so 200 de primeira", 1)
+    av = av.replace("                            shorts = channel.shorts, // Shorts do canal retornados pelo InnerTube", "                            shorts = channel.shorts.take(100), // edit-5: so 100 shorts", 1)
+    av = av.replace("                            channelPlaylists = channel.playlists,", "                            channelPlaylists = channel.playlists.take(100), // edit-5: so 100 playlists", 1)
+    print("OK - ArtistViewModel: limita")
+if av != orig_av:
+    write(ap, AVM_REL, av)
 else:
-    print("OK - ja aplicado, pulei: " + LINK_REL + " : HASHTAG ja existe")
+    print("OK - nada mudou em ArtistViewModel")
 
-# ============ 4. ChannelAbout.kt ============
-CA_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/artist/ChannelAbout.kt"
-cp, cs = read(CA_REL)
-if "VzDescriptionText" not in cs and "import com.vztechcore.vztune.ui.components.text.LinkifiedText" in cs:
-    cs = cs.replace("import com.vztechcore.vztune.ui.components.text.LinkifiedText",
-                    "import com.vztechcore.vztune.ui.components.text.VzDescriptionText", 1)
-    cs = cs.replace("LinkifiedText(", "VzDescriptionText(", 1)
-    write(cp, CA_REL, cs)
-    print("OK - " + CA_REL + " : usa VzDescriptionText")
+# ---- ArtistScreen.kt - Inscreva-se + Buscar mais ----
+AS_REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/artist/ArtistScreen.kt"
+asp, ast = read(AS_REL)
+orig_ast = ast
+if "VzLoadMoreContent" not in ast:
+    m = re.search(r"import com\.vztechcore\.vztune\.ui\.components\.text\.[^\n]+\n", ast)
+    if m:
+        ast = ast[:m.end()] + "import com.vztechcore.vztune.ui.components.text.VzLoadMoreContent\n" + ast[m.end():]
+        print("OK - ArtistScreen: import LoadMore")
+if 'Text(text = if (state.isFollowing) "Seguindo" else "Seguir"' in ast:
+    ast = ast.replace('Text(text = if (state.isFollowing) "Seguindo" else "Seguir"', 'Text(text = if (state.isFollowing) "Inscrito" else "Inscreva-se"', 1)
+    print("OK - ArtistScreen: Seguir -> Inscreva-se")
+if 'Text(text = if (state.isLoadingMoreChannelVideos) "Carregando..." else "Buscar mais"' in ast:
+    ast = ast.replace('Text(text = if (state.isLoadingMoreChannelVideos) "Carregando..." else "Buscar mais", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)', 'VzLoadMoreContent(isLoading = state.isLoadingMoreChannelVideos)', 1)
+    print("OK - ArtistScreen: Buscar mais videos lupa+dots")
+if 'Text(text = if (state.isLoadingMoreChannelPlaylists) "Carregando..." else "Buscar mais"' in ast:
+    ast = ast.replace('Text(text = if (state.isLoadingMoreChannelPlaylists) "Carregando..." else "Buscar mais", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)', 'VzLoadMoreContent(isLoading = state.isLoadingMoreChannelPlaylists)', 1)
+    print("OK - ArtistScreen: Buscar mais playlists lupa+dots")
+if ast != orig_ast:
+    write(asp, AS_REL, ast)
 else:
-    print("OK - ja aplicado, pulei: " + CA_REL)
+    print("OK - nada mudou em ArtistScreen")
 
 print("")
-print("=== FIM edit-4.py ===")
-print("Nao mexi em ShortsViewModel.kt pra nao desfazer teu prefetch V2 / audio PT-BR do edit.py.")
-print("Roda o build de novo: se der outro erro, manda o log com numero da linha que eu corrijo no edit-5.py.")
+print("=== FIM edit-5b.py - FASE 1 parte 2 ===")
+print("Roda edit-5.py + edit-5b.py, testa, manda dump novo p/ edit-6.py (login real + comentarios reais + submenu Inscreva-se completo no canal).")

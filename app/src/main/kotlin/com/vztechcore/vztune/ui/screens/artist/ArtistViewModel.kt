@@ -82,10 +82,10 @@ initialTab = route.initialTab,
                             topSongs = emptyList(), songsMore = null,
                             albums = emptyList(), albumsMore = null,
                             singles = emptyList(), singlesMore = null,
-                            videos = channel.videos, videosMore = null,
+                            videos = channel.videos.take(200), videosMore = null, // edit-5: so 200 de primeira
                             featured = emptyList(), featuredMore = null, relatedArtists = emptyList(),
-                            shorts = channel.shorts, // Shorts do canal retornados pelo InnerTube
-                            channelPlaylists = channel.playlists,
+                            shorts = channel.shorts.take(100), // edit-5: so 100 shorts
+                            channelPlaylists = channel.playlists.take(100), // edit-5: so 100 playlists
                             bannerUrl = channel.bannerUrl ?: it.bannerUrl,
                             videoCountText = channel.videoCountText,
                             playlistsLabel = channel.playlistsLabel,

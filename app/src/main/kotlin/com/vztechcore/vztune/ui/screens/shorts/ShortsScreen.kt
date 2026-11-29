@@ -52,6 +52,12 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
+import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
+import com.vztechcore.vztune.ui.components.text.VzCommentsSheet
+import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.text.sampleCommentsFor
 import com.vztechcore.vztune.ui.components.text.VzDescriptionText
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
@@ -110,11 +116,20 @@ fun ShortsScreen(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var interfaceHidden by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showComments by remember { mutableStateOf(false) }
+    var showLoginGate by remember { mutableStateOf(false) }
+    var showLoginExplainer by remember { mutableStateOf(false) }
+    var ytSubscribed by remember { mutableStateOf(false) }
+    var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
     var showDescription by remember { mutableStateOf(true) } // SINGLE: descricao ja vem aberta, fecha com X
     var showQuality by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var cueVisible by remember { mutableStateOf(false) }
 
+    LaunchedEffect(state.index) {
+        if (pagerState.currentPage != state.index && state.index in state.items.indices) { pagerState.scrollToPage(state.index) }
+    }
+    LaunchedEffect(Unit) { if (state.items.isNotEmpty()) onPageSettled(state.index) }
     LaunchedEffect(pagerState.settledPage) {
         scale = 1f
         offset = Offset.Zero
@@ -245,6 +260,14 @@ fun ShortsScreen(
                 modifier = Modifier.align(Alignment.Center).size(34.dp),
             )
         }
+        if (!state.isLoading && state.info == null && state.items.isNotEmpty()) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Video nao carregou", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { onPageSettled(pagerState.settledPage) }.padding(horizontal = 18.dp, vertical = 10.dp)) { Text("Tentar de novo", color = Color.Black, fontWeight = FontWeight.Bold) }
+            }
+        }
+
 
         if (interfaceVisible) {
             Row(
@@ -275,13 +298,13 @@ fun ShortsScreen(
                 ShortActionLabeled(
                     icon = if (state.isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
                     label = state.info?.likeCount?.let { formatPlainCount(it) } ?: "",
-                    onClick = onToggleFavorite,
+                    onClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir sem conta"; showLoginGate = true } else onToggleFavorite() },
                 )
                 ShortActionLabeled(
                     icon = VzIcons.Comment,
                     label = state.info?.commentCount?.let { formatPlainCount(it) } ?: "",
                 ) {
-                    Toast.makeText(context, "Comentários em breve ;)", Toast.LENGTH_SHORT).show()
+                    showComments = true
                 }
                 ShortActionLabeled(VzIcons.Bookmark, "Salvar") {
                     Toast.makeText(context, "Salvar em breve ;)", Toast.LENGTH_SHORT).show()
@@ -337,7 +360,7 @@ fun ShortsScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (state.isFollowing) "Seguindo" else "Seguir",
+                            text = if (state.isFollowing) "Inscrito" else "Inscreva-se",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
@@ -374,6 +397,13 @@ fun ShortsScreen(
 
         ShortsProgressBar(player = player, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
+
+
+    if (showComments) {
+        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = state.info?.commentCount?.let { formatPlainCount(it) } ?: "", comments = sampleCommentsFor(currentTrack.id), onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
+    }
+    if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 
     if (showMenu) {
         ModalBottomSheet(

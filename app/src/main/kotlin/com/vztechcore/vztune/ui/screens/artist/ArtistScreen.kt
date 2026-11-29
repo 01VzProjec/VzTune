@@ -104,6 +104,7 @@ import com.vztechcore.vztune.ui.components.sheets.ProfileOptionsSheet
 import androidx.compose.ui.draw.blur
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.text.LinkifiedText
+import com.vztechcore.vztune.ui.components.text.VzLoadMoreContent
 
 private val RowPadding = PaddingValues(horizontal = 16.dp)
 private val CoverWidth = 160.dp
@@ -398,7 +399,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 if (state.channelVideosHasMore) {
                                     item(key = "channel_load_more") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMoreChannelVideos() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                                            Text(text = if (state.isLoadingMoreChannelVideos) "Carregando..." else "Buscar mais", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                                            VzLoadMoreContent(isLoading = state.isLoadingMoreChannelVideos)
                                         }
                                     }
                                 }
@@ -413,7 +414,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 if (displayState.channelPlaylistsHasMore) {
                                     item(key = "channel_playlists_load_more") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMoreChannelPlaylists() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                                            Text(text = if (state.isLoadingMoreChannelPlaylists) "Carregando..." else "Buscar mais", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                                            VzLoadMoreContent(isLoading = state.isLoadingMoreChannelPlaylists)
                                         }
                                     }
                                 }
@@ -788,7 +789,7 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(imageVector = if (state.isFollowing) VzIcons.PersonCheck else VzIcons.PersonAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Text(text = if (state.isFollowing) "Seguindo" else "Seguir", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(text = if (state.isFollowing) "Inscrito" else "Inscreva-se", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
         if (!state.debugLog.isNullOrBlank()) {

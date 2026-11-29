@@ -260,6 +260,7 @@ modifier = Modifier.fillMaxSize().blur(if (viewerImageUrl != null) 28.dp else 0.
                         onDescClick = { channelDescExpanded = !channelDescExpanded },
                         onBackClick = onBackClick,
                         onFollowClick = onFollowClick,
+                        onToggleYouTubeSubscribe = onToggleYouTubeSubscribe,
                         onMoreClick = { profileMenuOpen = true },
 onLoadMoreChannelClick = { onLoadMoreChannelVideos(); onLoadMoreChannelPlaylists() },
 onAvatarClick = { viewerImageUrl = state.thumbnailUrl },
@@ -694,9 +695,14 @@ searchOpen: Boolean = false,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     onSearchToggle: () -> Unit = {},
+
+    onToggleYouTubeSubscribe: () -> Unit = {},
 ) {
     var channelMenuOpen by remember { mutableStateOf(false) }
     var showTempLog by remember { mutableStateOf(false) }
+    var showLoginGate by remember { mutableStateOf(false) }
+    var showLoginExplainer by remember { mutableStateOf(false) }
+    var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) { if (searchOpen) searchFocus.requestFocus() }
     val handle = state.channelHandle?.takeIf { it.isNotBlank() }
@@ -840,6 +846,8 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             }
         }
     }
+    if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 }
 
 /** Slide de Musicas populares: 4 faixas por pagina, arrasta da direita pra esquerda pra proxima fileira de 4. */

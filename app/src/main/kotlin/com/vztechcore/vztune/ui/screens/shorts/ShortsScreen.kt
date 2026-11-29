@@ -359,6 +359,7 @@ fun ShortsScreen(
                         onYtClick = { ytSubscribed = !ytSubscribed },
                         onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
                     )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = currentTrack.title,
@@ -708,5 +709,4 @@ private fun rememberHashtagText(text: String): AnnotatedString = remember(text) 
         }
         if (last < text.length) append(text.substring(last))
     }
-}
 }

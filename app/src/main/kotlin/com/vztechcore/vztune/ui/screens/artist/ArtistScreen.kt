@@ -811,6 +811,7 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
                 onYtClick = { onToggleYouTubeSubscribe() },
                 onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
             )
+        }
         if (!state.debugLog.isNullOrBlank()) {
             TextButton(onClick = { showTempLog = true }, modifier = Modifier.padding(horizontal = 12.dp)) {
                 Text(text = "Ver log temporário", color = Color.White.copy(alpha = 0.65f))
@@ -1004,5 +1005,4 @@ private fun ChannelHome(
             Text(text = "Nenhum vídeo ainda", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp))
         }
     }
-}
 }

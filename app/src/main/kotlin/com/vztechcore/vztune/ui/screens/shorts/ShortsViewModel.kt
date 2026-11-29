@@ -367,7 +367,7 @@ class ShortsViewModel @Inject constructor(
                 _state.update { it.copy(isCommentsLoading = false, commentsError = "Nao deu pra carregar os comentarios") }
                 return@launch
             }
-            _state.update { it.copy(isCommentsLoading = false, comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsError = null, commentsTotalCount = page.totalCount ?: it.commentsTotalCount) }
+            _state.update { it.copy(isCommentsLoading = false, comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsError = null, commentsTotalCount = page.totalCount?.toLong() ?: it.commentsTotalCount) }
         }
     }
 
@@ -383,8 +383,8 @@ class ShortsViewModel @Inject constructor(
             if (_state.value.index !in items.indices) return@launch
             if (items.getOrNull(_state.value.index)?.id != videoId) return@launch
             _state.update { cur ->
-                if (cur.commentsVideoId == videoId && cur.comments.isNotEmpty()) cur.copy(commentsTotalCount = page.totalCount ?: cur.commentsTotalCount)
-                else cur.copy(comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsVideoId = videoId, commentsTotalCount = page.totalCount ?: cur.commentsTotalCount)
+                if (cur.commentsVideoId == videoId && cur.comments.isNotEmpty()) cur.copy(commentsTotalCount = page.totalCount?.toLong() ?: cur.commentsTotalCount)
+                else cur.copy(comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsVideoId = videoId, commentsTotalCount = page.totalCount?.toLong() ?: cur.commentsTotalCount)
             }
         }
     }
@@ -395,7 +395,7 @@ fun loadMoreComments() {
         _state.update { it.copy(isCommentsLoading = true) }
         viewModelScope.launch {
             val page = musicRepository.getMoreVideoComments(vid)
-            _state.update { st -> val seen = st.comments.map { c -> c.id }.toSet(); val fresh = page.comments.filter { c -> c.id !in seen }; st.copy(isCommentsLoading = false, comments = st.comments + fresh, hasMoreComments = page.hasMore, commentsTotalCount = page.totalCount ?: st.commentsTotalCount) }
+            _state.update { st -> val seen = st.comments.map { c -> c.id }.toSet(); val fresh = page.comments.filter { c -> c.id !in seen }; st.copy(isCommentsLoading = false, comments = st.comments + fresh, hasMoreComments = page.hasMore, commentsTotalCount = page.totalCount?.toLong() ?: st.commentsTotalCount) }
         }
     }
 

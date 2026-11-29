@@ -1,55 +1,62 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-edit-12.py - FIX Conflicting import Page
+edit-13.py - FIX Unresolved reference 'VzComment' em ShortsScreen.kt:405
 
-Causa: YouTubeRepository.kt ja tinha na linha 15:
-  import org.schabi.newpipe.extractor.Page
-O edit-11.py adicionou de novo no fim dos imports:
-  import org.schabi.newpipe.extractor.Page
-Kotlin nao aceita 2 imports com mesmo nome, mesmo sendo a mesma classe:
-  e: Conflicting import: imported name 'Page' is ambiguous.
+Causa: edit-11.py tinha:
+  if "VzComment" not in txt:
+      adiciona import VzComment
+Mas ShortsScreen.kt JA tinha "VzCommentsSheet" no texto, e "VzCommentsSheet"
+contem "VzComment" como substring. Entao o if falhava, o import nunca era
+adicionado, mas o codigo novo usava VzComment(...) na linha do VzCommentsSheet:
+  comments = state.comments.map { VzComment(...) }
+-> Unresolved reference 'VzComment'.
 
-Fix: mantem SO o primeiro, apaga todos os outros duplicados.
-Tambem limpa qualquer outro import duplicado exato, pra nao voltar a falhar.
-Idempotente: se ja ta com 1 so, nao muda nada.
-Uso: python3 edit-12.py --dry / python3 edit-12.py
+Fix: verifica pelo import EXATO, nao pelo substring. Se nao tiver a linha
+  import com.vztechcore.vztune.ui.components.text.VzComment
+insere logo depois do import VzCommentsSheet. Se ja tiver, nao duplica.
+Idempotente.
+Uso: python3 edit-13.py --dry / python3 edit-13.py
 """
 import os, sys
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DRY = "--dry" in sys.argv
-REL = "data/src/main/kotlin/com/vztechcore/vztune/data/youtube/YouTubeRepository.kt"
+REL = "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsScreen.kt"
+IMPORT_VZCOMMENT = "import com.vztechcore.vztune.ui.components.text.VzComment"
+IMPORT_SHEET = "import com.vztechcore.vztune.ui.components.text.VzCommentsSheet"
 p = os.path.join(ROOT, REL)
 if not os.path.exists(p):
     print("ERRO: nao achei " + REL)
     sys.exit(1)
 txt = open(p, encoding="utf-8").read()
-orig = txt
-lines = txt.splitlines()
-seen = {}
-out = []
-removed = 0
-for line in lines:
-    s = line.strip()
-    if s.startswith("import "):
-        if s in seen:
-            print(f"REMOVENDO duplicado: {s} (primeira vez na linha {seen[s]})")
-            removed += 1
-            continue
-        seen[s] = len(out) + 1
-    out.append(line)
-txt2 = "\n".join(out) + ("\n" if txt.endswith("\n") else "")
-if removed == 0:
-    print("OK - nenhum import duplicado, nada pra fazer")
+if (IMPORT_VZCOMMENT + "\n") in txt or (IMPORT_VZCOMMENT + "\r") in txt:  # com \n: VzCommentsSheet comeca com VzComment, sem ele o check falha
+    print("OK - import VzComment ja existe, nada pra fazer")
 else:
-    print(f"OK - removidos {removed} import(s) duplicado(s)")
+    if IMPORT_SHEET in txt:
+        txt = txt.replace(IMPORT_SHEET + "\n", IMPORT_SHEET + "\n" + IMPORT_VZCOMMENT + "\n", 1)
+        print("OK - import VzComment adicionado depois de VzCommentsSheet")
+    elif "import com.vztechcore.vztune.ui.components.text." in txt:
+        # Fallback: depois do ultimo import desse pacote
+        lines = txt.splitlines()
+        last = -1
+        for i, l in enumerate(lines):
+            if l.startswith("import com.vztechcore.vztune.ui.components.text."):
+                last = i
+        lines.insert(last + 1, IMPORT_VZCOMMENT)
+        txt = "\n".join(lines) + ("\n" if txt.endswith("\n") else "")
+        print("OK - import VzComment adicionado depois do ultimo import text.*")
+    else:
+        # Ultimo fallback: depois da linha package
+        txt = txt.replace("package com.vztechcore.vztune.ui.screens.shorts\n", "package com.vztechcore.vztune.ui.screens.shorts\n\n" + IMPORT_VZCOMMENT + "\n", 1)
+        print("OK - import VzComment adicionado depois do package")
     if DRY:
         print("DRY - nao gravei")
     else:
-        open(p, "w", encoding="utf-8", newline="\n").write(txt2)
+        open(p, "w", encoding="utf-8", newline="\n").write(txt)
         print("GRAVADO: " + REL)
-        # Confere
-        final = open(p, encoding="utf-8").read()
-        print(f"Agora tem {final.count('import org.schabi.newpipe.extractor.Page')}x import Page (tem que ser 1)")
-        print(f"Tem {final.count('import org.schabi.newpipe.extractor.comments.CommentsInfoItem')}x import CommentsInfoItem (tem que ser 1)")
-print("=== FIM edit-12.py ===")
+    # Confere
+    final = open(p, encoding="utf-8").read() if not DRY else txt
+    cnt = final.count(IMPORT_VZCOMMENT + chr(10))
+    print("Agora tem " + str(cnt) + "x import VzComment (tem que ser 1)")
+    print(f"Uso VzComment(...) presente: {'VzComment(it.id' in final}")
+print("=== FIM edit-13.py ===")

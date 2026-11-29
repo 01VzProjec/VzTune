@@ -55,6 +55,7 @@ import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
 import com.vztechcore.vztune.ui.components.text.VzAuth
 import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
 import com.vztechcore.vztune.ui.components.text.VzCommentsSheet
+import com.vztechcore.vztune.ui.components.text.VzComment
 import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
 import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
 import com.vztechcore.vztune.ui.components.text.sampleCommentsFor

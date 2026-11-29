@@ -709,3 +709,4 @@ private fun rememberHashtagText(text: String): AnnotatedString = remember(text) 
         if (last < text.length) append(text.substring(last))
     }
 }
+}

@@ -150,7 +150,7 @@ fun ArtistScreen(
     onToggleYouTubeSubscribe: () -> Unit = {},
     onProfileClick: (Artist) -> Unit = {},
     onChannelTabSelected: (Int) -> Unit = {},
-    onChannelScrollSaved: (Int, Int, Int) -> Unit = {},
+    onChannelScrollSaved: (Int, Int, Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()

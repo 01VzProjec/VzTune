@@ -60,6 +60,7 @@ internal fun MediaListSearchOverlay(
     onClose: () -> Unit,
     onTrackClick: (Track) -> Unit,
     onPlayNextClick: (Track) -> Unit,
+    onAddToQueueClick: (Track) -> Unit = {},
     onTrackInfoClick: (Track) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -126,6 +127,7 @@ internal fun MediaListSearchOverlay(
                         },
                         onMoreClick = { onTrackInfoClick(track) },
                         onPlayNext = { onPlayNextClick(track) },
+                        onAddToQueue = { onAddToQueueClick(track) },
                         showDragHandle = false,
                         dragHandleModifier = Modifier,
                     )

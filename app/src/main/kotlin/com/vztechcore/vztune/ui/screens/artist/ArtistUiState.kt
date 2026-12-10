@@ -4,6 +4,7 @@ import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.BrowseRef
 import com.vztechcore.vztune.core.domain.music.Playlist
+import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.youtube.ChannelAboutInfo
 
@@ -35,6 +36,11 @@ data class ArtistUiState(
     val about: ChannelAboutInfo? = null,
     // Aba inicial do canal (vinda da rota; tela Shorts abre o canal ja em Shorts).
     val initialTab: Int = 0,
+    // FIX ABA CANAL: aba atual mora no ViewModel, nao em remember() da tela.
+    val selectedChannelTab: Int = 0,
+    // Scroll por aba do canal: quando troca de aba e volta, volta no mesmo lugar.
+    val channelScrollIndexByTab: Map<Int, Int> = emptyMap(),
+    val channelScrollOffsetByTab: Map<Int, Int> = emptyMap(),
     // FIX18 - Canal: tem mais videos no UU? + carregando Buscar mais?
     val channelVideosHasMore: Boolean = false,
     val channelPlaylistsHasMore: Boolean = false,
@@ -58,6 +64,12 @@ data class ArtistUiState(
     val isLoadingMoreVideos: Boolean = false,
     val isLoadingMorePlaylists: Boolean = false,
 ) {
+    /** Artistas do YT Music com o mesmo nome (mundo artista). */
+    val foundArtists: List<Artist>
+        get() = foundProfiles.filter { it.source == Source.YOUTUBE_MUSIC }
+    /** Canais do YouTube com o mesmo nome (mundo canal). */
+    val foundChannels: List<Artist>
+        get() = foundProfiles.filter { it.source == Source.YOUTUBE }
     /** "1,13 mi de inscritos • 512.669.634 visualizações" (parts are skipped when unknown). */
     val statsLabel: String
         get() = listOfNotNull(subscribers, views).filter { it.isNotBlank() }.joinToString(" • ")

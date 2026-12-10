@@ -24,11 +24,12 @@ internal fun MediaListTrackRow(
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     onPlayNext: () -> Unit,
+    onAddToQueue: (() -> Unit)? = null,
     showDragHandle: Boolean,
     dragHandleModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier)
+    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onAddToQueue = onAddToQueue ?: onPlayNext, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier)
 }
 
 @Composable
@@ -56,6 +57,7 @@ internal fun PlayableTrackRow(
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     onPlayNext: () -> Unit,
+    onAddToQueue: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val playback = LocalNowPlaying.current.playbackOf(track)

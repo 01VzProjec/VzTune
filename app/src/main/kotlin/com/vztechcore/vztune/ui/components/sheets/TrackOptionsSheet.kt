@@ -44,6 +44,7 @@ import com.vztechcore.vztune.ui.icons.media.Artist
 import com.vztechcore.vztune.ui.icons.media.Download
 import com.vztechcore.vztune.ui.icons.media.DownloadDone
 import com.vztechcore.vztune.ui.icons.actions.Credits
+import com.vztechcore.vztune.ui.icons.actions.Person
 import com.vztechcore.vztune.ui.icons.actions.PlayNext
 import com.vztechcore.vztune.ui.icons.actions.AddToQueue
 import com.vztechcore.vztune.ui.icons.actions.RemoveFromPlaylist
@@ -226,9 +227,9 @@ fun TrackOptionsSheet(
         onClick = { onToggleFavorite(track); onDismiss() },
     )
     // 3. Reproduzir como proxima faixa
-    SheetOptionRow(icon = VzIcons.AddToQueue, label = "Reproduzir como proxima faixa", subtitle = "Toca logo depois da atual", onClick = { onPlayNext(track); onDismiss() })
+    SheetOptionRow(icon = VzIcons.PlayNext, label = "Reproduzir como proxima faixa", subtitle = "Toca logo depois da atual", onClick = { onPlayNext(track); onDismiss() })
     // 4. Adicionar a fila
-    SheetOptionRow(icon = VzIcons.PlayNext, label = "Adicionar a fila", subtitle = "Toca no final da fila", onClick = { onAddToQueue(track); onDismiss() })
+    SheetOptionRow(icon = VzIcons.AddToQueue, label = "Adicionar a fila", subtitle = "Toca no final da fila", onClick = { onAddToQueue(track); onDismiss() })
     // 5. Iniciar radio
     SheetOptionRow(icon = VzIcons.Radio, label = "Iniciar radio", subtitle = "Baseada nesta faixa", onClick = { onStartRadio(track); onDismiss() })
     // 6. Ir para o album
@@ -247,7 +248,11 @@ fun TrackOptionsSheet(
     if (artists.isNotEmpty()) {
         val hasMultipleArtists = artists.size > 1 && !isYouTubeVideoTop
         SheetOptionRow(
-            icon = if (hasMultipleArtists) VzIcons.Groups else VzIcons.Artist,
+            icon = when {
+                isYouTubeVideoTop -> VzIcons.Person
+                hasMultipleArtists -> VzIcons.Groups
+                else -> VzIcons.Artist
+            },
             label = when {
                 isYouTubeVideoTop -> "Ir para o canal"
                 hasMultipleArtists -> "Ir para a pagina do artista..."

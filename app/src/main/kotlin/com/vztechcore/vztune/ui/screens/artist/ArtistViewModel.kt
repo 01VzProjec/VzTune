@@ -39,6 +39,7 @@ class ArtistViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(
         ArtistUiState(
             artistId = route.id,
+            selectedChannelTab = route.initialTab,
             name = route.name,
 thumbnailUrl = route.thumbnailUrl,
 isYouTubeChannel = route.isYouTubeChannel,
@@ -226,6 +227,23 @@ initialTab = route.initialTab,
     // edit-6 - Inscreva-se no YouTube (local, gate de login feito na UI). FASE 2: chama InnerTube logado.
     fun onToggleYouTubeSubscribe() {
         _uiState.update { it.copy(isSubscribedYouTube = !it.isSubscribedYouTube) }
+    }
+
+    // FIX ABA CANAL: aba atual no ViewModel, sobrevive a navegacao.
+    fun onChannelTabSelected(tab: Int) {
+        if (tab == _uiState.value.selectedChannelTab) return
+        _uiState.update { it.copy(selectedChannelTab = tab) }
+    }
+    // FIX SCROLL: salva posicao por aba, restaura ao voltar pra ela.
+    fun onChannelScrollSaved(tab: Int, index: Int, offset: Int) {
+        val cur = _uiState.value
+        if (cur.channelScrollIndexByTab[tab] == index && cur.channelScrollOffsetByTab[tab] == offset) return
+        _uiState.update {
+            it.copy(
+                channelScrollIndexByTab = it.channelScrollIndexByTab + (tab to index),
+                channelScrollOffsetByTab = it.channelScrollOffsetByTab + (tab to offset),
+            )
+        }
     }
 
     fun onVideoClick(track: Track) {

@@ -391,6 +391,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             onShuffleOnce = vm::shuffleOnce,
                             onStopShuffle = vm::stopShuffle,
                             onPlayNextClick = vm::onPlayNextClick,
+                            onAddToQueueClick = vm::onAddToQueueClick,
                             onTrackInfoClick = { t ->
                                 openTrackMenu(
                                     targetTrack = t,
@@ -468,6 +469,8 @@ onShortClick = { t ->
                             onPlaylistAddToQueue = vm::onPlaylistAddToQueue,
                             onSavePlaylistToLibrary = vm::onSavePlaylistToLibrary,
                             // Trocar canal <-> artista com o mesmo nome: substitui a tela atual (voltar nao passa pela errada).
+                            onChannelTabSelected = vm::onChannelTabSelected,
+                            onChannelScrollSaved = vm::onChannelScrollSaved,
                             onProfileClick = { profile ->
                                 navController.navigate(
                                     Routes.Artist(profile.id, profile.name, profile.thumbnailUrl, isYouTubeChannel = profile.source == Source.YOUTUBE)

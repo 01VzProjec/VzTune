@@ -92,42 +92,28 @@ class ShortsViewModel @Inject constructor(
 
     private val route = savedStateHandle.toRoute<Routes.Shorts>()
     private val items: List<Track> = ShortsFeed.get(route.feedKey)
-    private val infoCache = mutableMapOf<String, YouTubeRepository.ShortPlaybackInfo>()
+    // FIX SINGLETON: infos e cache vivem no ShortsCacheHolder (1 so pro app), nao 1 por ViewModel.
+    private val infoCache = ShortsCacheHolder.infoCache
     // ============ SHORTS PREFETCH V2 - JANELA [-2, -1, ATUAL, +1, +2] ============
     // Teu esquema: estando no 3, -1 e -2 ja estao guardados, +1 ja baixa cache cheio, +2 so pega pico.
     // -1, -2: KEEP. Nao re-baixa se valido por 30 min, nao apaga ao trocar de pagina.
     // +1 (teu "short 2"): FULL. Fast-path InnerTube + warm 600KB (~3s) em WiFi, 350KB em dados.
     // +2 (teu "short 1"): PEEK. Fast-path + warm 300KB (~1.5s) em 360p, delay 800ms pra nao roubar banda.
     // Info TTL 30 min: URL googlevideo dura ~6h, 30 min e seguro. Bytes ficam no SimpleCache 250MB LRU.
-    private val infoCacheAt = mutableMapOf<String, Long>()
-    private val SHORTS_INFO_TTL_MS = 30L * 60L * 1000L
-    private val SHORTS_CACHE_BYTES = 250L * 1024L * 1024L
+    private val infoCacheAt = ShortsCacheHolder.infoCacheAt
+    private val SHORTS_INFO_TTL_MS = ShortsCacheHolder.INFO_TTL_MS
 
     @OptIn(UnstableApi::class)
-    private val shortsCache: SimpleCache by lazy {
-        SimpleCache(File(context.cacheDir, "shorts_cache"), LeastRecentlyUsedCacheEvictor(SHORTS_CACHE_BYTES), StandaloneDatabaseProvider(context))
-    }
+    private val shortsCache: SimpleCache by lazy { ShortsCacheHolder.getCache(context) }
 
     @OptIn(UnstableApi::class)
     private val cacheDataSourceFactory: CacheDataSource.Factory by lazy {
         CacheDataSource.Factory().setCache(shortsCache).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
     }
 
-    private fun getValidCached(id: String): YouTubeRepository.ShortPlaybackInfo? {
-        val info = infoCache[id] ?: return null
-        val at = infoCacheAt[id] ?: return null
-        if (System.currentTimeMillis() - at > SHORTS_INFO_TTL_MS) {
-            infoCache.remove(id)
-            infoCacheAt.remove(id)
-            return null
-        }
-        return info
-    }
+    private fun getValidCached(id: String): YouTubeRepository.ShortPlaybackInfo? = ShortsCacheHolder.getValidCached(id)
 
-    private fun putCached(id: String, info: YouTubeRepository.ShortPlaybackInfo) {
-        infoCache[id] = info
-        infoCacheAt[id] = System.currentTimeMillis()
-    }
+    private fun putCached(id: String, info: YouTubeRepository.ShortPlaybackInfo) { ShortsCacheHolder.putCached(id, info) }
 
     private fun isFastOnly(info: YouTubeRepository.ShortPlaybackInfo): Boolean {
         return info.description == null && info.viewCount == null && info.likeCount == null
@@ -341,8 +327,7 @@ class ShortsViewModel @Inject constructor(
     fun retryCurrent() {
         val idx = _state.value.index
         val track = items.getOrNull(idx) ?: return
-        infoCache.remove(track.id)
-        infoCacheAt.remove(track.id)
+        ShortsCacheHolder.clearFor(track.id)
         currentStreams = emptyList()
         currentStreamIndex = 0
         runCatching { player.stop() }

@@ -191,6 +191,7 @@ fun SearchScreen(
                 onLoadMore = onLoadMore,
                 onHitClick = onHitClick,
                 onPlayNextClick = onPlayNextClick,
+                onAddToQueueClick = onAddToQueueClick,
                 onTrackMoreClick = { track -> selectedTrackForMenu = track },
             )
         }

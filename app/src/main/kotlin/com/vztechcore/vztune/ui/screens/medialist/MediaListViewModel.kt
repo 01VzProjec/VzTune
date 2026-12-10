@@ -412,6 +412,9 @@ private fun loadContent() {
 
     fun onPlayNextClick(track: Track) { playerController.addToQueueNext(track) }
 
+    // FIX SWIPE: arrastar = Adicionar a fila (final), nao PlayNext.
+    fun onAddToQueueClick(track: Track) { playerController.addToQueueEnd(track) }
+
     fun onPlayNextAll() {
         val tracks = _uiState.value.getDisplayTracks()
         tracks.asReversed().forEach { playerController.addToQueueNext(it) }

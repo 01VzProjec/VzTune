@@ -67,6 +67,7 @@ fun MediaListScreen(
     onShuffleOnce: () -> Unit,
     onStopShuffle: () -> Unit,
     onPlayNextClick: (Track) -> Unit,
+    onAddToQueueClick: (Track) -> Unit = {},
     onTrackInfoClick: (Track) -> Unit,
     onFavoriteClick: () -> Unit,
     onPlayNextAll: () -> Unit = {},
@@ -317,6 +318,7 @@ fun MediaListScreen(
                                 onClick = { onTrackClick(track) },
                                 onMoreClick = { onTrackInfoClick(track) },
                                 onPlayNext = { onPlayNextClick(track) },
+                                onAddToQueue = { onAddToQueueClick(track) },
                                 showDragHandle = true,
                                 dragHandleModifier = Modifier.longPressDraggableHandle(),
                                 modifier = Modifier
@@ -376,6 +378,7 @@ fun MediaListScreen(
                 onClose = { showSearchOverlay = false },
                 onTrackClick = onTrackClick,
                 onPlayNextClick = onPlayNextClick,
+                onAddToQueueClick = onAddToQueueClick,
                 onTrackInfoClick = onTrackInfoClick,
             )
         }

@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -148,12 +149,28 @@ fun ArtistScreen(
     onLoadMoreChannelShorts: () -> Unit = {},
     onToggleYouTubeSubscribe: () -> Unit = {},
     onProfileClick: (Artist) -> Unit = {},
+    onChannelTabSelected: (Int) -> Unit = {},
+    onChannelScrollSaved: (Int, Int, Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val isCollapsed by rememberHeaderCollapsed(listState)
+    val selectedChannelTab = state.selectedChannelTab
+    // FIX ABA+SCROLL: aba vem do ViewModel (nao reseta ao voltar). Scroll por aba: salva ao rolar, restaura ao trocar.
+    LaunchedEffect(selectedChannelTab) {
+        val savedIndex = state.channelScrollIndexByTab[selectedChannelTab] ?: 0
+        val savedOffset = state.channelScrollOffsetByTab[selectedChannelTab] ?: 0
+        if (savedIndex != 0 || savedOffset != 0) {
+            runCatching { listState.scrollToItem(savedIndex, savedOffset) }
+        } else {
+            runCatching { listState.scrollToItem(0) }
+        }
+    }
+    LaunchedEffect(listState, selectedChannelTab) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (idx, off) -> onChannelScrollSaved(selectedChannelTab, idx, off) }
+    }
     val nowPlaying = LocalNowPlaying.current
-var selectedChannelTab by remember(state.initialTab) { mutableStateOf(state.initialTab) }
     var showLoginGate by remember { mutableStateOf(false) }
     var showLoginExplainer by remember { mutableStateOf(false) }
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
@@ -227,6 +244,10 @@ shortMenu?.let { sh ->
             foundCount = state.foundProfiles.size,
             isLoadingFound = state.isLoadingFoundProfiles,
             onFoundProfilesClick = { profileMenuOpen = false; foundProfilesOpen = true },
+            relatedArtists = state.relatedArtists,
+            foundArtists = state.foundArtists,
+            foundChannels = state.foundChannels,
+            onOtherProfileClick = { profile -> profileMenuOpen = false; onProfileClick(profile) },
             onShareClick = onShareClick,
             onDismiss = { profileMenuOpen = false },
         )
@@ -255,7 +276,7 @@ modifier = Modifier.fillMaxSize().blur(if (viewerImageUrl != null) 28.dp else 0.
                     ChannelHeader(
                         state = state,
                         selectedTab = selectedChannelTab,
-                        onTabSelected = { selectedChannelTab = it },
+                        onTabSelected = { onChannelTabSelected(it) },
                         descExpanded = channelDescExpanded,
                         onDescClick = { channelDescExpanded = !channelDescExpanded },
                         onBackClick = onBackClick,
@@ -346,7 +367,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 }
                                 if (hasChannelVideos) {
                                 item(key = "home_videos_header") {
-                                    SectionHeaderArrow(title = "Vídeos", onArrowClick = { selectedChannelTab = 1; channelSort = 0 })
+                                    SectionHeaderArrow(title = "Vídeos", onArrowClick = { onChannelTabSelected(1); channelSort = 0 })
                                 }
                                 if (displayState.videos.isNotEmpty()) {
                                     itemsIndexed(displayState.videos.take(homeVideosVisible), key = { _, v -> "hv_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }) }
@@ -359,7 +380,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                     }
                                 }
                                 item(key = "home_top_header") {
-                                    SectionHeaderArrow(title = "Vídeos mais acessados", onArrowClick = { selectedChannelTab = 1; channelSort = 1 })
+                                    SectionHeaderArrow(title = "Vídeos mais acessados", onArrowClick = { onChannelTabSelected(1); channelSort = 1 })
                                 }
                                 if (topVideos.isNotEmpty()) {
                                     itemsIndexed(topVideos.take(homeTopVideosVisible), key = { _, v -> "ht_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }) }
@@ -374,7 +395,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 }
                                 if (hasChannelPlaylists) {
                                 item(key = "home_playlists_header") {
-                                    SectionHeaderArrow(title = channelPlaylistsLabel, onArrowClick = { selectedChannelTab = 2 })
+                                    SectionHeaderArrow(title = channelPlaylistsLabel, onArrowClick = { onChannelTabSelected(2) })
                                 }
                                 if (displayState.channelPlaylists.isNotEmpty()) {
                                     itemsIndexed(displayState.channelPlaylists.take(homePlaylistsVisible), key = { _, pl -> "hp_" + pl.id }) { _, playlist -> ChannelPlaylistCard(playlist = playlist, onClick = { onPlaylistClick(playlist) }, onMoreClick = { playlistMenu = playlist }) }

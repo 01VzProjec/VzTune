@@ -22,34 +22,39 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.VzIcons
-import com.vztechcore.vztune.ui.icons.actions.PlayNext
+import com.vztechcore.vztune.ui.icons.actions.AddToQueue
 
 /**
- * Single source of truth para "arrastar pra tocar em seguida".
- * Antes copiado, linha por linha igual, em Search e MediaList.
- * Agora os dois usam este. Mexeu aqui, mudou nas duas telas.
+ * Single source of truth do arrastar.
+ * FIX SWIPE: arrastar = Adicionar a fila (toca no FINAL da fila), nao "Tocar em seguida".
+ * Antes: icone era PlayNext mas o texto do menu dizia outra coisa, e a acao era
+ * addToQueueNext — o icone mentia. Agora icone = AddToQueue e acao = addToQueueEnd.
+ * [onPlayNext] fica so como alias legado: se alguem ainda passar so ele, ele e
+ * tratado como Adicionar a fila. Codigo novo: passe [onAddToQueue].
  */
 @Composable
 fun SwipeableRow(
-    onPlayNext: () -> Unit,
+    onAddToQueue: (() -> Unit)? = null,
+    onPlayNext: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val action = onAddToQueue ?: onPlayNext
     var dragOffset by remember { mutableFloatStateOf(0f) }
     Box(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        if (dragOffset > 0f) {
+        if (dragOffset > 0f && action != null) {
             val iconAlpha = (dragOffset / 100f).coerceIn(0.4f, 1f)
             Box(
                 Modifier.fillMaxHeight().width(dragOffset.dp.coerceAtMost(80.dp)).padding(start = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Icon(imageVector = VzIcons.PlayNext, contentDescription = "Tocar em seguida", tint = Color.White.copy(alpha = iconAlpha), modifier = Modifier.size(24.dp))
+                Icon(imageVector = VzIcons.AddToQueue, contentDescription = "Adicionar a fila", tint = Color.White.copy(alpha = iconAlpha), modifier = Modifier.size(24.dp))
             }
         }
         Box(
             Modifier.fillMaxWidth().graphicsLayer { translationX = dragOffset }.pointerInput(Unit) {
                 detectHorizontalDragGestures(
-                    onDragEnd = { if (dragOffset > 30f) onPlayNext(); dragOffset = 0f },
+                    onDragEnd = { if (dragOffset > 30f) action?.invoke(); dragOffset = 0f },
                     onDragCancel = { dragOffset = 0f },
                 ) { change, dragAmount ->
                     if (dragAmount > 0 || dragOffset > 0) { dragOffset = (dragOffset + dragAmount).coerceIn(0f, 300f); change.consume() }

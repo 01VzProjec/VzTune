@@ -52,6 +52,7 @@ fun SearchResultsContent(
     onLoadMore: () -> Unit,
     onHitClick: (SearchHit) -> Unit,
     onPlayNextClick: (Track) -> Unit,
+    onAddToQueueClick: (Track) -> Unit = {},
     onTrackMoreClick: (Track) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,6 +100,7 @@ fun SearchResultsContent(
                             if (track != null) onTrackMoreClick(track)
                         },
                         onPlayNextClick = onPlayNextClick,
+                        onAddToQueueClick = onAddToQueueClick,
                     )
                 }
             }
@@ -126,13 +128,14 @@ fun SearchResultCard(
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     onPlayNextClick: (Track) -> Unit,
+    onAddToQueueClick: (Track) -> Unit = {},
 ) {
     val nowPlaying = LocalNowPlaying.current
 
     when (hit) {
         is SearchHit.SongHit -> {
             val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
-            SwipeableRow(onPlayNext = { onPlayNextClick(hit.track) }) {
+            SwipeableRow(onAddToQueue = { onAddToQueueClick(hit.track) }) {
                 VzRowCard(
                     imageUrl = hit.track.thumbnailUrl, shape = ThumbnailShape.SQUARE, title = hit.track.title,
                     subtitle = { TrackSubtitle(hit.track, style = MaterialTheme.typography.bodySmall, prefixColor = Color.White.copy(alpha = 0.55f), artistColor = Color.White.copy(alpha = 0.6f)) },
@@ -144,7 +147,7 @@ fun SearchResultCard(
         }
         is SearchHit.VideoHit -> {
             val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
-            SwipeableRow(onPlayNext = { onPlayNextClick(hit.track) }) {
+            SwipeableRow(onAddToQueue = { onAddToQueueClick(hit.track) }) {
                 VzRowCard(
                     imageUrl = hit.track.thumbnailUrl, shape = ThumbnailShape.SQUARE, title = hit.track.title,
                     subtitle = { TrackSubtitle(hit.track, style = MaterialTheme.typography.bodySmall, prefixColor = Color.White.copy(alpha = 0.55f), artistColor = Color.White.copy(alpha = 0.6f)) },
@@ -156,7 +159,7 @@ fun SearchResultCard(
         }
         is SearchHit.ShortHit -> {
             val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
-            SwipeableRow(onPlayNext = { onPlayNextClick(hit.track) }) {
+            SwipeableRow(onAddToQueue = { onAddToQueueClick(hit.track) }) {
                 VzRowCard(
                     imageUrl = hit.track.thumbnailUrl, shape = ThumbnailShape.SQUARE, title = hit.track.title,
                     subtitle = { TrackSubtitle(hit.track, style = MaterialTheme.typography.bodySmall, prefixColor = Color.White.copy(alpha = 0.55f), artistColor = Color.White.copy(alpha = 0.6f)) },

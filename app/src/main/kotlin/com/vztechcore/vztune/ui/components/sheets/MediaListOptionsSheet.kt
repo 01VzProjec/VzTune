@@ -111,7 +111,7 @@ fun MediaListOptionsSheet(
     val isYouTubePlaylist = !state.isAlbum && !state.isLocal &&
         state.allTracks.isNotEmpty() &&
         state.allTracks.all { it.source == Source.YOUTUBE }
-    val trackCount = state.originalTrackCount.takeIf { it > 0 } ?: state.allTracks.size
+    val trackCount = state.originalTrackCount?.takeIf { it > 0 } ?: state.allTracks.size
     val ownerName = state.owner?.takeIf { it.isNotBlank() }
     val shareText = when {
         state.isAlbum -> "https://music.youtube.com/browse/${state.listId}"

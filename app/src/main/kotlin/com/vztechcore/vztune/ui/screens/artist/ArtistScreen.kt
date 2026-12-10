@@ -150,11 +150,12 @@ fun ArtistScreen(
     onToggleYouTubeSubscribe: () -> Unit = {},
     onProfileClick: (Artist) -> Unit = {},
     onChannelTabSelected: (Int) -> Unit = {},
-    onChannelScrollSaved: (Int, Int, Int) -> Unit = {},
+    onChannelScrollSaved: (Int, Int, Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val isCollapsed by rememberHeaderCollapsed(listState)
+    val selectedChannelTab = state.selectedChannelTab
     // FIX ABA+SCROLL: aba vem do ViewModel (nao reseta ao voltar). Scroll por aba: salva ao rolar, restaura ao trocar.
     LaunchedEffect(selectedChannelTab) {
         val savedIndex = state.channelScrollIndexByTab[selectedChannelTab] ?: 0
@@ -170,7 +171,6 @@ fun ArtistScreen(
             .collect { (idx, off) -> onChannelScrollSaved(selectedChannelTab, idx, off) }
     }
     val nowPlaying = LocalNowPlaying.current
-val selectedChannelTab = state.selectedChannelTab
     var showLoginGate by remember { mutableStateOf(false) }
     var showLoginExplainer by remember { mutableStateOf(false) }
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }

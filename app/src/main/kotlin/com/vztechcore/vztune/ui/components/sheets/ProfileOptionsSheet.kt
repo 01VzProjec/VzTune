@@ -177,7 +177,7 @@ fun FoundProfilesSheet(
                                 text = "Relacionados",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White.copy(alpha = 0.5f),
-                                modifier = Modifier.padding(horizontal = 20.dp, top = 16.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
                             )
                         }
                         item {

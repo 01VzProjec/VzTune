@@ -8,11 +8,14 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.download.TrackDownloadItem
 import com.vztechcore.vztune.data.download.TrackDownloader
 import com.vztechcore.vztune.data.player.PlayerController
+import android.net.Uri
 import com.vztechcore.vztune.data.prefs.models.LocalPlaylist
+import com.vztechcore.vztune.data.prefs.models.newLocalPlaylistId
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.data.prefs.store.DownloadedTracksStore
 import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
 import com.vztechcore.vztune.data.prefs.store.LocalPlaylistsStore
+import com.vztechcore.vztune.data.prefs.store.PlaylistCoverStorage
 import com.vztechcore.vztune.data.prefs.store.PlayHistoryStore
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.data.music.MusicRepository
@@ -46,6 +49,7 @@ class TrackMenuViewModel @Inject constructor(
     private val ytMusicRepository: YTMusicRepository,
     private val youTubeRepository: YouTubeRepository,
     private val musicRepository: MusicRepository,
+    private val coverStorage: PlaylistCoverStorage,
 ) : ViewModel() {
 
     sealed interface MenuNavigationEvent {
@@ -73,6 +77,58 @@ class TrackMenuViewModel @Inject constructor(
 
     private val _resolvedAlbum = MutableStateFlow<Album?>(null)
     val resolvedAlbum: StateFlow<Album?> = _resolvedAlbum.asStateFlow()
+
+    // Foto do artista/canal da linha "Ir para a pagina do artista/canal" do menu.
+    // Mesmo padrao do resolvedAlbum: resolve ao abrir o menu, com cache por faixa.
+    private val _resolvedArtist = MutableStateFlow<Artist?>(null)
+    val resolvedArtist: StateFlow<Artist?> = _resolvedArtist.asStateFlow()
+
+    private val artistCache = mutableMapOf<String, Artist?>()
+    private var activeArtistKey: String? = null
+
+    /** Resolve o perfil (artista ou canal) do PRIMEIRO artista da faixa, pra foto da linha "Ir para...". */
+    fun resolveArtistFor(track: Track) {
+        val firstName = parseFirstArtistName(track.artist)
+        if (firstName == null) {
+            _resolvedArtist.value = null
+            return
+        }
+        val key = StoredTrack.from(track).key + "|" + firstName
+        activeArtistKey = key
+        if (artistCache.containsKey(key)) {
+            _resolvedArtist.value = artistCache[key]
+            return
+        }
+        _resolvedArtist.value = null
+        viewModelScope.launch {
+            val found = runCatching { musicRepository.resolveProfileForTrack(track, firstName) }.getOrNull()
+            artistCache[key] = found
+            if (activeArtistKey == key) {
+                _resolvedArtist.value = found
+            }
+        }
+    }
+
+    /** Cria a playlist (igual a da Biblioteca) e ja adiciona a faixa nela. */
+    fun createPlaylistAndAddTrack(name: String, coverUri: Uri?, track: Track) {
+        viewModelScope.launch {
+            val clean = name.trim()
+            if (clean.isBlank()) return@launch
+            val id = newLocalPlaylistId()
+            val coverPath = coverUri?.let { coverStorage.save(id, it) }
+            localPlaylistsStore.addFirst(LocalPlaylist(id = id, name = clean, coverPath = coverPath))
+            localPlaylistsStore.addTrack(id, track)
+        }
+    }
+
+    /** Primeiro nome de "A, B feat. C" -> "A". Null quando nao tem artista. */
+    private fun parseFirstArtistName(raw: String): String? {
+        if (raw.isBlank() || raw.equals("Desconhecido", ignoreCase = true)) return null
+        return raw
+            .split(Regex("\\s*(?:,|&|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bx\\b)\\s*", RegexOption.IGNORE_CASE))
+            .map { it.trim() }
+            .firstOrNull { it.isNotBlank() }
+    }
 
     fun resolveAlbumFor(track: Track) {
         val key = StoredTrack.from(track).key

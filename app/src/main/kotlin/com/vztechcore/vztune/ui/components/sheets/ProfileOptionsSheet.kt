@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.Source
+import com.vztechcore.vztune.ui.components.cards.ArtistCircleCard
 import com.vztechcore.vztune.ui.components.feedback.VzLoading
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.icons.VzIcons
@@ -41,26 +45,18 @@ import com.vztechcore.vztune.ui.icons.media.Groups
 
 private val ProfileSheetColor = Color(0xFF121829)
 
-// Nomes do item do menu. Troque aqui se quiser outro texto.
-private const val FOUND_CHANNELS_LABEL = "Canais encontrados" // aparece na tela do CANAL
-private const val FOUND_ACCOUNTS_LABEL = "Contas encontradas" // aparece na tela do ARTISTA
-
-private fun foundProfilesLabel(isYouTubeChannel: Boolean): String =
-    if (isYouTubeChannel) FOUND_CHANNELS_LABEL else FOUND_ACCOUNTS_LABEL
-
 /**
- * Menu de 3 pontinhos das telas de Canal e de Artista (sobe de baixo pra cima, igual aos outros):
- * "Canais encontrados" / "Contas encontradas" (icone Groups) e, abaixo, "Compartilhar".
+ * Menu de 3 pontinhos das telas de Canal e de Artista (sobe de baixo pra cima, igual aos outros).
+ *
+ * SO tem 2 linhas agora:
+ *  - "Outros encontrados" (icone Groups) -> abre o segundo menu com tudo junto
+ *  - "Compartilhar"
+ *
+ * Antes, a secao "Outros" (mesmo nome + relacionados) ficava DENTRO deste menu,
+ * misturada, sem foto e limitada a 5. Agora ela mora so no segundo menu
+ * (FoundProfilesSheet), com foto, nome e a fileira de relacionados.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-/**
- * Menu 3 pontinhos do canal/artista.
- * FIX OUTROS: alem de "Encontrados" + Compartilhar, mostra a secao Outros:
- *  - Artistas com o mesmo nome (icone Artist, nota musical)
- *  - Canais com o mesmo nome (icone Person, sem nota — canal e pessoa)
- *  - Relacionados (icone Groups)
- * Antes: Relacionados so aparecia no fim da tela, e "Encontrados" misturava tudo.
- */
 @Composable
 fun ProfileOptionsSheet(
     isYouTubeChannel: Boolean,
@@ -69,6 +65,8 @@ fun ProfileOptionsSheet(
     onFoundProfilesClick: () -> Unit,
     onShareClick: () -> Unit,
     onDismiss: () -> Unit,
+    // Legado: nao usados mais. Mantidos pra nao quebrar quem ainda passa eles.
+    // Relacionados + mesmo nome agora vivem em FoundProfilesSheet.
     relatedArtists: List<Artist> = emptyList(),
     foundArtists: List<Artist> = emptyList(),
     foundChannels: List<Artist> = emptyList(),
@@ -84,7 +82,7 @@ fun ProfileOptionsSheet(
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             SheetOptionRow(
                 icon = VzIcons.Groups,
-                label = foundProfilesLabel(isYouTubeChannel),
+                label = "Outros encontrados",
                 subtitle = when {
                     isLoadingFound -> "Procurando..."
                     foundCount > 0 -> "$foundCount com o mesmo nome"
@@ -100,71 +98,15 @@ fun ProfileOptionsSheet(
                     onDismiss()
                 },
             )
-            // ---- Outros ----
-            if (foundArtists.isNotEmpty() || foundChannels.isNotEmpty() || relatedArtists.isNotEmpty()) {
-                Text(
-                    text = "Outros",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
-                )
-            }
-            if (foundArtists.isNotEmpty()) {
-                Text(
-                    text = "Artistas com o mesmo nome",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-                foundArtists.take(5).forEach { artist ->
-                    SheetOptionRow(
-                        icon = VzIcons.Artist,
-                        label = artist.name,
-                        subtitle = artist.subscribers?.takeIf { it.isNotBlank() } ?: "Artista do YT Music",
-                        onClick = { onOtherProfileClick(artist); onDismiss() },
-                    )
-                }
-            }
-            if (foundChannels.isNotEmpty()) {
-                Text(
-                    text = "Canais com o mesmo nome",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-                foundChannels.take(5).forEach { channel ->
-                    SheetOptionRow(
-                        icon = VzIcons.Person,
-                        label = channel.name,
-                        subtitle = channel.subscribers?.takeIf { it.isNotBlank() } ?: "Canal do YouTube",
-                        onClick = { onOtherProfileClick(channel); onDismiss() },
-                    )
-                }
-            }
-            if (relatedArtists.isNotEmpty()) {
-                Text(
-                    text = "Relacionados",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-                relatedArtists.take(5).forEach { related ->
-                    SheetOptionRow(
-                        icon = if (related.source == Source.YOUTUBE) VzIcons.Person else VzIcons.Artist,
-                        label = related.name,
-                        subtitle = related.subscribers?.takeIf { it.isNotBlank() } ?: if (related.source == Source.YOUTUBE) "Canal do YouTube" else "Artista do YT Music",
-                        onClick = { onOtherProfileClick(related); onDismiss() },
-                    )
-                }
-            }
         }
     }
 }
 
 /**
- * Segundo menu: perfis do OUTRO mundo com o mesmo nome.
- * Na tela do canal lista artistas/contas do YT Music; na tela do artista lista canais do YouTube.
+ * Segundo menu: "Outros encontrados".
+ *  - "Com o mesmo nome": lista vertical, COM FOTO (circulo) + nome + tipo/inscritos.
+ *  - "Relacionados": fileira horizontal de circulos com foto + nome (igual a da tela).
+ * Sem foto = icone Person/Artist dentro do circulo, nunca circulo vazio.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,6 +116,8 @@ fun FoundProfilesSheet(
     isLoading: Boolean,
     onProfileClick: (Artist) -> Unit,
     onDismiss: () -> Unit,
+    relatedArtists: List<Artist> = emptyList(),
+    onRelatedClick: (Artist) -> Unit = onProfileClick,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -182,32 +126,75 @@ fun FoundProfilesSheet(
         containerColor = ProfileSheetColor,
         contentColor = Color.White,
     ) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text(
-                text = foundProfilesLabel(isYouTubeChannel),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+        LazyColumn(
+            Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(bottom = 24.dp),
+        ) {
+            item {
+                Text(
+                    text = "Outros encontrados",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
             when {
-                isLoading -> Box(
-                    Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    VzLoading(Modifier.size(96.dp))
+                isLoading -> item {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        VzLoading(Modifier.size(96.dp))
+                    }
                 }
 
-                profiles.isEmpty() -> Text(
-                    text = if (isYouTubeChannel) "Nenhum artista com o mesmo nome foi encontrado." else "Nenhum canal com o mesmo nome foi encontrado.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                )
+                profiles.isEmpty() && relatedArtists.isEmpty() -> item {
+                    Text(
+                        text = "Nenhum outro perfil com o mesmo nome foi encontrado.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    )
+                }
 
-                else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(profiles, key = { it.source.name + "_" + it.id }) { profile ->
-                        FoundProfileRow(profile = profile, onClick = { onProfileClick(profile) })
+                else -> {
+                    if (profiles.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Com o mesmo nome",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            )
+                        }
+                        items(profiles, key = { it.source.name + "_" + it.id }) { profile ->
+                            FoundProfileRow(profile = profile, onClick = { onProfileClick(profile) })
+                        }
+                    }
+                    if (relatedArtists.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Relacionados",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(horizontal = 20.dp, top = 16.dp, bottom = 4.dp),
+                            )
+                        }
+                        item {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(relatedArtists, key = { it.source.name + "_" + it.id }) { related ->
+                                    ArtistCircleCard(
+                                        name = related.name,
+                                        imageUrl = related.thumbnailUrl,
+                                        onClick = { onRelatedClick(related) },
+                                        size = 96.dp,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -223,13 +210,23 @@ private fun FoundProfileRow(profile: Artist, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
             if (!profile.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = profile.thumbnailUrl,
                     contentDescription = profile.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(48.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = if (profile.source == Source.YOUTUBE) VzIcons.Person else VzIcons.Artist,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.5f),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }

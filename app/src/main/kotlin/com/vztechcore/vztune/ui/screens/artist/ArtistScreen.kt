@@ -150,12 +150,11 @@ fun ArtistScreen(
     onToggleYouTubeSubscribe: () -> Unit = {},
     onProfileClick: (Artist) -> Unit = {},
     onChannelTabSelected: (Int) -> Unit = {},
-    onChannelScrollSaved: (Int, Int, Int) -> Unit = { _, _, _ -> },
+    onChannelScrollSaved: (Int, Int, Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val isCollapsed by rememberHeaderCollapsed(listState)
-    val selectedChannelTab = state.selectedChannelTab
     // FIX ABA+SCROLL: aba vem do ViewModel (nao reseta ao voltar). Scroll por aba: salva ao rolar, restaura ao trocar.
     LaunchedEffect(selectedChannelTab) {
         val savedIndex = state.channelScrollIndexByTab[selectedChannelTab] ?: 0
@@ -166,11 +165,12 @@ fun ArtistScreen(
             runCatching { listState.scrollToItem(0) }
         }
     }
-    LaunchedEffect(listState, selectedChannelTab) {
+    LaunchedEffect(listState) {
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
             .collect { (idx, off) -> onChannelScrollSaved(selectedChannelTab, idx, off) }
     }
     val nowPlaying = LocalNowPlaying.current
+val selectedChannelTab = state.selectedChannelTab
     var showLoginGate by remember { mutableStateOf(false) }
     var showLoginExplainer by remember { mutableStateOf(false) }
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
@@ -244,10 +244,6 @@ shortMenu?.let { sh ->
             foundCount = state.foundProfiles.size,
             isLoadingFound = state.isLoadingFoundProfiles,
             onFoundProfilesClick = { profileMenuOpen = false; foundProfilesOpen = true },
-            relatedArtists = state.relatedArtists,
-            foundArtists = state.foundArtists,
-            foundChannels = state.foundChannels,
-            onOtherProfileClick = { profile -> profileMenuOpen = false; onProfileClick(profile) },
             onShareClick = onShareClick,
             onDismiss = { profileMenuOpen = false },
         )
@@ -256,8 +252,10 @@ shortMenu?.let { sh ->
         FoundProfilesSheet(
             isYouTubeChannel = state.isYouTubeChannel,
             profiles = state.foundProfiles,
+            relatedArtists = state.relatedArtists,
             isLoading = state.isLoadingFoundProfiles,
             onProfileClick = { profile -> foundProfilesOpen = false; onProfileClick(profile) },
+            onRelatedClick = { profile -> foundProfilesOpen = false; onProfileClick(profile) },
             onDismiss = { foundProfilesOpen = false },
         )
     }

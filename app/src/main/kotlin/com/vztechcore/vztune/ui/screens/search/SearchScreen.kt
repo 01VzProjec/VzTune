@@ -20,7 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import android.net.Uri
 import com.vztechcore.vztune.core.domain.music.Album
+import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.search.SearchFilter
@@ -47,6 +49,7 @@ fun SearchScreen(
     activeDownloads: Map<String, TrackDownloadItem> = emptyMap(),
     localPlaylists: List<LocalPlaylist> = emptyList(),
     resolvedAlbum: Album? = null,
+    resolvedArtist: Artist? = null,
     onQueryChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     onFilterSelect: (SearchFilter) -> Unit,
@@ -60,6 +63,8 @@ fun SearchScreen(
     onAddToQueueClick: (Track) -> Unit = {},
     onToggleFavorite: (Track) -> Unit = {},
     onAddToPlaylist: (playlistId: String, track: Track) -> Unit = { _, _ -> },
+    onRemoveFromPlaylist: (playlistId: String, track: Track) -> Unit = { _, _ -> },
+    onCreatePlaylist: (name: String, coverUri: Uri?, track: Track) -> Unit = { _, _, _ -> },
     onDownloadTrack: (Track) -> Unit = {},
     onRemoveDownload: (Track) -> Unit = {},
     onOpenDownloadsScreen: () -> Unit = {},
@@ -85,6 +90,7 @@ fun SearchScreen(
         TrackOptionsSheet(
             track = track,
             resolvedAlbum = resolvedAlbum,
+            resolvedArtist = resolvedArtist,
             isFavorite = isFav,
             isDownloaded = isDownloaded,
             downloadItem = downloadItem,
@@ -92,6 +98,8 @@ fun SearchScreen(
             onDismiss = { selectedTrackForMenu = null },
             onToggleFavorite = onToggleFavorite,
             onAddToPlaylist = onAddToPlaylist,
+            onRemoveFromPlaylist = onRemoveFromPlaylist,
+            onCreatePlaylist = onCreatePlaylist,
             onPlayNext = onPlayNextClick,
             onAddToQueue = onAddToQueueClick,
             onDownload = onDownloadTrack,
@@ -191,7 +199,6 @@ fun SearchScreen(
                 onLoadMore = onLoadMore,
                 onHitClick = onHitClick,
                 onPlayNextClick = onPlayNextClick,
-                onAddToQueueClick = onAddToQueueClick,
                 onTrackMoreClick = { track -> selectedTrackForMenu = track },
             )
         }

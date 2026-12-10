@@ -118,6 +118,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
     val activeDownloads by menuVm.activeDownloads.collectAsStateWithLifecycle()
     val localPlaylists by menuVm.localPlaylists.collectAsStateWithLifecycle()
     val resolvedAlbum by menuVm.resolvedAlbum.collectAsStateWithLifecycle()
+    val resolvedArtist by menuVm.resolvedArtist.collectAsStateWithLifecycle()
 
     var activeMenu by remember { mutableStateOf<ActiveTrackMenu?>(null) }
 
@@ -127,6 +128,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
         localPlaylistId: String? = null,
     ) {
         menuVm.resolveAlbumFor(targetTrack)
+        menuVm.resolveArtistFor(targetTrack)
         activeMenu = ActiveTrackMenu(targetTrack, context, localPlaylistId)
     }
 
@@ -163,6 +165,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
             track = menu.track,
             menuContext = menu.context,
             resolvedAlbum = resolvedAlbum,
+            resolvedArtist = resolvedArtist,
             isFavorite = key in favoriteKeys,
             isDownloaded = key in downloadedKeys,
             downloadItem = activeDownloads[key],
@@ -174,6 +177,8 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
             },
             onToggleFavorite = menuVm::onToggleFavorite,
             onAddToPlaylist = menuVm::onAddToPlaylist,
+            onRemoveFromPlaylist = menuVm::onRemoveFromLocalPlaylist,
+            onCreatePlaylist = menuVm::createPlaylistAndAddTrack,
             onPlayNext = menuVm::onPlayNext,
             onAddToQueue = menuVm::onAddToQueue,
             onDownload = menuVm::onDownload,
@@ -330,6 +335,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             activeDownloads = activeDownloads,
                             localPlaylists = localPlaylists,
                             resolvedAlbum = resolvedAlbum,
+                            resolvedArtist = resolvedArtist,
                             onQueryChange = vm::onQueryChange,
                             onFocusChanged = vm::onFocusChanged,
                             onFilterSelect = vm::onFilterSelect,
@@ -343,10 +349,12 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             onAddToQueueClick = vm::onAddToQueueClick,
                             onToggleFavorite = vm::onToggleFavorite,
                             onAddToPlaylist = vm::onAddToPlaylist,
+                            onRemoveFromPlaylist = menuVm::onRemoveFromLocalPlaylist,
+                            onCreatePlaylist = menuVm::createPlaylistAndAddTrack,
                             onDownloadTrack = vm::onDownloadTrack,
                             onRemoveDownload = vm::onRemoveDownload,
                             onOpenDownloadsScreen = { navController.navigate(Routes.Downloads) },
-                            onPrepareTrackMenu = menuVm::resolveAlbumFor,
+                            onPrepareTrackMenu = { t -> menuVm.resolveAlbumFor(t); menuVm.resolveArtistFor(t) },
                             onOpenAlbum = { album -> navController.openAlbum(album) },
                             onOpenArtistByName = vm::onOpenArtistByName,
                         onOpenArtistForTrack = vm::onOpenArtistForTrack,

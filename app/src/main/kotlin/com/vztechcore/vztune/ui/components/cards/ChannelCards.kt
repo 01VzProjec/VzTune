@@ -259,7 +259,7 @@ fun ShortsOptionsSheet(track: Track, isFavorite: Boolean, onToggleFavorite: (Tra
                     Text(text = track.artist, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(Modifier.fillMaxWidth().clickable { onToggleFavorite(track); onDismiss() }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { onDismiss(); onToggleFavorite(track) }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(imageVector = if (isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline, contentDescription = null, tint = if (isFavorite) Color(0xFFEC4899) else Color.White, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(text = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.Medium)

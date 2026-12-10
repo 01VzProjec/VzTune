@@ -2,10 +2,14 @@ package com.vztechcore.vztune.ui.components.sheets
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,11 +28,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Album
+import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.download.DownloadStatus
 import com.vztechcore.vztune.data.download.TrackDownloadItem
 import com.vztechcore.vztune.data.prefs.models.LocalPlaylist
+import com.vztechcore.vztune.data.prefs.models.StoredTrack
+import com.vztechcore.vztune.ui.components.player.DefaultPlaylistCover
+import com.vztechcore.vztune.ui.components.player.PlaylistCoverPalette
+import com.vztechcore.vztune.ui.components.player.PlaylistMosaic
+import com.vztechcore.vztune.ui.icons.actions.Add
+import com.vztechcore.vztune.ui.icons.actions.Check
 import com.vztechcore.vztune.ui.components.rows.SheetDownloadProgressRow
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.icons.VzIcons
@@ -52,6 +63,7 @@ import com.vztechcore.vztune.ui.icons.media.Groups
 import com.vztechcore.vztune.ui.icons.media.PlaylistAdd
 
 import com.vztechcore.vztune.ui.icons.media.Radio
+import com.vztechcore.vztune.ui.screens.library.CreatePlaylistSheet
 
 
 private val SheetContainerColor = Color(0xFF121829)
@@ -73,6 +85,7 @@ fun TrackOptionsSheet(
     track: Track,
     menuContext: TrackMenuContext = TrackMenuContext.DEFAULT,
     resolvedAlbum: Album? = null,
+    resolvedArtist: Artist? = null,
     isFavorite: Boolean,
     isDownloaded: Boolean = false,
     downloadItem: TrackDownloadItem? = null,
@@ -82,6 +95,8 @@ fun TrackOptionsSheet(
     onRemoveFromLocalPlaylist: (Track) -> Unit = {},
     onToggleFavorite: (Track) -> Unit,
     onAddToPlaylist: (playlistId: String, track: Track) -> Unit,
+    onRemoveFromPlaylist: (playlistId: String, track: Track) -> Unit = { _, _ -> },
+    onCreatePlaylist: (name: String, coverUri: Uri?, track: Track) -> Unit = { _, _, _ -> },
     onPlayNext: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onDownload: (Track) -> Unit = {},
@@ -100,6 +115,7 @@ fun TrackOptionsSheet(
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showArtistPicker by remember { mutableStateOf(false) }
     var showRemoveDownloadSheet by remember { mutableStateOf(false) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
 
     val artists = remember(track.artist) { parseTrackArtists(track.artist) }
     val isDownloading = downloadItem?.status == DownloadStatus.DOWNLOADING ||
@@ -124,15 +140,32 @@ fun TrackOptionsSheet(
         return
     }
 
+    // Criar playlist abre POR CIMA do seletor (o seletor continua la atras).
+    // Ao confirmar, a playlist nova ja nasce COM a faixa dentro e aparece com check.
+    if (showCreatePlaylist) {
+        CreatePlaylistSheet(
+            onDismiss = { showCreatePlaylist = false },
+            onConfirm = { name, cover ->
+                onCreatePlaylist(name, cover, track)
+                showCreatePlaylist = false
+            },
+        )
+        return
+    }
+
     if (showPlaylistPicker) {
         PlaylistPickerSheet(
             title = addToPlaylistLabel,
             playlists = localPlaylists,
+            track = track,
             onPick = { playlist ->
+                // Fica ABERTO: da pra adicionar em varias e ver o check aparecer.
                 onAddToPlaylist(playlist.id, track)
-                showPlaylistPicker = false
-                onDismiss()
             },
+            onRemove = { playlist ->
+                onRemoveFromPlaylist(playlist.id, track)
+            },
+            onCreateClick = { showCreatePlaylist = true },
             onDismiss = { showPlaylistPicker = false },
         )
         return
@@ -224,7 +257,9 @@ fun TrackOptionsSheet(
         icon = if (isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
         label = if (isFavorite) "Remover dos favoritos" else "Salvar aos favoritos",
         iconTint = if (isFavorite) Color(0xFFEC4899) else Color.White,
-        onClick = { onToggleFavorite(track); onDismiss() },
+        // Fecha PRIMEIRO e depois alterna: se a troca de estado recompor a tela,
+        // o menu ja foi embora e nao fica aberto igual antes.
+        onClick = { onDismiss(); onToggleFavorite(track) },
     )
     // 3. Reproduzir como proxima faixa
     SheetOptionRow(icon = VzIcons.PlayNext, label = "Reproduzir como proxima faixa", subtitle = "Toca logo depois da atual", onClick = { onPlayNext(track); onDismiss() })
@@ -244,30 +279,30 @@ fun TrackOptionsSheet(
             },
         )
     }
-    // 7. Ir para a pagina do artista (1 artista / varios artistas / video = canal)
+    // 7. Ir para a pagina do artista/canal (1 artista / varios artistas / video = canal)
+    // Foto do artista/canal ATRAS do icone: circulo com a foto + icone por cima.
+    // Sem foto resolvida ainda, mostra so o icone (o menu recompoe quando a foto chega).
     if (artists.isNotEmpty()) {
         val hasMultipleArtists = artists.size > 1 && !isYouTubeVideoTop
-        SheetOptionRow(
-            icon = when {
-                isYouTubeVideoTop -> VzIcons.Person
-                hasMultipleArtists -> VzIcons.Groups
-                else -> VzIcons.Artist
-            },
-            label = when {
-                isYouTubeVideoTop -> "Ir para o canal"
-                hasMultipleArtists -> "Ir para a pagina do artista..."
-                else -> "Ir para a pagina do artista"
-            },
-            subtitle = if (hasMultipleArtists) artists.joinToString(", ") else artists.first(),
-            onClick = {
-                if (hasMultipleArtists) {
-                    showArtistPicker = true
-                } else {
+        if (hasMultipleArtists) {
+            SheetOptionRow(
+                icon = VzIcons.Groups,
+                label = "Ir para a página do artista...",
+                subtitle = artists.joinToString(", "),
+                onClick = { showArtistPicker = true },
+            )
+        } else {
+            ArtistPhotoRow(
+                photoUrl = resolvedArtist?.thumbnailUrl,
+                icon = if (isYouTubeVideoTop) VzIcons.Person else VzIcons.Artist,
+                label = if (isYouTubeVideoTop) "Ir para a página do canal" else "Ir para a página do artista",
+                subtitle = artists.first(),
+                onClick = {
                     onDismiss()
                     onOpenArtistForTrack(track, artists.first())
-                }
-            },
-        )
+                },
+            )
+        }
     }
     // 8. Mostrar creditos (somente musica ou video clipe da musica)
     val showCreditsOption = track.source == Source.YOUTUBE_MUSIC || (track.source == Source.YOUTUBE && !track.album.isNullOrBlank())
@@ -483,51 +518,208 @@ private fun SheetDownloadProgressRow(
 private fun PlaylistPickerSheet(
     title: String = "Adicionar à playlist",
     playlists: List<LocalPlaylist>,
+    track: Track,
     onPick: (LocalPlaylist) -> Unit,
+    onRemove: (LocalPlaylist) -> Unit,
+    onCreateClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val trackKey = remember(track) { StoredTrack.from(track).key }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = SheetContainerColor,
         contentColor = Color.White,
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .heightIn(max = 560.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 24.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-            if (playlists.isEmpty()) {
+            item {
                 Text(
-                    text = "Você ainda não criou nenhuma playlist. Crie uma na Biblioteca, em \"Suas playlists\".",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
-            } else {
-                playlists.forEach { playlist ->
+            }
+            // Nova playlist PRIMEIRO: abre o MESMO criar playlist da Biblioteca.
+            item {
+                Row(
+                    Modifier.fillMaxWidth().clickable { onCreateClick() }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(imageVector = VzIcons.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Nova playlist",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Criar e adicionar esta faixa",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (playlists.isEmpty()) {
+                item {
                     Text(
-                        text = playlist.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(playlist) }
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        text = "Você ainda não criou nenhuma playlist. Toque em Nova playlist para criar a primeira.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     )
                 }
+            } else {
+                items(playlists, key = { it.id }) { playlist ->
+                    val containsTrack = playlist.tracks.any { it.key == trackKey }
+                    PlaylistPickerRow(
+                        playlist = playlist,
+                        containsTrack = containsTrack,
+                        onClick = { if (containsTrack) onRemove(playlist) else onPick(playlist) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Uma linha do seletor: capa/mosaico/cor, nome, qtd de faixas e check se a faixa ja esta. */
+@Composable
+private fun PlaylistPickerRow(
+    playlist: LocalPlaylist,
+    containsTrack: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                playlist.mosaic.size >= 4 -> PlaylistMosaic(thumbnails = playlist.mosaic)
+                PlaylistCoverPalette.isDefaultColorToken(playlist.coverPath) ->
+                    DefaultPlaylistCover(seed = playlist.name, coverPath = playlist.coverPath)
+
+                playlist.coverPath != null -> AsyncImage(
+                    model = playlist.coverPath,
+                    contentDescription = playlist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                playlist.mosaic.isNotEmpty() -> AsyncImage(
+                    model = playlist.mosaic.first(),
+                    contentDescription = playlist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                else -> Icon(
+                    imageVector = VzIcons.PlaylistAdd,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (playlist.tracks.isNotEmpty()) "${playlist.tracks.size} faixas" else "Playlist vazia",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.5f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (containsTrack) {
+            Icon(
+                imageVector = VzIcons.Check,
+                contentDescription = "Já está na playlist",
+                tint = DownloadGreen,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/** Linha "Ir para a pagina do artista/canal": foto redonda atras do icone. */
+@Composable
+private fun ArtistPhotoRow(
+    photoUrl: String?,
+    icon: ImageVector,
+    label: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!photoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = photoUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            }
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.5f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

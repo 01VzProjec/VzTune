@@ -150,12 +150,11 @@ fun ArtistScreen(
     onToggleYouTubeSubscribe: () -> Unit = {},
     onProfileClick: (Artist) -> Unit = {},
     onChannelTabSelected: (Int) -> Unit = {},
-    onChannelScrollSaved: (Int, Int, Int) -> Unit = { _, _, _ -> },
+    onChannelScrollSaved: (Int, Int, Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val isCollapsed by rememberHeaderCollapsed(listState)
-    val selectedChannelTab = state.selectedChannelTab
     // FIX ABA+SCROLL: aba vem do ViewModel (nao reseta ao voltar). Scroll por aba: salva ao rolar, restaura ao trocar.
     LaunchedEffect(selectedChannelTab) {
         val savedIndex = state.channelScrollIndexByTab[selectedChannelTab] ?: 0
@@ -171,6 +170,7 @@ fun ArtistScreen(
             .collect { (idx, off) -> onChannelScrollSaved(selectedChannelTab, idx, off) }
     }
     val nowPlaying = LocalNowPlaying.current
+val selectedChannelTab = state.selectedChannelTab
     var showLoginGate by remember { mutableStateOf(false) }
     var showLoginExplainer by remember { mutableStateOf(false) }
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
@@ -368,7 +368,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                     SectionHeaderArrow(title = "Vídeos", onArrowClick = { onChannelTabSelected(1); channelSort = 0 })
                                 }
                                 if (displayState.videos.isNotEmpty()) {
-                                    itemsIndexed(displayState.videos.take(homeVideosVisible), key = { _, v -> "hv_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }) }
+                                    itemsIndexed(displayState.videos.take(homeVideosVisible), key = { _, v -> "hv_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }, channelAvatarUrl = state.thumbnailUrl) }
                                 }
                                 if (homeVideosVisible < displayState.videos.size || state.channelVideosHasMore) {
                                     item(key = "home_videos_expand") {
@@ -381,7 +381,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                     SectionHeaderArrow(title = "Vídeos mais acessados", onArrowClick = { onChannelTabSelected(1); channelSort = 1 })
                                 }
                                 if (topVideos.isNotEmpty()) {
-                                    itemsIndexed(topVideos.take(homeTopVideosVisible), key = { _, v -> "ht_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }) }
+                                    itemsIndexed(topVideos.take(homeTopVideosVisible), key = { _, v -> "ht_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }, channelAvatarUrl = state.thumbnailUrl) }
                                 }
                                 if (homeTopVideosVisible < topVideos.size || state.channelVideosHasMore) {
                                     item(key = "home_top_expand") {
@@ -425,7 +425,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                     }
                                 }
                                 if (sortedVideos.isNotEmpty()) {
-                                    itemsIndexed(sortedVideos, key = { _, v -> "cv_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }) }
+                                    itemsIndexed(sortedVideos, key = { _, v -> "cv_" + v.id }) { _, video -> ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }, channelAvatarUrl = state.thumbnailUrl) }
                                 } else {
                                     item(key = "channel_videos_empty") { Text(text = "Nenhum vídeo ainda", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) }
                                 }
@@ -999,7 +999,7 @@ private fun ChannelHome(
         if (state.videos.isNotEmpty()) {
             SectionHeaderArrow(title = "Vídeos", onArrowClick = onGoVideos)
             state.videos.take(videosShown).forEach { video ->
-                ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) })
+                ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }, channelAvatarUrl = state.thumbnailUrl)
             }
             if (videosShown < state.videos.size || state.hasMoreVideos) {
                 ChannelShowMoreButton(onClick = {
@@ -1014,7 +1014,7 @@ private fun ChannelHome(
         if (byViews.isNotEmpty()) {
             SectionHeaderArrow(title = "Vídeos mais acessados", onArrowClick = onGoVideosTop)
             byViews.take(topShown).forEach { video ->
-                ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) })
+                ChannelVideoCard(track = video, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }, channelAvatarUrl = state.thumbnailUrl)
             }
             if (topShown < byViews.size) ChannelShowMoreButton(onClick = { topShown += 4 })
             Spacer(Modifier.height(SectionGap))

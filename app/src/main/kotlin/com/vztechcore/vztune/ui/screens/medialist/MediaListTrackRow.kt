@@ -29,7 +29,7 @@ internal fun MediaListTrackRow(
     dragHandleModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onAddToQueue = onAddToQueue ?: onPlayNext, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier)
+    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onAddToQueue = onAddToQueue, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier)
 }
 
 @Composable

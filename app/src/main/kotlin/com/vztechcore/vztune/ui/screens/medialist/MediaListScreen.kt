@@ -219,6 +219,7 @@ fun MediaListScreen(
             onDownloadAll = onDownloadAll,
             onOpenDownloadsScreen = onOpenDownloadsScreen,
             onOpenArtistByName = onOpenArtistByName,
+            onOpenChannel = onOpenArtist,
             onDeleteLocalPlaylist = onDeleteLocalPlaylist,
             onRenameLocalPlaylist = onRenameLocalPlaylist,
             onChangeLocalPlaylistCover = onChangeLocalPlaylistCover,

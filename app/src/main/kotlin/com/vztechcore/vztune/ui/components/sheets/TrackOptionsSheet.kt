@@ -85,7 +85,6 @@ fun TrackOptionsSheet(
     track: Track,
     menuContext: TrackMenuContext = TrackMenuContext.DEFAULT,
     resolvedAlbum: Album? = null,
-    resolvedArtist: Artist? = null,
     isFavorite: Boolean,
     isDownloaded: Boolean = false,
     downloadItem: TrackDownloadItem? = null,
@@ -106,6 +105,7 @@ fun TrackOptionsSheet(
     onOpenAlbumForTrack: (Track) -> Unit = {},
     onOpenArtistByName: (String) -> Unit,
     onOpenArtistForTrack: (Track, String) -> Unit = { _, name -> onOpenArtistByName(name) },
+    onOpenChannelForTrack: (Track) -> Unit = {},
     onStartRadio: (Track) -> Unit = {},
     onTrackInfo: (Track) -> Unit,
 ) {
@@ -280,8 +280,11 @@ fun TrackOptionsSheet(
         )
     }
     // 7. Ir para a pagina do artista/canal (1 artista / varios artistas / video = canal)
-    // Foto do artista/canal ATRAS do icone: circulo com a foto + icone por cima.
-    // Sem foto resolvida ainda, mostra so o icone (o menu recompoe quando a foto chega).
+    // FIX8: SEM foto atras do icone — icone limpo igual as outras linhas.
+    // FIX8: video abre o CANAL REAL que postou (NewPipe uploaderUrl), nunca o 1o
+    // artista da musica. Antes chamava onOpenArtistForTrack(track, artists.first())
+    // e caia num artista/canal aleatorio com nome parecido (ex.: video do album
+    // abrindo o canal do 1o artista em vez de quem postou).
     if (artists.isNotEmpty()) {
         val hasMultipleArtists = artists.size > 1 && !isYouTubeVideoTop
         if (hasMultipleArtists) {
@@ -291,16 +294,19 @@ fun TrackOptionsSheet(
                 subtitle = artists.joinToString(", "),
                 onClick = { showArtistPicker = true },
             )
+        } else if (isYouTubeVideoTop) {
+            SheetOptionRow(
+                icon = VzIcons.Person,
+                label = "Ir para a página do canal",
+                subtitle = "Canal que postou este vídeo",
+                onClick = { onDismiss(); onOpenChannelForTrack(track) },
+            )
         } else {
-            ArtistPhotoRow(
-                photoUrl = resolvedArtist?.thumbnailUrl,
-                icon = if (isYouTubeVideoTop) VzIcons.Person else VzIcons.Artist,
-                label = if (isYouTubeVideoTop) "Ir para a página do canal" else "Ir para a página do artista",
+            SheetOptionRow(
+                icon = VzIcons.Artist,
+                label = "Ir para a página do artista",
                 subtitle = artists.first(),
-                onClick = {
-                    onDismiss()
-                    onOpenArtistForTrack(track, artists.first())
-                },
+                onClick = { onDismiss(); onOpenArtistForTrack(track, artists.first()) },
             )
         }
     }
@@ -670,57 +676,6 @@ private fun PlaylistPickerRow(
                 tint = DownloadGreen,
                 modifier = Modifier.size(22.dp),
             )
-        }
-    }
-}
-
-/** Linha "Ir para a pagina do artista/canal": foto redonda atras do icone. */
-@Composable
-private fun ArtistPhotoRow(
-    photoUrl: String?,
-    icon: ImageVector,
-    label: String,
-    subtitle: String?,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!photoUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = photoUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
-            }
-            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.5f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

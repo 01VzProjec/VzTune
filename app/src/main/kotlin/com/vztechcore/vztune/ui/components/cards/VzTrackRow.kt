@@ -42,8 +42,9 @@ import com.vztechcore.vztune.ui.icons.actions.MoreVert
  * Library passa a mostrar "Song — artista" igual MediaList/Search, em vez de so artista.
  * - [number]: numero pequeno a esquerda + thumbnail (Artista)
  * - [index]: modo album, numero GRANDE / equalizador / ••• NO LUGAR da thumbnail
- * - [onAddToQueue]: se nao for null, liga o arrastar pra Adicionar a fila (final da fila).
- * - [onPlayNext]: alias legado — se passar so ele, o arrastar tambem vira Adicionar a fila.
+ * - [onPlayNext]: liga o arrastar pra Tocar como proxima (logo depois da atual).
+ *   Tem prioridade sobre [onAddToQueue].
+ * - [onAddToQueue]: fallback do arrastar, so quando nao houver onPlayNext.
  * - [isPlaying]/[isPaused]: se null, resolve sozinho via playbackOf(track)
  */
 @Composable
@@ -99,6 +100,6 @@ fun VzTrackRow(
             }
         }
     }
-    val swipeAction = onAddToQueue ?: onPlayNext
-    if (swipeAction != null) { SwipeableRow(onAddToQueue = swipeAction) { rowContent() } } else { rowContent() }
+    val swipeAction = onPlayNext ?: onAddToQueue
+    if (swipeAction != null) { SwipeableRow(onPlayNext = swipeAction) { rowContent() } } else { rowContent() }
 }

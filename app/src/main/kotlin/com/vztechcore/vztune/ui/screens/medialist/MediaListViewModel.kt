@@ -274,10 +274,13 @@ private fun loadContent() {
                         )
                     }
 
-                    // Só busca por nome quando NÃO temos o canal real E a playlist é YT Music.
-                    // Playlist do YouTube sem channelId: não chuta artista do YT Music.
-                    val isYouTubePlaylist = playlist.tracks.isNotEmpty() &&
-                        playlist.tracks.all { it.source == Source.YOUTUBE }
+                    // FIX8: a playlist chegou no ramo YT Music (isYouTubePlaylistRoute() == false),
+                    // entao ela E YT Music — mesmo que o InnerTube marque as faixas com
+                    // source=YOUTUBE. Antes, essa marcacao fazia o app tratar a playlist do
+                    // YT Music como se fosse do YouTube: pulava a busca do avatar do dono e
+                    // caia no fallback NewPipe (canal errado / sem avatar). O sourceName da
+                    // rota manda mais que a tag da faixa.
+                    val isYouTubePlaylist = playlistSource == Source.YOUTUBE
                     if (playlist.ownerChannelId.isNullOrBlank() &&
                         playlist.ownerAvatarUrl.isNullOrBlank() &&
                         !resolvedOwner.isNullOrBlank() && !isYouTubePlaylist
@@ -389,7 +392,12 @@ private fun loadContent() {
 
     fun onTrackClick(track: Track) {
         val sorted = _uiState.value.getDisplayTracks()
-        val idx = sorted.indexOfFirst { it.id == track.id && it.source == track.source }
+        // FIX8: faixa EXATA do album. Antes usava so id+source e pegava a 1a duplicata
+        // quando o album tinha o mesmo id 2x (mesma musica em 2 versoes / mesmo videoId).
+        // indexOf(track) compara o objeto inteiro (titulo, duracao, etc.), entao acha
+        // exatamente a faixa tocada; id+source fica so como fallback.
+        val idx = sorted.indexOf(track).takeIf { it >= 0 }
+            ?: sorted.indexOfFirst { it.id == track.id && it.source == track.source }
         if (idx >= 0) playerController.playQueue(sorted, idx)
         else playerController.playQueue(listOf(track), 0)
     }

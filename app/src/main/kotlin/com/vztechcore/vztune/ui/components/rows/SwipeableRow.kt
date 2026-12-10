@@ -22,15 +22,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.VzIcons
-import com.vztechcore.vztune.ui.icons.actions.AddToQueue
+import com.vztechcore.vztune.ui.icons.actions.PlayNext
 
 /**
  * Single source of truth do arrastar.
- * FIX SWIPE: arrastar = Adicionar a fila (toca no FINAL da fila), nao "Tocar em seguida".
- * Antes: icone era PlayNext mas o texto do menu dizia outra coisa, e a acao era
- * addToQueueNext — o icone mentia. Agora icone = AddToQueue e acao = addToQueueEnd.
- * [onPlayNext] fica so como alias legado: se alguem ainda passar so ele, ele e
- * tratado como Adicionar a fila. Codigo novo: passe [onAddToQueue].
+ * FIX8 SWIPE: arrastar = Tocar como PROXIMA (toca logo depois da atual), nao
+ * "Adicionar a fila". Pedido do usuario: o gesto rapido e pra ouvir AGORA, nao
+ * pra jogar no fim da fila. [onPlayNext] tem prioridade; [onAddToQueue] so e
+ * usado quando ninguem passar onPlayNext.
  */
 @Composable
 fun SwipeableRow(
@@ -39,7 +38,7 @@ fun SwipeableRow(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val action = onAddToQueue ?: onPlayNext
+    val action = onPlayNext ?: onAddToQueue
     var dragOffset by remember { mutableFloatStateOf(0f) }
     Box(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         if (dragOffset > 0f && action != null) {
@@ -48,7 +47,7 @@ fun SwipeableRow(
                 Modifier.fillMaxHeight().width(dragOffset.dp.coerceAtMost(80.dp)).padding(start = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Icon(imageVector = VzIcons.AddToQueue, contentDescription = "Adicionar a fila", tint = Color.White.copy(alpha = iconAlpha), modifier = Modifier.size(24.dp))
+                Icon(imageVector = VzIcons.PlayNext, contentDescription = "Tocar como proxima", tint = Color.White.copy(alpha = iconAlpha), modifier = Modifier.size(24.dp))
             }
         }
         Box(

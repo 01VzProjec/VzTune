@@ -49,7 +49,6 @@ fun SearchScreen(
     activeDownloads: Map<String, TrackDownloadItem> = emptyMap(),
     localPlaylists: List<LocalPlaylist> = emptyList(),
     resolvedAlbum: Album? = null,
-    resolvedArtist: Artist? = null,
     onQueryChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     onFilterSelect: (SearchFilter) -> Unit,
@@ -72,6 +71,7 @@ fun SearchScreen(
     onOpenAlbum: (Album) -> Unit = {},
     onOpenArtistByName: (String) -> Unit = {},
     onOpenArtistForTrack: (Track, String) -> Unit = { _, _ -> },
+    onOpenChannelForTrack: (Track) -> Unit = {},
     onTrackInfoClick: (Track) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -90,7 +90,6 @@ fun SearchScreen(
         TrackOptionsSheet(
             track = track,
             resolvedAlbum = resolvedAlbum,
-            resolvedArtist = resolvedArtist,
             isFavorite = isFav,
             isDownloaded = isDownloaded,
             downloadItem = downloadItem,
@@ -108,6 +107,7 @@ fun SearchScreen(
             onOpenAlbum = onOpenAlbum,
             onOpenArtistByName = onOpenArtistByName,
             onOpenArtistForTrack = onOpenArtistForTrack,
+            onOpenChannelForTrack = onOpenChannelForTrack,
             onTrackInfo = onTrackInfoClick,
         )
     }

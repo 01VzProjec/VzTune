@@ -36,6 +36,7 @@ data class MediaListUiState(
     val isFavorite: Boolean = false,
     // Playlist created by the user inside the app (stored on the device).
     val isLocal: Boolean = false,
+    val isYouTubePlaylistOrigin: Boolean = false,
 ) {
     val showTabs: Boolean get() = !isAlbum
 

@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.AddToQueue
 import com.vztechcore.vztune.ui.icons.actions.DeleteFilled
@@ -108,9 +107,7 @@ fun MediaListOptionsSheet(
         uri?.let { onChangeLocalPlaylistCover(it) }
     }
 
-    val isYouTubePlaylist = !state.isAlbum && !state.isLocal &&
-        state.allTracks.isNotEmpty() &&
-        state.allTracks.all { it.source == Source.YOUTUBE }
+    val isYouTubePlaylist = state.isYouTubePlaylistOrigin
     val trackCount = state.originalTrackCount?.takeIf { it > 0 } ?: state.allTracks.size
     val ownerName = state.owner?.takeIf { it.isNotBlank() }
     val shareText = when {

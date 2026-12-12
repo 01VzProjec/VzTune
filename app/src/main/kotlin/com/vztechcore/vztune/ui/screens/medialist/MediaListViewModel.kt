@@ -76,6 +76,8 @@ class MediaListViewModel @Inject constructor(
             thumbnailUrl = route.thumbnailUrl,
             isAlbum = route.isAlbum,
             isLocal = isLocalPlaylistId(route.id),
+            isYouTubePlaylistOrigin = !route.isAlbum &&
+                !isLocalPlaylistId(route.id) && isYouTubePlaylistRoute(),
         )
     )
     val uiState: StateFlow<MediaListUiState> = _uiState.asStateFlow()
@@ -125,13 +127,10 @@ class MediaListViewModel @Inject constructor(
         if (v.startsWith("VL")) v = v.removePrefix("VL")
         return v.startsWith("PL") || v.startsWith("UU") || v.startsWith("FL") || v.startsWith("LL") || v.startsWith("OL")
     }
-    private fun isYouTubePlaylistRoute(): Boolean {
-        // ID manda mais que sourceName: busca do InnerTube devolve playlist do YouTube (PL... / VLPL...) com source YOUTUBE_MUSIC.
-        // Se o ID e PL/UU/VLPL, e YouTube (NewPipe), mesmo que sourceName diga YOUTUBE_MUSIC.
-        if (isYouTubePlaylistId(route.id)) return true
-        if (route.sourceName == "YOUTUBE") return true
-        if (route.sourceName == "YOUTUBE_MUSIC") return false
-        return false
+    private fun isYouTubePlaylistRoute(): Boolean = when (route.sourceName) {
+        "YOUTUBE" -> true
+        "YOUTUBE_MUSIC" -> false
+        else -> isYouTubePlaylistId(route.id)
     }
 
 private fun loadContent() {
@@ -492,11 +491,8 @@ private fun loadContent() {
     }
 
 
-    private fun isYouTubePlaylist(state: MediaListUiState): Boolean {
-        if (state.isAlbum || state.isLocal) return false
-        if (playlistSource == Source.YOUTUBE) return true
-        return state.allTracks.isNotEmpty() && state.allTracks.all { it.source == Source.YOUTUBE }
-    }
+    private fun isYouTubePlaylist(state: MediaListUiState): Boolean =
+        state.isYouTubePlaylistOrigin
 
     fun onOpenArtistByName(artistName: String) {
         // Playlist do YouTube: o "artista" é o canal. Sem UC, não chuta YT Music.

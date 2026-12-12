@@ -8,6 +8,10 @@ import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.search.SearchHit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1029,6 +1033,61 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
      * "Ir para o canal", nunca cair pra busca por nome no YT Music.
      */
     // FIX8_CHANNEL_VIDEO - Canal real do video via NewPipe, 3 URLs. Sem busca por nome, sem YT Music.
+    // VZTUNE_PATCH_002_VIDEO_AVATAR
+    private val avatarVideos = android.util.LruCache<String, String>(400)
+    private val avatarChannels = android.util.LruCache<String, String>(200)
+    private val avatarMisses = android.util.LruCache<String, Long>(200)
+    private val avatarSlots = Semaphore(2)
+    private val avatarVideoId = Regex("^[A-Za-z0-9_-]{11}$")
+    private val avatarChannelId = Regex("^UC[A-Za-z0-9_-]{22}$")
+
+    suspend fun resolveMediaListVideoAvatar(videoId: String): String? {
+        if (!avatarVideoId.matches(videoId)) return null
+        return avatarSlots.withPermit {
+            avatarVideos.get(videoId)?.let { return@withPermit it }
+            if ((avatarMisses.get(videoId) ?: 0L) > android.os.SystemClock.elapsedRealtime()) {
+                return@withPermit null
+            }
+            val avatar = withContext(Dispatchers.IO) { fetchMediaListVideoAvatar(videoId) }
+            if (avatar != null) avatarVideos.put(videoId, avatar)
+            else avatarMisses.put(videoId, android.os.SystemClock.elapsedRealtime() + 60_000L)
+            avatar
+        }
+    }
+
+    private suspend fun fetchMediaListVideoAvatar(videoId: String): String? {
+        if (!NewPipeInitializer.ensureInitialized(downloader)) return null
+        val channelId = avatarAttempt {
+            InnerTubeYouTube.player(videoId).optJSONObject("videoDetails")?.optString("channelId")
+        }?.takeIf { avatarChannelId.matches(it) }
+        if (channelId != null) {
+            avatarChannels.get(channelId)?.let { return it }
+            val avatar = avatarAttempt {
+                val channel = ServiceList.YouTube.getChannelExtractor("https://www.youtube.com/channel/$channelId")
+                channel.fetchPage()
+                channel.avatars?.lastOrNull()?.url?.takeIf { it.startsWith("https://") }
+            }
+            if (avatar != null) {
+                avatarChannels.put(channelId, avatar)
+                return avatar
+            }
+        }
+        return avatarAttempt {
+            val stream = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            stream.fetchPage()
+            stream.uploaderAvatars?.lastOrNull()?.url?.takeIf { it.startsWith("https://") }
+        }
+    }
+
+    private suspend fun <T> avatarAttempt(block: suspend () -> T): T? = try {
+        block().also { kotlin.coroutines.coroutineContext.ensureActive() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        kotlin.coroutines.coroutineContext.ensureActive()
+        null
+    }
+
     suspend fun getChannelForVideo(videoId: String): YouTubeChannelInfo? = withContext(Dispatchers.IO) {
 
 

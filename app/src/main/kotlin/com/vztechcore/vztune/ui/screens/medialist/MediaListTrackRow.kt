@@ -1,6 +1,18 @@
 package com.vztechcore.vztune.ui.screens.medialist
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.vztechcore.vztune.data.youtube.YouTubeRepository
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Inject
+import javax.inject.Singleton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,7 +54,12 @@ internal fun MediaListVideoCard(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 12.dp,
 ) {
-    VzVideoCard(track = track, isPlaying = isPlaying, isPaused = isPaused, onClick = onClick, onMoreClick = onMoreClick, modifier = modifier, horizontalPadding = horizontalPadding)
+    // VZTUNE_PATCH_002_VIDEO_AVATAR
+    val avatar = rememberMediaListAvatar(track)
+    val displayTrack = remember(track, avatar) {
+        if (avatar == null) track else track.copy(channelAvatarUrl = avatar)
+    }
+    VzVideoCard(track = displayTrack, isPlaying = isPlaying, isPaused = isPaused, onClick = onClick, onMoreClick = onMoreClick, modifier = modifier, horizontalPadding = horizontalPadding)
 }
 
 @Composable
@@ -73,4 +90,28 @@ internal fun PlayableVideoCard(
 ) {
     val playback = LocalNowPlaying.current.playbackOf(track)
     MediaListVideoCard(track = track, isPlaying = playback.isPlaying, isPaused = playback.isPaused, onClick = onClick, onMoreClick = onMoreClick, modifier = modifier)
+}
+
+@Singleton
+class MediaListAvatarAccess @Inject constructor(val repository: YouTubeRepository)
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface MediaListAvatarEntryPoint {
+    fun mediaListAvatarAccess(): MediaListAvatarAccess
+}
+
+@Composable
+private fun rememberMediaListAvatar(track: Track): String? {
+    if (!track.channelAvatarUrl.isNullOrBlank() || LocalInspectionMode.current) return null
+    val app = LocalContext.current.applicationContext
+    val repository = remember(app) {
+        EntryPointAccessors.fromApplication(app, MediaListAvatarEntryPoint::class.java)
+            .mediaListAvatarAccess().repository
+    }
+    val avatar = remember(track.id, repository) { mutableStateOf<String?>(null) }
+    LaunchedEffect(track.id, repository) {
+        avatar.value = repository.resolveMediaListVideoAvatar(track.id)
+    }
+    return avatar.value
 }

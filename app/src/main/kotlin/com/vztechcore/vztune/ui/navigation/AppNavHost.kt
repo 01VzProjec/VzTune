@@ -522,6 +522,12 @@ onQualityModeSelect = vm::selectQualityMode,
             onLoadMoreComments = vm::loadMoreComments,
             onRetryComments = vm::retryComments,
             onReplies = vm::loadShortReplies,
+            onLoadCommentAuthor = vm::loadCommentAuthor,
+            isFollowingCommentAuthor = vm::isFollowingCommentAuthor,
+            onFollowCommentAuthor = vm::toggleCommentAuthor,
+            onOpenCommentAuthor = { id, name, avatar ->
+                navController.navigate(Routes.Artist(id = id, name = name, thumbnailUrl = avatar, isYouTubeChannel = true))
+            },
             onOpenChannel = {
                 navController.navigate(
                     Routes.Artist(

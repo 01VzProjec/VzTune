@@ -44,7 +44,10 @@ import com.vztechcore.vztune.ui.icons.actions.Sort
 import com.vztechcore.vztune.ui.icons.actions.ThumbDownOutline
 import com.vztechcore.vztune.ui.icons.actions.ThumbUpOutline
 
-data class VzComment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<VzComment> = emptyList(), val isLiked: Boolean = false, val replyCount: Int = replies.size)
+data class VzComment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<VzComment> = emptyList(), val isLiked: Boolean = false, val replyCount: Int = replies.size,
+    val channelId: String? = null, val parentId: String? = null,
+    val hasReplies: Boolean = replyCount > 0,
+)
 
 // APENAS FALLBACK - comentarios reais agora vem de YouTubeRepository.getVideoComments via NewPipe. Mantido pra nao quebrar preview / teste.
 fun sampleCommentsFor(videoId: String): List<VzComment> {

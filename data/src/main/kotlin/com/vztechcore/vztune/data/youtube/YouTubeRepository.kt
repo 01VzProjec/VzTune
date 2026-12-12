@@ -2083,7 +2083,11 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 author?.optString("displayName").orEmpty().ifBlank { "Usuário" }, text,
                 props.optString("publishedTime"),
                 YouTubeChannelParser.parseViewCount(toolbar?.optString("likeCountNotliked").orEmpty()) ?: 0L,
-                replyCount = if (replies != null) 1 else 0)
+                replyCount = parseShortMetric(toolbar?.optString("replyCount"))
+                    ?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
+                channelId = commentAuthorId(author?.optString("channelId")),
+                parentId = props.optString("parentCommentId").ifBlank { props.optString("parentId") }.takeIf { it.isNotBlank() },
+                hasReplies = replies != null || (parseShortMetric(toolbar?.optString("replyCount")) ?: 0L) > 0L)
         }
         val legacy = commentObjects(json, "commentRenderer").mapNotNull { item ->
             val id = item.optString("commentId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -2094,7 +2098,10 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 YouTubeSearchParser.textOf(item.optJSONObject("authorText")) ?: "Usuário", text,
                 YouTubeSearchParser.textOf(item.optJSONObject("publishedTimeText")).orEmpty(),
                 YouTubeChannelParser.parseViewCount(YouTubeSearchParser.textOf(item.optJSONObject("voteCount")).orEmpty()) ?: 0L,
-                replyCount = item.optInt("replyCount").coerceAtLeast(if (replies == null) 0 else 1))
+                replyCount = item.optInt("replyCount").coerceAtLeast(0),
+                channelId = commentAuthorId(item.optJSONObject("authorEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId")),
+                parentId = item.optString("parentCommentId").ifBlank { item.optString("parentId") }.takeIf { it.isNotBlank() },
+                hasReplies = replies != null || item.optInt("replyCount") > 0)
         }
         return (modern + legacy).distinctBy { it.id }
     }
@@ -2166,7 +2173,8 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val replyPage = runCatching { item.replies }.getOrNull()
         if (replyPage != null) pipeReplyPages.put("$videoId:$id", replyPage)
     
-        return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies.coerceAtLeast(if (replyPage == null) 0 else 1))
+        return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies,
+            channelId = commentAuthorId(item.uploaderUrl), hasReplies = replyPage != null || replies > 0)
     }
 
     // VzTune Patch 004
@@ -2198,8 +2206,9 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 if (next != null && next != entry) innerCommentPages[videoId] = next else innerCommentPages.remove(videoId)
                 YtCommentsPage(
                     items, next != null && next != entry,
-                    totalCount = (exactCommentHeaderTotal(page) ?: exactCommentHeaderTotal(initial))
-                        ?.takeIf { it >= items.size },
+                    totalCount = (exactCommentHeaderTotal(page) ?: exactCommentHeaderTotal(initial)
+                        ?: (extractCommentCount(page) ?: extractCommentCount(initial))
+                            ?.takeIf { it <= Int.MAX_VALUE }?.toInt())?.takeIf { it >= items.size },
                 )
             }
         }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
@@ -2271,6 +2280,9 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val timeLabel: String,
         val likeCount: Long,
         val replyCount: Int = 0,
+        val channelId: String? = null,
+        val parentId: String? = null,
+        val hasReplies: Boolean = replyCount > 0,
         val replies: List<YtComment> = emptyList(),
     )
     /** Pagina de comentarios: nextPage e opaco (Page do NewPipe serializado como string nao da, entao guardamos sessao no repo). */
@@ -2379,28 +2391,56 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }.getOrDefault(emptyList())
     }
 
-    /** Contagem de comentarios via next (commentsEntryPointHeaderRenderer.commentCount). */
     private fun extractCommentCount(json: JSONObject): Long? {
-        var found: Long? = null
-        fun walk(n: Any?) {
-            if (found != null) return
-            when (n) {
-                is JSONObject -> {
-                    n.optJSONObject("commentsEntryPointHeaderRenderer")?.let { h ->
-                        val txt = YouTubeSearchParser.textOf(h.optJSONObject("commentCount"))
-                        if (txt != null) {
-                            found = YouTubeChannelParser.parseViewCount(txt) ?: txt.filter { it.isDigit() }.toLongOrNull()
-                            return
-                        }
-                    }
-                    val keys = n.keys()
-                    while (keys.hasNext()) walk(n.opt(keys.next()))
-                }
-                is JSONArray -> for (i in 0 until n.length()) walk(n.opt(i))
-            }
+        exactCommentHeaderTotal(json)?.let { return it.toLong() }
+        for ((renderer, fields) in listOf(
+            "commentsHeaderRenderer" to listOf("countText", "commentsCount"),
+            "commentsEntryPointHeaderRenderer" to listOf("commentCount"),
+        )) for (header in commentObjects(json, renderer)) for (field in fields) {
+            val raw = YouTubeSearchParser.textOf(header.optJSONObject(field))
+                ?: header.optString(field)
+            parseShortMetric(raw)?.let { return it }
         }
-        walk(json)
-        return found
+        return null
+    }
+
+    private fun commentAuthorId(value: String?): String? =
+        Regex("(?:^|/channel/)(UC[A-Za-z0-9_-]{22})(?:$|[/?#])").find(value.orEmpty())?.groupValues?.get(1)
+
+    data class CommentAuthor(val name: String?, val avatar: String?, val handle: String?, val subscribers: String?, val joined: String?)
+    private val commentAuthors = android.util.LruCache<String, CommentAuthor>(64)
+
+    suspend fun loadCommentAuthor(id: String): CommentAuthor? = withContext(Dispatchers.IO) {
+        if (commentAuthorId(id) != id) return@withContext null
+        commentAuthors.get(id)?.let { return@withContext it }
+        try {
+            val home = InnerTubeYouTube.browse(id)
+            val header = YouTubeChannelParser.parseChannelPage(home)
+            val aboutEndpoint = commentObjects(home, "browseEndpoint").firstOrNull {
+                it.optString("browseId") == id && it.optString("params").startsWith("EgVhYm91d")
+            }
+            val initialAbout = commentObjects(home, "aboutChannelViewModel").firstOrNull()
+            val about = initialAbout ?: aboutEndpoint?.optString("params")?.let {
+                try {
+                    commentObjects(InnerTubeYouTube.browse(id, it), "aboutChannelViewModel").firstOrNull()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val joinedObj = about?.optJSONObject("joinedDateText")
+            val joined = YouTubeSearchParser.textOf(joinedObj)
+                ?: joinedObj?.optString("content")?.takeIf { it.isNotBlank() }
+            CommentAuthor(header.channelName.takeIf { it.isNotBlank() }, header.avatarUrl,
+                YouTubeChannelParser.extractChannelHandle(home),
+                about?.optString("subscriberCountText")?.takeIf { it.isNotBlank() } ?: header.subscriberCount,
+                joined).also { commentAuthors.put(id, it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Descricao HTML do NewPipe -> texto limpo igual YouTube: <br> vira linha, link vira a URL, hashtag mantida. */

@@ -5,6 +5,9 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vztechcore.vztune.data.youtube.YouTubeRepository
+import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
+import com.vztechcore.vztune.ui.components.text.VzComment
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -32,7 +35,6 @@ import com.vztechcore.vztune.data.prefs.models.FollowedArtist
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
 import com.vztechcore.vztune.data.prefs.store.FollowedArtistsStore
-import com.vztechcore.vztune.data.youtube.YouTubeRepository
 import com.vztechcore.vztune.ui.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -409,10 +411,21 @@ fun loadMoreComments() {
         }
     }
 
-    suspend fun loadShortReplies(videoId: String, commentId: String): List<com.vztechcore.vztune.ui.components.text.VzComment> =
-        musicRepository.loadShortReplies(videoId, commentId).map {
-            com.vztechcore.vztune.ui.components.text.VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount)
+    suspend fun loadShortReplies(videoId: String, commentId: String): List<VzComment> =
+        musicRepository.loadShortReplies(videoId, commentId).map { it.toVzShortComment() }
+
+    suspend fun loadCommentAuthor(id: String): ShortAuthorProfile? =
+        musicRepository.loadCommentAuthor(id)?.let {
+            ShortAuthorProfile(it.name, it.avatar, it.handle, it.subscribers, it.joined)
         }
+
+    fun isFollowingCommentAuthor(id: String) = followedStore.isFollowing(id)
+
+    fun toggleCommentAuthor(id: String, name: String, avatar: String?) {
+        viewModelScope.launch {
+            followedStore.toggle(FollowedArtist(id, name, avatar, isYouTubeChannel = true))
+        }
+    }
 
     fun retryComments() {
         val vid = _state.value.commentsVideoId ?: items.getOrNull(_state.value.index)?.id ?: return
@@ -578,3 +591,8 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
         super.onCleared()
     }
 }
+
+internal fun YouTubeRepository.YtComment.toVzShortComment() = VzComment(
+    id, avatarUrl, handle, text, timeLabel, likeCount,
+    replyCount = replyCount, channelId = channelId, parentId = parentId, hasReplies = hasReplies,
+)

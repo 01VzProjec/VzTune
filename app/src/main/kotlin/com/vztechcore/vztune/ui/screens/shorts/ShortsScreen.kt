@@ -56,7 +56,11 @@ import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
 import com.vztechcore.vztune.ui.components.text.VzAuth
 import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
-import com.vztechcore.vztune.ui.components.text.VzCommentsSheet
+import com.vztechcore.vztune.ui.components.text.ShortsCommentsPanel
+import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
+import com.vztechcore.vztune.ui.components.text.vzShortCount
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import com.vztechcore.vztune.ui.components.text.VzComment
 import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
 import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
@@ -106,6 +110,10 @@ fun ShortsScreen(
     onLoadMoreComments: () -> Unit = {},
     onRetryComments: () -> Unit = {},
     onReplies: (suspend (String, String) -> List<VzComment>)? = null,
+    onLoadCommentAuthor: (suspend (String) -> ShortAuthorProfile?)? = null,
+    isFollowingCommentAuthor: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)? = null,
+    onFollowCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
+    onOpenCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     if (state.items.isEmpty()) {
@@ -153,8 +161,9 @@ fun ShortsScreen(
     val zoomed = scale > 1.01f
     val interfaceVisible = !interfaceHidden && !zoomed && !showComments
     val currentTrack = state.items.getOrElse(pagerState.settledPage) { state.items.first() }
-    // VzTune Patch 004
     val commentsHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
+    val panelTotal = ((state.commentsTotalCount.takeIf { state.commentsVideoId == currentTrack.id })
+        ?: state.info?.commentCount)?.takeIf { it >= 0 }
     val bottomPad by animateDpAsState(
         targetValue = if (showComments) commentsHeight else if (showDescription) 460.dp else 0.dp,
         animationSpec = tween(250),
@@ -320,12 +329,12 @@ fun ShortsScreen(
             ) {
                 ShortActionLabeled(
                     icon = if (state.isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
-                    label = state.info?.likeCount?.let { formatPlainCount(it) } ?: "",
+                    label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
                     onClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir sem conta"; showLoginGate = true } else onToggleFavorite() },
                 )
                 ShortActionLabeled(
                     icon = VzIcons.Comment,
-                    label = (state.commentsTotalCount ?: state.info?.commentCount)?.let { formatPlainCount(it) } ?: "",
+                    label = panelTotal?.let(::vzShortCount) ?: "",
                 ) {
                     showComments = true
                 }
@@ -411,13 +420,40 @@ fun ShortsScreen(
             }
         }
 
-        ShortsProgressBar(player = player, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        if (!showComments) ShortsProgressBar(player = player, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        AnimatedVisibility(
+            visible = showComments,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(250)) { it },
+            exit = slideOutVertically(tween(220)) { it },
+        ) {
+            val belongsToVideo = state.commentsVideoId == currentTrack.id
+            val comments = remember(state.comments, belongsToVideo) {
+                if (belongsToVideo) state.comments.map { it.toVzShortComment() } else emptyList()
+            }
+            ShortsCommentsPanel(
+                modifier = Modifier.height(commentsHeight), videoId = currentTrack.id,
+                total = panelTotal?.let(::vzShortCount).orEmpty(), comments = comments,
+                loading = state.isCommentsLoading || !belongsToVideo,
+                hasMore = belongsToVideo && state.hasMoreComments,
+                error = state.commentsError.takeIf { belongsToVideo }, onMore = onLoadMoreComments,
+                onRetry = onRetryComments, onClose = { showComments = false },
+                onAccount = {
+                    if (!VzAuth.isLoggedIn) {
+                        loginGateTitle = "Entre para interagir com os comentários"
+                        showLoginGate = true
+                    } else {
+                        val uri = android.net.Uri.parse("https://www.youtube.com/shorts/${currentTrack.id}")
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+                    }
+                },
+                loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
+                isFollowing = isFollowingCommentAuthor, onFollow = onFollowCommentAuthor,
+                onOpenChannel = onOpenCommentAuthor,
+            )
+        }
     }
 
-
-    if (showComments) {
-        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = (state.commentsTotalCount ?: state.info?.commentCount)?.takeIf { it >= 0 }?.let { formatPlainCount(it) }.orEmpty(), comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount, replyCount = it.replyCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, panelHeight = commentsHeight, onReplies = onReplies, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
-    }
     if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
     if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 

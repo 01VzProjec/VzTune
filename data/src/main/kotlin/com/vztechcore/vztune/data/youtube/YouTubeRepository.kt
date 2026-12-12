@@ -7,6 +7,7 @@ import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.search.SearchHit
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -2031,11 +2032,127 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
     // ServiceList.YouTube.getCommentsExtractor("https://www.youtube.com/watch?v=ID") -> fetchPage() -> initialPage / getPage(next)
     // CommentsInfoItem: name = texto, uploaderName, uploaderAvatars, textualUploadDate, likeCount, replyCount
     // Nao precisa conta, nao precisa API key. Paginacao via Page guardada aqui por videoId.
-    private val commentsNextPage = mutableMapOf<String, Page?>()
-    private val commentsSessions = mutableMapOf<String, org.schabi.newpipe.extractor.comments.CommentsExtractor>()
+    private val innerCommentPages = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val innerReplyPages = android.util.LruCache<String, String>(500)
+    private val pipeReplyPages = android.util.LruCache<String, Page>(500)
+
+    private fun commentObjects(node: Any?, key: String): List<JSONObject> = buildList {
+        fun walk(value: Any?) {
+            when (value) {
+                is JSONObject -> {
+                    value.optJSONObject(key)?.let { add(it) }
+                    val keys = value.keys()
+                    while (keys.hasNext()) walk(value.opt(keys.next()))
+                }
+                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i))
+            }
+        }
+        walk(node)
+    }
+
+    private fun innerComments(json: JSONObject, videoId: String): List<YtComment> {
+        val payloads = mutableMapOf<String, JSONObject>()
+        for (mutation in commentObjects(json, "payload")) {
+            val entity = mutation.optJSONObject("commentEntityPayload") ?: continue
+            val key = entity.optString("key")
+            if (key.isNotBlank()) payloads[key] = entity
+        }
+        val replyTokens = mutableMapOf<String, String>()
+        for (thread in commentObjects(json, "commentThreadRenderer")) {
+            val modern = commentObjects(thread.optJSONObject("commentViewModel"), "commentViewModel").firstOrNull()
+                ?: thread.optJSONObject("commentViewModel")
+            val legacy = thread.optJSONObject("comment")?.optJSONObject("commentRenderer")
+            val props = payloads[modern?.optString("commentKey")]?.optJSONObject("properties")
+            val id = props?.optString("commentId")?.takeIf { it.isNotBlank() }
+                ?: modern?.optString("commentId")?.takeIf { it.isNotBlank() }
+                ?: legacy?.optString("commentId")
+            val cursor = InnerTubeYouTube.findContinuationToken(thread.optJSONObject("replies"))
+            if (!id.isNullOrBlank() && !cursor.isNullOrBlank()) replyTokens[id] = cursor
+        }
+        val modern = commentObjects(json, "commentViewModel").mapNotNull { view ->
+            val entity = payloads[view.optString("commentKey")] ?: return@mapNotNull null
+            val props = entity.optJSONObject("properties") ?: return@mapNotNull null
+            val id = props.optString("commentId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val text = props.optJSONObject("content")?.optString("content").orEmpty()
+            if (text.isBlank()) return@mapNotNull null
+            val author = entity.optJSONObject("author")
+            val toolbar = entity.optJSONObject("toolbar")
+            val replies = replyTokens[id]
+            if (replies != null) innerReplyPages.put("$videoId:$id", replies)
+            YtComment(id, author?.optString("avatarThumbnailUrl")?.takeIf { it.isNotBlank() },
+                author?.optString("displayName").orEmpty().ifBlank { "Usuário" }, text,
+                props.optString("publishedTime"),
+                YouTubeChannelParser.parseViewCount(toolbar?.optString("likeCountNotliked").orEmpty()) ?: 0L,
+                replyCount = if (replies != null) 1 else 0)
+        }
+        val legacy = commentObjects(json, "commentRenderer").mapNotNull { item ->
+            val id = item.optString("commentId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val text = YouTubeSearchParser.textOf(item.optJSONObject("contentText")) ?: return@mapNotNull null
+            val replies = replyTokens[id]
+            if (replies != null) innerReplyPages.put("$videoId:$id", replies)
+            YtComment(id, YouTubeSearchParser.thumbnailOf(item.optJSONObject("authorThumbnail")),
+                YouTubeSearchParser.textOf(item.optJSONObject("authorText")) ?: "Usuário", text,
+                YouTubeSearchParser.textOf(item.optJSONObject("publishedTimeText")).orEmpty(),
+                YouTubeChannelParser.parseViewCount(YouTubeSearchParser.textOf(item.optJSONObject("voteCount")).orEmpty()) ?: 0L,
+                replyCount = item.optInt("replyCount").coerceAtLeast(if (replies == null) 0 else 1))
+        }
+        return (modern + legacy).distinctBy { it.id }
+    }
+
+    private fun rootCommentCursor(json: JSONObject): String? {
+        val actions = commentObjects(json, "appendContinuationItemsAction") + commentObjects(json, "reloadContinuationItemsCommand")
+        for (action in actions) {
+            val contents = action.optJSONArray("continuationItems") ?: continue
+            for (i in 0 until contents.length()) {
+                val node = contents.optJSONObject(i)?.optJSONObject("continuationItemRenderer") ?: continue
+                InnerTubeYouTube.findContinuationToken(node)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    suspend fun loadShortReplies(videoId: String, commentId: String): List<YtComment> = withContext(Dispatchers.IO) {
+        val key = "$videoId:$commentId"
+        val cursor = innerReplyPages.get(key)
+        if (cursor != null) {
+            val fromInner = runCatching {
+                var next: String? = cursor
+                val seen = mutableSetOf<String>()
+                val replies = mutableListOf<YtComment>()
+                while (seen.size < 5) {
+                    val token = next ?: break
+                    if (!seen.add(token)) break
+                    kotlinx.coroutines.currentCoroutineContext().let { if (!it.isActive) throw kotlinx.coroutines.CancellationException() }
+                    val json = InnerTubeYouTube.nextContinuation(token)
+                    replies += innerComments(json, videoId)
+                    next = rootCommentCursor(json)
+                }
+                replies.distinctBy { it.id }
+            }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+            if (fromInner.isNotEmpty()) return@withContext fromInner
+            if (pipeReplyPages.get(key) == null && NewPipeInitializer.ensureInitialized(downloader)) {
+                val ex = ServiceList.YouTube.getCommentsExtractor("https://www.youtube.com/watch?v=$videoId")
+                ex.fetchPage()
+                val thread = ex.initialPage.items.filterIsInstance<CommentsInfoItem>().firstOrNull { it.commentId == commentId }
+                if (thread != null) thread.replies?.let { pipeReplyPages.put(key, it); commentsSessions.put(videoId, ex) }
+            }
+        }
+        var next = pipeReplyPages.get(key) ?: error("Respostas indisponíveis")
+        val ex = commentsSessions.get(videoId) ?: error("Sessão de comentários indisponível")
+        val replies = mutableListOf<YtComment>()
+        repeat(5) { index ->
+            val page = ex.getPage(next)
+            replies += page.items.filterIsInstance<CommentsInfoItem>().mapIndexed { i, item -> commentsInfoToYt(item, index * 1000 + i, videoId) }
+            next = page.nextPage ?: return@withContext replies.distinctBy { it.id }
+        }
+        replies.distinctBy { it.id }
+    }
+
+    private val commentsNextPage = android.util.LruCache<String, Page>(40)
+    private val commentsSessions = android.util.LruCache<String, org.schabi.newpipe.extractor.comments.CommentsExtractor>(40)
 
     private fun commentsInfoToYt(item: CommentsInfoItem, index: Int = 0, videoId: String = ""): YtComment {
-        val text = try { item.name.orEmpty() } catch (_: Exception) { "" }
+        val text = runCatching { item.commentText?.content.orEmpty() }.getOrDefault("")
         val handleRaw = try { item.uploaderName.orEmpty() } catch (_: Exception) { "" }
         val handle = if (handleRaw.startsWith("@")) handleRaw else if (handleRaw.isNotBlank()) "@" + handleRaw else "@usuario"
         val avatar = try { item.uploaderAvatars.lastOrNull()?.url } catch (_: Exception) { null }
@@ -2045,12 +2162,30 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         // FIX crash Key already used: item.url de comentario E A URL DO VIDEO, igual pra todos.
         // Id tem que ser unico por comentario: videoId + indice + hash do conteudo.
         val contentHash = (handle + "|" + text + "|" + time).hashCode()
-        val id = if (videoId.isNotBlank()) "${videoId}_c${index}_${contentHash}" else "c${index}_${contentHash}"
+        val id = item.commentId?.takeIf { it.isNotBlank() } ?: "${videoId}_c${index}_${contentHash}"
+        val replyPage = runCatching { item.replies }.getOrNull()
+        if (replyPage != null) pipeReplyPages.put("$videoId:$id", replyPage)
     
-        return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies)
+        return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies.coerceAtLeast(if (replyPage == null) 0 else 1))
     }
 
     suspend fun getVideoComments(videoId: String, pageSize: Int = 30): YtCommentsPage = withContext(Dispatchers.IO) {
+        val inner = runCatching {
+            val initial = InnerTubeYouTube.next(videoId)
+            val section = commentObjects(initial, "itemSectionRenderer").firstOrNull {
+                it.optString("sectionIdentifier") == "comment-item-section" || it.optString("targetId") == "comments-section"
+            }
+            val entry = InnerTubeYouTube.findContinuationToken(section)
+            val page = if (entry != null) InnerTubeYouTube.nextContinuation(entry) else initial
+            val items = innerComments(page, videoId)
+            if (items.isEmpty()) null else {
+                val next = rootCommentCursor(page)
+                if (next != null && next != entry) innerCommentPages[videoId] = next else innerCommentPages.remove(videoId)
+                YtCommentsPage(items, next != null && next != entry)
+            }
+        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+        if (inner != null) return@withContext inner
+        innerCommentPages.remove(videoId)
         if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext YtCommentsPage(emptyList(), false)
         return@withContext runCatching {
             val ex = ServiceList.YouTube.getCommentsExtractor("https://www.youtube.com/watch?v=$videoId")
@@ -2058,8 +2193,8 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             if (ex.isCommentsDisabled) return@withContext YtCommentsPage(emptyList(), false, disabled = true)
             val initial = ex.initialPage
             val items = initial.items.filterIsInstance<CommentsInfoItem>().mapIndexed { idx, it -> commentsInfoToYt(it, idx, videoId) }.distinctBy { it.id }.take(pageSize)
-            commentsSessions[videoId] = ex
-            commentsNextPage[videoId] = initial.nextPage
+            commentsSessions.put(videoId, ex)
+            initial.nextPage?.let { commentsNextPage.put(videoId, it) } ?: commentsNextPage.remove(videoId)
             YtCommentsPage(items, initial.nextPage != null, totalCount = runCatching { ex.commentsCount }.getOrNull()?.takeIf { it > 0 })
         }.getOrElse { e ->
             Log.w(TAG, "getVideoComments failed for $videoId: ${e.message}")
@@ -2068,12 +2203,22 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
     }
 
     suspend fun getMoreVideoComments(videoId: String, pageSize: Int = 30): YtCommentsPage = withContext(Dispatchers.IO) {
-        val ex = commentsSessions[videoId] ?: return@withContext getVideoComments(videoId, pageSize)
-        val next = commentsNextPage[videoId] ?: return@withContext YtCommentsPage(emptyList(), false)
+        val token = innerCommentPages[videoId]
+        if (token != null) {
+            val page = runCatching { InnerTubeYouTube.nextContinuation(token) }.getOrElse {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                return@withContext YtCommentsPage(emptyList(), true)
+            }
+            val next = rootCommentCursor(page)?.takeUnless { it == token }
+            if (next == null) innerCommentPages.remove(videoId) else innerCommentPages[videoId] = next
+            return@withContext YtCommentsPage(innerComments(page, videoId), next != null)
+        }
+        val ex = commentsSessions.get(videoId) ?: return@withContext getVideoComments(videoId, pageSize)
+        val next = commentsNextPage.get(videoId) ?: return@withContext YtCommentsPage(emptyList(), false)
         return@withContext runCatching {
             val page = ex.getPage(next)
             val items = page.items.filterIsInstance<CommentsInfoItem>().mapIndexed { idx, it -> commentsInfoToYt(it, idx + 1000, videoId) }.distinctBy { it.id }.take(pageSize)
-            commentsNextPage[videoId] = page.nextPage
+            page.nextPage?.let { commentsNextPage.put(videoId, it) } ?: commentsNextPage.remove(videoId)
             YtCommentsPage(items, page.nextPage != null)
         }.getOrElse { e ->
             Log.w(TAG, "getMoreVideoComments failed for $videoId: ${e.message}")
@@ -2253,8 +2398,12 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
 
     /** Completo (streams + detalhes). Usado no prefetch dos vizinhos. */
     suspend fun getShortPlaybackInfo(videoId: String): ShortPlaybackInfo? = withContext(Dispatchers.IO) {
-        if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
-        val np = runCatching {
+        val primary = runCatching { InnerTubeYouTube.player(videoId) }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            null
+        }
+        val primaryStreams = primary?.let { buildInnerTubeStreams(it, null) }.orEmpty()
+        val np = if (primaryStreams.isNotEmpty() || !NewPipeInitializer.ensureInitialized(downloader)) null else runCatching {
             val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
             ex.fetchPage()
             ex
@@ -2286,7 +2435,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         var itDesc: String? = null
         var itViews: Long? = null
         runCatching {
-            val player = InnerTubeYouTube.player(videoId)
+            val player = primary ?: error("InnerTube indisponível")
             itDesc = player.optJSONObject("videoDetails")?.optString("shortDescription")?.takeIf { it.isNotBlank() }
             itViews = player.optJSONObject("videoDetails")?.optString("viewCount")?.toLongOrNull()?.takeIf { it > 0 }
             val fromIt = buildInnerTubeStreams(player, npAudio)

@@ -56,18 +56,18 @@ object VzAuth {
 fun VzAuthGateSheet(title: String = "Nao da pra interagir sem conta", message: String = "Pra curtir, responder ou se inscrever no YouTube, conecta tua conta do Google. Sem conta, tu so consegue ver e ouvir.", onDismiss: () -> Unit, onGoLogin: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Conta do YouTube necessária", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(8.dp))
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
+            Text("Para curtir, responder a comentários ou se inscrever em canais, é necessário entrar no YouTube. O login real pelo VzTune ainda não está disponível.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable { onGoLogin() }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Ir para a pagina de login", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+                Text("Ver opções de conta", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
                 Text(">", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.6f))
                 Spacer(Modifier.width(4.dp))
                 Icon(VzIcons.ChevronRight, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.height(8.dp))
-            Text("Tu pode continuar usando o VzTune sem login, so sem curtir e comentar.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
+            Text("Você pode continuar assistindo e ouvindo sem conectar uma conta.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
         }
     }
 }
@@ -80,17 +80,10 @@ fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
             Text("Conectar conta do Google", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            Text("Pra que serve?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("Curtir videos, musicas e Shorts, curtir e responder comentarios, criar playlists no YouTube e se inscrever em canais no YouTube direto pelo VzTune.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
-            Spacer(Modifier.height(10.dp))
-            Text("Como funciona?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("Tu faz login no site do Google dentro do app, igual no navegador. A gente nao ve tua senha, so guarda os cookies da sessao pra mandar os likes. Se trocar a senha, vai pedir login de novo.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
-            Spacer(Modifier.height(10.dp))
-            Text("Risco?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("Usar cliente de terceiros vai contra os Termos do Google. Na pratica, curtir e criar playlist quase nunca da problema, mas conecta por tua conta e risco.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+            Text("O login real no YouTube ainda não está disponível no VzTune. O modo de teste não envia curtidas, respostas ou inscrições ao YouTube.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { VzAuth.simulateLogin(context); onDismiss() }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (VzAuth.isLoggedIn) "Ja conectado (modo teste)" else "Simular login p/ testar (FASE 1)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = Color.Black, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+                Text(if (VzAuth.isLoggedIn) "Modo de teste ativo" else "Ativar modo de teste", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = Color.Black, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
             }
             if (VzAuth.isLoggedIn) {
                 Spacer(Modifier.height(8.dp))
@@ -99,7 +92,6 @@ fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("FASE 2: esse botao vira WebView real do Google.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
         }
     }
 }

@@ -102,6 +102,9 @@ object InnerTubeYouTube {
             put("continuation", token)
         })
 
+    fun nextContinuation(token: String): JSONObject =
+        post("next", WEB, buildBody(WEB).apply { put("continuation", token) })
+
     fun next(videoId: String): JSONObject =
         post("next", WEB, buildBody(WEB).apply {
             put("videoId", videoId)

@@ -76,6 +76,9 @@ class MusicRepository @Inject constructor(
     /** Comentarios reais via NewPipe CommentsExtractor, SEM conta. Delega pro YouTubeRepository. */
     suspend fun getVideoComments(videoId: String, pageSize: Int = 30) =
         runCatching { youTubeRepository.getVideoComments(videoId, pageSize) }.getOrDefault(YouTubeRepository.YtCommentsPage(emptyList(), false))
+    suspend fun loadShortReplies(videoId: String, commentId: String) =
+        youTubeRepository.loadShortReplies(videoId, commentId)
+
     suspend fun getMoreVideoComments(videoId: String, pageSize: Int = 30) =
         runCatching { youTubeRepository.getMoreVideoComments(videoId, pageSize) }.getOrDefault(YouTubeRepository.YtCommentsPage(emptyList(), false))
 

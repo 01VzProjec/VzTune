@@ -18,6 +18,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.platform.LocalConfiguration
+import com.vztechcore.vztune.ui.components.feedback.VzLoading
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -103,6 +105,7 @@ fun ShortsScreen(
     onLoadComments: (String) -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
     onRetryComments: () -> Unit = {},
+    onReplies: (suspend (String, String) -> List<VzComment>)? = null,
 ) {
     val context = LocalContext.current
     if (state.items.isEmpty()) {
@@ -126,7 +129,7 @@ fun ShortsScreen(
     var showLoginExplainer by remember { mutableStateOf(false) }
     var ytSubscribed by remember { mutableStateOf(false) }
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
-    var showDescription by remember { mutableStateOf(true) } // SINGLE: descricao ja vem aberta, fecha com X
+    var showDescription by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var cueVisible by remember { mutableStateOf(false) }
@@ -134,7 +137,6 @@ fun ShortsScreen(
     LaunchedEffect(state.index) {
         if (pagerState.currentPage != state.index && state.index in state.items.indices) { pagerState.scrollToPage(state.index) }
     }
-    LaunchedEffect(Unit) { if (state.items.isNotEmpty()) onPageSettled(state.index) }
     LaunchedEffect(pagerState.settledPage) {
         scale = 1f
         offset = Offset.Zero
@@ -149,17 +151,28 @@ fun ShortsScreen(
     }
 
     val zoomed = scale > 1.01f
-    val interfaceVisible = !interfaceHidden && !zoomed
+    val interfaceVisible = !interfaceHidden && !zoomed && !showComments
     val currentTrack = state.items.getOrElse(pagerState.settledPage) { state.items.first() }
+    val commentsHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
     val bottomPad by animateDpAsState(
-        targetValue = if (showDescription) 460.dp else 0.dp,
+        targetValue = if (showComments) commentsHeight else if (showDescription) 460.dp else 0.dp,
         animationSpec = tween(250),
         label = "shortsDescPad",
     )
 
     // Abriu comentarios -> carrega reais via NewPipe, nao sample.
-    LaunchedEffect(showComments) {
+    LaunchedEffect(showComments, currentTrack.id) {
         if (showComments) onLoadComments(currentTrack.id)
+    }
+    var resumeAfterComments by remember { mutableStateOf(false) }
+    LaunchedEffect(showComments, player) {
+        if (showComments) {
+            resumeAfterComments = player.playWhenReady
+            if (resumeAfterComments) player.pause()
+        } else if (resumeAfterComments) {
+            resumeAfterComments = false
+            player.play()
+        }
     }
     val gestureModifier = Modifier
         .pointerInput(Unit) {
@@ -204,11 +217,11 @@ fun ShortsScreen(
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = false, // SINGLE: sem feed, nao vai p/ proximo / anterior
+                userScrollEnabled = !showComments && !showDescription && !zoomed && state.items.size > 1,
                 beyondViewportPageCount = 1,
             ) { page ->
                 val track = state.items[page]
-                val isSettled = page == pagerState.settledPage
+                val isSettled = page == pagerState.settledPage && page == state.index
                 Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
@@ -221,20 +234,26 @@ fun ShortsScreen(
                         AsyncImage(
                             model = track.thumbnailUrl ?: ("https://i.ytimg.com/vi/" + track.id + "/hqdefault.jpg"),
                             contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
                         AndroidView(
                             factory = { ctx ->
                                 PlayerView(ctx).apply {
                                     useController = false
-                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                                     setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                                 }
                             },
                             update = { pv -> pv.player = if (isSettled) player else null },
                             modifier = Modifier.fillMaxSize(),
                         )
+                    }
+                    if ((!isSettled || !state.firstFrame) && state.playerError == null &&
+                        (!isSettled || state.isLoading || state.info != null)) {
+                        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                            VzLoading()
+                        }
                     }
                     if (isSettled) {
                         Box(Modifier.fillMaxSize().then(gestureModifier))
@@ -262,13 +281,6 @@ fun ShortsScreen(
             }
         }
 
-        if (state.isLoading) {
-            CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 2.dp,
-                modifier = Modifier.align(Alignment.Center).size(34.dp),
-            )
-        }
         // Erro real do player OU sem info: mostra motivo + Tentar de novo que limpa cache e recarrega (retryCurrent).
         if ((!state.isLoading && state.info == null && state.items.isNotEmpty()) || state.playerError != null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -279,7 +291,7 @@ fun ShortsScreen(
         }
 
 
-        if (interfaceVisible) {
+        if (interfaceVisible && state.firstFrame) {
             Row(
                 Modifier
                     .align(Alignment.TopStart)
@@ -403,7 +415,7 @@ fun ShortsScreen(
 
 
     if (showComments) {
-        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = (state.commentsTotalCount ?: state.info?.commentCount)?.let { formatPlainCount(it) } ?: "", comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
+        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = (state.commentsTotalCount ?: state.info?.commentCount)?.let { formatPlainCount(it) } ?: "", comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount, replyCount = it.replyCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, panelHeight = commentsHeight, onReplies = onReplies, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
     }
     if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
     if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }

@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +44,7 @@ import com.vztechcore.vztune.ui.icons.actions.Sort
 import com.vztechcore.vztune.ui.icons.actions.ThumbDownOutline
 import com.vztechcore.vztune.ui.icons.actions.ThumbUpOutline
 
-data class VzComment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<VzComment> = emptyList(), val isLiked: Boolean = false)
+data class VzComment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<VzComment> = emptyList(), val isLiked: Boolean = false, val replyCount: Int = replies.size)
 
 // APENAS FALLBACK - comentarios reais agora vem de YouTubeRepository.getVideoComments via NewPipe. Mantido pra nao quebrar preview / teste.
 fun sampleCommentsFor(videoId: String): List<VzComment> {
@@ -60,12 +62,13 @@ enum class VzCommentSort { RECENT, TOP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<VzComment>, isLoading: Boolean, hasMore: Boolean, onLoadMore: () -> Unit, commentsError: String?, onRetryComments: () -> Unit, onDismiss: () -> Unit, onLikeClick: (VzComment) -> Unit) {
+fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<VzComment>, isLoading: Boolean, hasMore: Boolean, onLoadMore: () -> Unit, commentsError: String?, onRetryComments: () -> Unit, onDismiss: () -> Unit, onLikeClick: (VzComment) -> Unit, panelHeight: Dp = Dp.Unspecified, onReplies: (suspend (String, String) -> List<VzComment>)? = null) {
     var sort by remember { mutableStateOf(VzCommentSort.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
     var openRepliesFor by remember { mutableStateOf<VzComment?>(null) }
     val sorted = remember(comments, sort) { when (sort) { VzCommentSort.RECENT -> comments; VzCommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
+    val panelModifier = if (panelHeight != Dp.Unspecified) Modifier.height(panelHeight) else Modifier
+    ModalBottomSheet(modifier = panelModifier, scrimColor = Color.Transparent, onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
         if (openRepliesFor != null) {
             val parent = openRepliesFor!!
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
@@ -75,9 +78,31 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                     IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
                 }
                 Spacer(Modifier.height(8.dp))
-                VzCommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick)
-                Spacer(Modifier.height(12.dp))
-                parent.replies.forEach { reply -> VzCommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
+                var replies by remember(videoId, parent.id) { mutableStateOf(parent.replies) }
+                var loading by remember(videoId, parent.id) { mutableStateOf(onReplies != null) }
+                var failed by remember(videoId, parent.id) { mutableStateOf(false) }
+                var attempt by remember(videoId, parent.id) { mutableStateOf(0) }
+                LaunchedEffect(videoId, parent.id, attempt) {
+                    val load = onReplies ?: return@LaunchedEffect
+                    loading = true
+                    failed = false
+                    try {
+                        replies = (parent.replies + load(videoId, parent.id)).distinctBy { it.id }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failed = true
+                    } finally {
+                        loading = false
+                    }
+                }
+                LazyColumn {
+                    item { VzCommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick) }
+                    itemsIndexed(replies) { _, reply -> VzCommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
+                    if (loading) item { Text("Carregando respostas…", Modifier.padding(16.dp)) }
+                    else if (failed) item { androidx.compose.material3.TextButton(onClick = { attempt++ }) { Text("Tentar carregar respostas novamente") } }
+                    else if (replies.isEmpty()) item { Text("Nenhuma resposta disponível.", Modifier.padding(16.dp)) }
+                }
             }
             return@ModalBottomSheet
         }
@@ -113,13 +138,12 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     itemsIndexed(sorted, key = { idx, c -> c.id + "#" + idx }) { _, comment ->
                         VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
-                        if (comment.replies.isNotEmpty()) {
+                        if (comment.replyCount > 0 || comment.replies.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp)) {
                                 Box(Modifier.width(2.dp).height(24.dp).background(Color.White.copy(alpha = 0.25f)))
                                 Spacer(Modifier.width(8.dp))
-                                Text("${comment.replies.size} Respostas >", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { openRepliesFor = comment }.padding(vertical = 4.dp))
+                                Text("Ver respostas", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { openRepliesFor = comment }.padding(vertical = 4.dp))
                             }
-                            VzCommentRow(comment = comment.replies.first(), indent = 1, onLikeClick = onLikeClick)
                         }
                     }
                     if (hasMore) {

@@ -521,6 +521,7 @@ onQualityModeSelect = vm::selectQualityMode,
             onLoadComments = vm::loadComments,
             onLoadMoreComments = vm::loadMoreComments,
             onRetryComments = vm::retryComments,
+            onReplies = vm::loadShortReplies,
             onOpenChannel = {
                 navController.navigate(
                     Routes.Artist(

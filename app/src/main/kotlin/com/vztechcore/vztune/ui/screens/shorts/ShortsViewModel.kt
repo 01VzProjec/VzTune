@@ -54,6 +54,7 @@ data class ShortsUiState(
     val index: Int = 0,
     val isPlaying: Boolean = false,
     val isLoading: Boolean = true,
+    val firstFrame: Boolean = false,
     val isMuted: Boolean = false,
     val speed: Float = 1f,
     val info: YouTubeRepository.ShortPlaybackInfo? = null,
@@ -91,7 +92,26 @@ class ShortsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<Routes.Shorts>()
-    private val items: List<Track> = ShortsFeed.get(route.feedKey)
+    private var items: List<Track> = ShortsFeed.get(route.feedKey)
+    private var channelPageJob: Job? = null
+    private var channelFeedEnded = false
+
+    private fun extendChannelFeed(index: Int) {
+        val channelId = route.channelId
+        if (!channelId.startsWith("UC") || channelFeedEnded || channelPageJob?.isActive == true) return
+        if (index < items.lastIndex - 1) return
+        channelPageJob = viewModelScope.launch {
+            val page = musicRepository.loadMoreChannelShorts(channelId)
+            val merged = (items + page).distinctBy { it.id }
+            if (merged.size == items.size) {
+                channelFeedEnded = true
+            } else {
+                items = merged
+                _state.update { it.copy(items = merged) }
+                prefetchAround(_state.value.index)
+            }
+        }
+    }
     // FIX SINGLETON: infos e cache vivem no ShortsCacheHolder (1 so pro app), nao 1 por ViewModel.
     private val infoCache = ShortsCacheHolder.infoCache
     // ============ SHORTS PREFETCH V2 - JANELA [-2, -1, ATUAL, +1, +2] ============
@@ -201,6 +221,9 @@ class ShortsViewModel @Inject constructor(
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     _state.update { it.copy(isPlaying = isPlaying) }
+                }
+                override fun onRenderedFirstFrame() {
+                    _state.update { it.copy(firstFrame = true) }
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) {
@@ -343,6 +366,7 @@ class ShortsViewModel @Inject constructor(
         _state.update { it.copy(isCommentsLoading = true, commentsError = null, commentsVideoId = videoId, comments = emptyList()) }
         viewModelScope.launch {
             val page = musicRepository.getVideoComments(videoId)
+            if (_state.value.commentsVideoId != videoId) return@launch
             if (page.disabled) {
                 _state.update { it.copy(isCommentsLoading = false, comments = emptyList(), hasMoreComments = false) }
                 return@launch
@@ -380,9 +404,15 @@ fun loadMoreComments() {
         _state.update { it.copy(isCommentsLoading = true) }
         viewModelScope.launch {
             val page = musicRepository.getMoreVideoComments(vid)
+            if (_state.value.commentsVideoId != vid) return@launch
             _state.update { st -> val seen = st.comments.map { c -> c.id }.toSet(); val fresh = page.comments.filter { c -> c.id !in seen }; st.copy(isCommentsLoading = false, comments = st.comments + fresh, hasMoreComments = page.hasMore, commentsTotalCount = page.totalCount?.toLong() ?: st.commentsTotalCount) }
         }
     }
+
+    suspend fun loadShortReplies(videoId: String, commentId: String): List<com.vztechcore.vztune.ui.components.text.VzComment> =
+        musicRepository.loadShortReplies(videoId, commentId).map {
+            com.vztechcore.vztune.ui.components.text.VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount)
+        }
 
     fun retryComments() {
         val vid = _state.value.commentsVideoId ?: items.getOrNull(_state.value.index)?.id ?: return
@@ -402,12 +432,25 @@ fun loadMoreComments() {
                 index = index,
                 info = cached,
                 isLoading = cached == null,
+                firstFrame = false,
+                playerError = null,
+                commentsVideoId = null,
+                comments = emptyList(),
+                hasMoreComments = false,
+                isCommentsLoading = false,
+                commentsTotalCount = null,
+                commentsError = null,
                 isFavorite = keyOf(index) in favKeys,
 selectedQuality = pickStream(cached?.streams.orEmpty(), _state.value.qualityMode)?.qualityLabel,
             )
         }
 loadJob?.cancel()
+currentStreams = emptyList()
+currentVideoId = null
+player.stop()
+player.clearMediaItems()
 prefetchAround(index)
+        extendChannelFeed(index)
         prefetchCommentsCount(track.id)
 if (cached != null) {
 playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
@@ -445,8 +488,9 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
                 putCached(track.id, full)
                 if (_state.value.index == index) {
                     _state.update { it.copy(info = full, isLoading = false) }
+                    if (fast.isEmpty()) playStream(pickStream(full.streams, _state.value.qualityMode), 0L)
                 }
-            } else if (fast.isEmpty()) {
+            } else if (fast.isEmpty() && _state.value.index == index) {
                 _state.update { it.copy(isLoading = false) }
             }
         }

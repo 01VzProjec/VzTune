@@ -153,6 +153,7 @@ fun ShortsScreen(
     val zoomed = scale > 1.01f
     val interfaceVisible = !interfaceHidden && !zoomed && !showComments
     val currentTrack = state.items.getOrElse(pagerState.settledPage) { state.items.first() }
+    // VzTune Patch 004
     val commentsHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
     val bottomPad by animateDpAsState(
         targetValue = if (showComments) commentsHeight else if (showDescription) 460.dp else 0.dp,
@@ -394,7 +395,7 @@ fun ShortsScreen(
             }
         }
 
-        if (!interfaceVisible) {
+        if (!interfaceVisible && !showComments) {
             Row(
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 26.dp)
                     .clip(RoundedCornerShape(50))
@@ -415,7 +416,7 @@ fun ShortsScreen(
 
 
     if (showComments) {
-        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = (state.commentsTotalCount ?: state.info?.commentCount)?.let { formatPlainCount(it) } ?: "", comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount, replyCount = it.replyCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, panelHeight = commentsHeight, onReplies = onReplies, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
+        VzCommentsSheet(videoId = currentTrack.id, commentCountLabel = (state.commentsTotalCount ?: state.info?.commentCount)?.takeIf { it >= 0 }?.let { formatPlainCount(it) }.orEmpty(), comments = state.comments.map { VzComment(it.id, it.avatarUrl, it.handle, it.text, it.timeLabel, it.likeCount, replyCount = it.replyCount) }, isLoading = state.isCommentsLoading, hasMore = state.hasMoreComments, onLoadMore = onLoadMoreComments, commentsError = state.commentsError, onRetryComments = onRetryComments, panelHeight = commentsHeight, onReplies = onReplies, onDismiss = { showComments = false }, onLikeClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir comentario sem conta"; showLoginGate = true; showComments = false } })
     }
     if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
     if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }

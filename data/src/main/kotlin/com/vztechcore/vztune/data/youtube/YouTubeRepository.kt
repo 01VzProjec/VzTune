@@ -2169,6 +2169,21 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies.coerceAtLeast(if (replyPage == null) 0 else 1))
     }
 
+    // VzTune Patch 004
+    private fun exactCommentHeaderTotal(json: JSONObject): Int? {
+        val number = Regex("""(?i)^([0-9]+|[0-9]{1,3}(?:[., ][0-9]{3})+)(?:\s+(?:coment[aá]rios?|comments?))?$""")
+        for (header in commentObjects(json, "commentsHeaderRenderer")) {
+            for (field in listOf("countText", "commentsCount")) {
+                val raw = (YouTubeSearchParser.textOf(header.optJSONObject(field))
+                    ?: header.optString(field)).trim().replace('\u00a0', ' ').replace('\u202f', ' ')
+                val digits = number.matchEntire(raw)?.groupValues?.get(1) ?: continue
+                val total = digits.filter { it in '0'..'9' }.toIntOrNull() ?: continue
+                return total
+            }
+        }
+        return null
+    }
+
     suspend fun getVideoComments(videoId: String, pageSize: Int = 30): YtCommentsPage = withContext(Dispatchers.IO) {
         val inner = runCatching {
             val initial = InnerTubeYouTube.next(videoId)
@@ -2181,7 +2196,11 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             if (items.isEmpty()) null else {
                 val next = rootCommentCursor(page)
                 if (next != null && next != entry) innerCommentPages[videoId] = next else innerCommentPages.remove(videoId)
-                YtCommentsPage(items, next != null && next != entry)
+                YtCommentsPage(
+                    items, next != null && next != entry,
+                    totalCount = (exactCommentHeaderTotal(page) ?: exactCommentHeaderTotal(initial))
+                        ?.takeIf { it >= items.size },
+                )
             }
         }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
         if (inner != null) return@withContext inner

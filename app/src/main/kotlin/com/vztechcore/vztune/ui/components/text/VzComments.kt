@@ -65,8 +65,9 @@ enum class VzCommentSort { RECENT, TOP }
 fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<VzComment>, isLoading: Boolean, hasMore: Boolean, onLoadMore: () -> Unit, commentsError: String?, onRetryComments: () -> Unit, onDismiss: () -> Unit, onLikeClick: (VzComment) -> Unit, panelHeight: Dp = Dp.Unspecified, onReplies: (suspend (String, String) -> List<VzComment>)? = null) {
     var sort by remember { mutableStateOf(VzCommentSort.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var openRepliesFor by remember { mutableStateOf<VzComment?>(null) }
+    var openRepliesFor by remember(videoId) { mutableStateOf<VzComment?>(null) }
     val sorted = remember(comments, sort) { when (sort) { VzCommentSort.RECENT -> comments; VzCommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
+    // VzTune Patch 004
     val panelModifier = if (panelHeight != Dp.Unspecified) Modifier.height(panelHeight) else Modifier
     ModalBottomSheet(modifier = panelModifier, scrimColor = Color.Transparent, onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
         if (openRepliesFor != null) {
@@ -96,7 +97,7 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                         loading = false
                     }
                 }
-                LazyColumn {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     item { VzCommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick) }
                     itemsIndexed(replies) { _, reply -> VzCommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
                     if (loading) item { Text("Carregando respostas…", Modifier.padding(16.dp)) }
@@ -108,8 +109,10 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
         }
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Comentarios", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(commentCountLabel, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+                Text("Comentários", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (commentCountLabel.isNotBlank()) {
+                    Text(commentCountLabel, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                }
                 Spacer(Modifier.width(8.dp))
                 Box {
                     IconButton(onClick = { showSortMenu = !showSortMenu }) { Icon(VzIcons.Sort, "Ordenar", tint = Color.White) }
@@ -133,9 +136,9 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                     androidx.compose.material3.CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
                 }
             } else if (sorted.isEmpty()) {
-                Text("Nenhum comentario ainda. Seja o primeiro!", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(16.dp))
+                Text("Nenhum comentário disponível.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(16.dp))
             } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     itemsIndexed(sorted, key = { idx, c -> c.id + "#" + idx }) { _, comment ->
                         VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
                         if (comment.replyCount > 0 || comment.replies.isNotEmpty()) {
@@ -149,8 +152,8 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                     if (hasMore) {
                         item {
                             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMore() }.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                    Text(if (isLoading) "Carregando..." else "Carregar mais comentarios", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(enabled = !isLoading, onClick = onLoadMore).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    Text(if (isLoading) "Carregando..." else "Carregar mais comentários", color = Color.White, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }

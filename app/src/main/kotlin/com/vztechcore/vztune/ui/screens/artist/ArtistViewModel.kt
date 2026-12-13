@@ -154,7 +154,8 @@ initialTab = route.initialTab,
     fun onFollowClick() {
         val state = _uiState.value
         viewModelScope.launch {
-            followedStore.toggle(FollowedArtist(state.artistId, state.name, state.thumbnailUrl, isYouTubeChannel = state.isYouTubeChannel))
+            followedStore.toggle(FollowedArtist(state.artistId, state.name, state.thumbnailUrl,
+                isYouTubeChannel = state.isYouTubeChannel, handle = state.channelHandle, subscriberLabel = state.subscribers))
         }
     }
 

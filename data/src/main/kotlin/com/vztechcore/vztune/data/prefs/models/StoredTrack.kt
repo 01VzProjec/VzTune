@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.data.prefs.models
 
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import kotlinx.serialization.Serializable
@@ -14,6 +15,10 @@ data class StoredTrack(
     val thumbnailUrl: String? = null,
     val source: String,
     val isExplicit: Boolean = false,
+    val libraryKindName: String? = null,
+    val viewCount: Long? = null,
+    val publishedText: String? = null,
+    val channelAvatarUrl: String? = null,
 ) {
     val key: String get() = "$source:$id"
 
@@ -23,6 +28,8 @@ data class StoredTrack(
             id = id, title = title, artist = artist, album = album,
             durationSeconds = durationSeconds, thumbnailUrl = thumbnailUrl,
             source = parsedSource, isExplicit = isExplicit,
+            libraryKind = libraryKindName?.let { runCatching { LibraryMediaKind.valueOf(it) }.getOrNull() },
+            viewCount = viewCount, publishedText = publishedText, channelAvatarUrl = channelAvatarUrl,
         )
     }
 
@@ -31,6 +38,8 @@ data class StoredTrack(
             id = track.id, title = track.title, artist = track.artist, album = track.album,
             durationSeconds = track.durationSeconds, thumbnailUrl = track.thumbnailUrl,
             source = track.source.name, isExplicit = track.isExplicit,
+            libraryKindName = track.libraryKind?.name,
+            viewCount = track.viewCount, publishedText = track.publishedText, channelAvatarUrl = track.channelAvatarUrl,
         )
     }
 }

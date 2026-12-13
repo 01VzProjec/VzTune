@@ -43,6 +43,7 @@ class PlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
     private val downloadedTracksStore: DownloadedTracksStore,
+    private val libraryCache: com.vztechcore.vztune.data.prefs.store.VzLibraryCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -55,6 +56,7 @@ class PlayerController @Inject constructor(
     }
 
     val player: ExoPlayer = run {
+        libraryCache.bind("main", mediaCache)
         val dataSourceFactory = CacheDataSource.Factory()
             .setCache(mediaCache)
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(context))
@@ -288,6 +290,7 @@ class PlayerController @Inject constructor(
     }
     fun seekTo(positionMs: Long) = player.seekTo(positionMs)
     fun release() {
+        libraryCache.unpin("main")
         player.release()
         mediaCache.release()
     }
@@ -351,6 +354,9 @@ class PlayerController @Inject constructor(
             try {
                 player.stop()
                 player.clearMediaItems()
+                if (mediaUri.scheme == "https" || mediaUri.scheme == "http") {
+                    libraryCache.observe("main", track, listOf(mediaUri.toString()))
+                } else libraryCache.unpin("main")
                 player.setMediaItem(MediaItem.fromUri(mediaUri))
                 player.prepare()
                 player.playWhenReady = true

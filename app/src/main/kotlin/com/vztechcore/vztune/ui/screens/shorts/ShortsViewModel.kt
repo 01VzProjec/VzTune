@@ -34,6 +34,10 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.music.MusicRepository
 import com.vztechcore.vztune.data.prefs.models.FollowedArtist
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
+import com.vztechcore.vztune.data.prefs.store.PlayHistoryStore
+import com.vztechcore.vztune.data.prefs.store.MostPlayedStore
+import com.vztechcore.vztune.data.prefs.store.VzLibraryCache
 import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
 import com.vztechcore.vztune.data.prefs.store.FollowedArtistsStore
 import com.vztechcore.vztune.ui.navigation.Routes
@@ -92,6 +96,9 @@ class ShortsViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val followedStore: FollowedArtistsStore,
     private val favoriteTracksStore: FavoriteTracksStore,
+    private val libraryHistory: PlayHistoryStore,
+    private val libraryMostPlayed: MostPlayedStore,
+    private val libraryCache: VzLibraryCache,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -225,8 +232,33 @@ class ShortsViewModel @Inject constructor(
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     _state.update { it.copy(isPlaying = isPlaying) }
+                    libraryCountJob?.cancel()
+                    if (isPlaying) {
+                        val track = items.getOrNull(_state.value.index)
+                        if (track != null && track.id == currentVideoId && countedLibraryShort != track.id) {
+                            libraryCountJob = viewModelScope.launch {
+                                while (player.isPlaying && currentVideoId == track.id) {
+                                    val duration = player.duration
+                                    if (duration > 0 && player.currentPosition >= duration / 2) {
+                                        countedLibraryShort = track.id
+                                        libraryMostPlayed.record(track.copy(libraryKind = LibraryMediaKind.SHORT))
+                                        break
+                                    }
+                                    kotlinx.coroutines.delay(250)
+                                }
+                            }
+                        }
+                    }
                 }
                 override fun onRenderedFirstFrame() {
+                    val track = items.getOrNull(_state.value.index)
+                    if (track != null && track.id == currentVideoId && recordedLibraryShort != track.id) {
+                        recordedLibraryShort = track.id
+                        val marked = track.copy(libraryKind = LibraryMediaKind.SHORT)
+                        viewModelScope.launch {
+                            libraryHistory.add(marked)
+                        }
+                    }
                     _state.update { it.copy(firstFrame = true) }
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -340,6 +372,9 @@ class ShortsViewModel @Inject constructor(
     private var currentStreams: List<YouTubeRepository.ShortVideoStream> = emptyList()
     private var currentStreamIndex: Int = 0
     private var currentVideoId: String? = null
+    private var recordedLibraryShort: String? = null
+    private var countedLibraryShort: String? = null
+    private var libraryCountJob: Job? = null
 
     private fun tryNextStream() {
         val nextIdx = currentStreamIndex + 1
@@ -447,6 +482,11 @@ class ShortsViewModel @Inject constructor(
     fun onPageSettled(index: Int, forceReload: Boolean) {
         if (index !in items.indices) return
         val track = items[index]
+        if (currentVideoId != track.id) {
+            recordedLibraryShort = null
+            countedLibraryShort = null
+            libraryCountJob?.cancel()
+        }
         ++commentsGeneration
         commentsJob?.cancel()
         firstCommentsLoaded = false
@@ -454,6 +494,8 @@ class ShortsViewModel @Inject constructor(
         _state.update {
             it.copy(
                 index = index,
+                channelName = if (route.channelId.isBlank()) track.artist else it.channelName,
+                channelAvatarUrl = if (route.channelId.isBlank()) track.channelAvatarUrl else it.channelAvatarUrl,
                 info = cached,
                 isLoading = cached == null,
                 firstFrame = false,
@@ -471,6 +513,7 @@ selectedQuality = pickStream(cached?.streams.orEmpty(), _state.value.qualityMode
 loadJob?.cancel()
 currentStreams = emptyList()
 currentVideoId = null
+libraryCache.unpin("shorts")
 player.stop()
 player.clearMediaItems()
 prefetchAround(index)
@@ -533,6 +576,11 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
             currentStreamIndex = 0
         }
         val audioUrl = stream.audioUrl
+        items.getOrNull(_state.value.index)?.let { track ->
+            currentVideoId = track.id
+            libraryCache.bind("shorts", shortsCache)
+            libraryCache.observe("shorts", track.copy(libraryKind = LibraryMediaKind.SHORT), listOfNotNull(stream.url, audioUrl))
+        }
         if (audioUrl != null) {
             val factory = ProgressiveMediaSource.Factory(cacheDataSourceFactory)
             val video = factory.createMediaSource(MediaItem.fromUri(stream.url))
@@ -580,10 +628,11 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
 
     fun toggleFavorite() {
         val track = items.getOrNull(_state.value.index) ?: return
-        viewModelScope.launch { favoriteTracksStore.toggle(track) }
+        viewModelScope.launch { favoriteTracksStore.toggle(track.copy(libraryKind = LibraryMediaKind.SHORT)) }
     }
 
     fun toggleFollow() {
+        if (route.channelId.isBlank()) return
         viewModelScope.launch {
             followedStore.toggle(
                 FollowedArtist(
@@ -598,6 +647,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
 
     override fun onCleared() {
         loadJob?.cancel()
+        libraryCache.unpin("shorts")
         player.release() // devolve o foco de audio -> musica principal retoma.
         super.onCleared()
     }

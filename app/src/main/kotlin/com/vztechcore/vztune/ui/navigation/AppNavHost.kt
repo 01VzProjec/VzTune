@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -27,6 +28,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.navigation.compose.rememberNavController
 import com.vztechcore.vztune.core.domain.music.Source
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.data.prefs.models.isLocalPlaylistId
@@ -69,6 +71,12 @@ private data class ActiveTrackMenu(
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
+    fun openLibraryShort(track: Track, items: List<Track>) {
+        val feed = (items.ifEmpty { listOf(track) }).distinctBy { it.id }
+        val index = feed.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        navController.navigate(Routes.Shorts(feedKey = ShortsFeed.put(feed), startIndex = index,
+            channelId = "", channelName = track.artist, channelAvatarUrl = track.channelAvatarUrl))
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
 
     val currentTab = when {
@@ -229,6 +237,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             onTabSelected = vm::onTabSelected,
                             onShortcutClick = { navController.navigate(Routes.LibraryList(it.name)) },
                             onTrackClick = vm::onTrackClick,
+                            onShortClick = ::openLibraryShort,
                             onTrackInfoClick = { t ->
                                 openTrackMenu(t, context = TrackMenuContext.RECENT_HISTORY)
                             },
@@ -241,6 +250,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                                         title = item.title,
                                         subtitle = item.subtitle,
                                         thumbnailUrl = item.imageUrl,
+                                        sourceName = item.sourceName,
                                     )
                                 )
                             },
@@ -249,20 +259,32 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                     }
                 }
 
-                composable<Routes.LibraryList> {
+                composable<Routes.LibraryList> { entry ->
                     ScreenSlideIn(fromLeft = false) {
                         val vm: LibraryListViewModel = hiltViewModel()
                         val state by vm.uiState.collectAsStateWithLifecycle()
+                        val route = entry.toRoute<Routes.LibraryList>()
                         LibraryListScreen(
                             state = state,
+                            settings = route.settings,
                             onBackClick = { navController.popBackStack() },
-                            onTrackClick = vm::onTrackClick,
+                            onPlaySelection = vm::playSelection,
+                            onShortClick = ::openLibraryShort,
+                            onCachePolicy = vm::changePolicy,
+                            onRemoveSound = vm::removeSound,
+                            onOpenSoundSource = { sound ->
+                                val vid = sound.sourceShortId
+                                if (vid != null && vid.matches(Regex("[A-Za-z0-9_-]{11}"))) {
+                                    val item = Track(id = vid, title = sound.title, artist = sound.creator.orEmpty(),
+                                        thumbnailUrl = sound.thumbnailUrl, source = Source.YOUTUBE, libraryKind = LibraryMediaKind.SHORT)
+                                    openLibraryShort(item, listOf(item))
+                                }
+                            },
+                            onOpenSettings = { navController.navigate(route.copy(settings = true)) },
                             onTrackInfoClick = { t -> openTrackMenu(t, context = TrackMenuContext.DEFAULT) },
                             onArtistClick = { artist ->
                                 navController.navigate(Routes.Artist(artist.id, artist.name, artist.thumbnailUrl, isYouTubeChannel = artist.isYouTubeChannel))
                             },
-                            onShuffleClick = vm::onShuffleClick,
-                            onPlayAllClick = vm::onPlayAllClick,
                             onDownloadsHistoryClick = { navController.navigate(Routes.Downloads) },
                         )
                     }
@@ -452,7 +474,10 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                                 )
                             },
 favoriteKeys = favoriteKeys,
-onToggleFavorite = menuVm::onToggleFavorite,
+onToggleFavorite = { track ->
+    menuVm.onToggleFavorite(if (state.shorts.any { it.id == track.id && it.source == track.source })
+        track.copy(libraryKind = LibraryMediaKind.SHORT) else track)
+},
 onShortClick = { t ->
     val idx = state.shorts.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
     val feedKey = ShortsFeed.put(state.shorts)
@@ -530,7 +555,7 @@ onQualityModeSelect = vm::selectQualityMode,
                 navController.navigate(Routes.Artist(id = id, name = name, thumbnailUrl = avatar, isYouTubeChannel = true))
             },
             onOpenChannel = {
-                navController.navigate(
+                if (state.channelId.isNotBlank()) navController.navigate(
                     Routes.Artist(
                         id = state.channelId,
                         name = state.channelName,

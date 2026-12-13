@@ -1,51 +1,31 @@
 package com.vztechcore.vztune.ui.screens.library
 
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.core.domain.music.Track
+import coil.compose.AsyncImage
+import com.vztechcore.vztune.core.domain.music.*
 import com.vztechcore.vztune.ui.components.AppCredits
-import com.vztechcore.vztune.ui.components.cards.CoverCard
-import com.vztechcore.vztune.ui.components.layout.SectionHeader
-import com.vztechcore.vztune.ui.components.cards.TrackListRow
+import com.vztechcore.vztune.ui.components.cards.*
 import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
-import com.vztechcore.vztune.ui.components.text.VzChipRow
+import com.vztechcore.vztune.ui.components.layout.SectionHeader
+import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
+import com.vztechcore.vztune.ui.components.player.playbackOf
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
 
@@ -57,158 +37,150 @@ fun LibraryScreen(
     onTrackClick: (Track) -> Unit,
     onTrackInfoClick: (Track) -> Unit,
     onPlaylistClick: (LibraryPlaylistItem) -> Unit,
-    onCreatePlaylist: (name: String, coverUri: Uri?) -> Unit,
+    onCreatePlaylist: (String, Uri?) -> Unit,
     modifier: Modifier = Modifier,
+    onShortClick: (Track, List<Track>) -> Unit = { _, _ -> },
 ) {
-    var showCreateSheet by remember { mutableStateOf(false) }
-
-    Box(modifier.fillMaxSize().background(Color.Black)) {
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 200.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "title") { LibraryTitle() }
-            item(key = "tabs") {
-                VzChipRow(
-                    items = LibraryTab.entries,
-                    selected = state.selectedTab,
-                    label = { it.label },
-                    icon = { it.icon },
-                    onSelect = onTabSelected,
-                )
-                Spacer(Modifier.height(16.dp))
-            }
-
-            when (state.selectedTab) {
-                LibraryTab.OVERVIEW -> overviewTab(state.recentTracks, onShortcutClick, onTrackClick, onTrackInfoClick)
-
-                LibraryTab.VZTUNE -> item(key = "vztune_soon") {
-                    EmptyMessage("As playlists do VzTune vão aparecer aqui em breve.")
+    var creating by remember { mutableStateOf(false) }
+    val tabs = LibraryTab.entries.filter { it != LibraryTab.YOUTUBE || state.youtubeConnected }
+    Column(modifier.fillMaxSize().background(Color(0xFF080C17)).statusBarsPadding()) {
+        Text("Sua Biblioteca", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = Color.White,
+            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+        LibraryChips(tabs, state.selectedTab, { it.label }, onTabSelected)
+        key(state.selectedTab) {
+            LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 190.dp), modifier = Modifier.fillMaxSize()) {
+                when (state.selectedTab) {
+                    LibraryTab.OVERVIEW -> libraryOverview(state, onShortcutClick, onTrackClick, onShortClick, onTrackInfoClick)
+                    LibraryTab.VZTUNE -> playlistGrid(state.vzTubePlaylists, "As playlists do VzTube vão aparecer aqui quando a conta estiver conectada.", onPlaylistClick)
+                    LibraryTab.YOUTUBE -> playlistGrid(state.youtubePlaylists, "Nenhuma playlist do YouTube encontrada.", onPlaylistClick)
+                    LibraryTab.MY_PLAYLISTS -> playlistGrid(state.myPlaylists, "Toque em Nova playlist para começar.", onPlaylistClick, true, { creating = true })
+                    LibraryTab.FAVORITES -> playlistGrid(state.favoritePlaylists, "Nenhuma playlist favoritada.", onPlaylistClick)
+                    LibraryTab.DOWNLOADS -> playlistGrid(state.downloadedPlaylists, "Nenhuma playlist com todas as faixas baixadas.", onPlaylistClick)
                 }
-
-                LibraryTab.MY_PLAYLISTS -> playlistGrid(
-                    items = state.myPlaylists,
-                    emptyText = "Toque em \"Nova playlist\" para criar a primeira.",
-                    showCreateCard = true,
-                    onCreateClick = { showCreateSheet = true },
-                    onPlaylistClick = onPlaylistClick,
-                )
-
-                LibraryTab.FAVORITES -> playlistGrid(
-                    items = state.favoritePlaylists,
-                    emptyText = "Favorite uma playlist (coração na tela dela) para ela aparecer aqui.",
-                    onPlaylistClick = onPlaylistClick,
-                )
-
-                LibraryTab.DOWNLOADS -> playlistGrid(
-                    items = state.downloadedPlaylists,
-                    emptyText = "Nenhuma playlist baixada ainda.",
-                    onPlaylistClick = onPlaylistClick,
-                )
+                item("credits") { AppCredits() }
             }
-
-            item(key = "credits") { AppCredits() }
         }
+    }
+    if (creating) CreatePlaylistSheet(onDismiss = { creating = false }, onConfirm = { name, uri ->
+        onCreatePlaylist(name, uri)
+        creating = false
+    })
+}
 
-        if (showCreateSheet) {
-            CreatePlaylistSheet(
-                onDismiss = { showCreateSheet = false },
-                onConfirm = { name, cover ->
-                    onCreatePlaylist(name, cover)
-                    showCreateSheet = false
-                },
-            )
+@Composable
+internal fun <T> LibraryChips(values: List<T>, selected: T, text: (T) -> String, choose: (T) -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(values.size) { index ->
+            val value = values[index]
+            FilterChip(selected = selected == value, onClick = { choose(value) }, label = { Text(text(value)) })
         }
+    }
+}
+
+private fun LazyListScope.libraryOverview(state: LibraryUiState, shortcut: (LibraryShortcut) -> Unit,
+    play: (Track) -> Unit, short: (Track, List<Track>) -> Unit, more: (Track) -> Unit) {
+    item("main-favorites") {
+        LibraryShortcutTile(LibraryShortcut.FAVORITES, state.previews[LibraryShortcut.FAVORITES],
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), featured = true) { shortcut(LibraryShortcut.FAVORITES) }
+    }
+    listOf(listOf(LibraryShortcut.FOLLOWED, LibraryShortcut.MOST_PLAYED),
+        listOf(LibraryShortcut.DOWNLOADS, LibraryShortcut.CACHE)).forEach { pair ->
+        item("tiles-${pair.first().name}") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { value -> LibraryShortcutTile(value, state.previews[value], Modifier.weight(1f)) { shortcut(value) } }
+            }
+        }
+    }
+    item("saved-sounds") {
+        TextButton(onClick = { shortcut(LibraryShortcut.SOUNDS) }, modifier = Modifier.padding(start = 12.dp)) { Text("Sons salvos dos Shorts") }
+    }
+    item("history") { SectionHeader(title = "Histórico") }
+    val videos = state.recentTracks.filter { it.libraryMediaKind() == LibraryMediaKind.VIDEO }.distinctBy(::libraryTrackKey).take(20)
+    val shorts = state.recentTracks.filter { it.libraryMediaKind() == LibraryMediaKind.SHORT }.distinctBy(::libraryTrackKey).take(20)
+    val music = state.recentTracks.filter { it.libraryMediaKind() == LibraryMediaKind.MUSIC }.distinctBy(::libraryTrackKey).take(20)
+    item("history-videos") {
+        Column {
+            SectionHeader(title = "Vídeos")
+            if (videos.isEmpty()) HistoryEmpty("Nenhum vídeo assistido.")
+            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(videos, key = ::libraryTrackKey) { track ->
+                    val playback = LocalNowPlaying.current.playbackOf(track)
+                    VzVideoCard(track, playback.isPlaying, playback.isPaused, { play(track) }, { more(track) },
+                        modifier = Modifier.width(248.dp), horizontalPadding = 0.dp)
+                }
+            }
+        }
+    }
+    item("history-shorts") {
+        Column {
+            SectionHeader(title = "Shorts")
+            if (shorts.isEmpty()) HistoryEmpty("Nenhum Short assistido.")
+            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(shorts, key = ::libraryTrackKey) { track ->
+                    Box(Modifier.width(116.dp)) { ShortCard(track, { short(track, shorts) }, { more(track) }) }
+                }
+            }
+        }
+    }
+    item("history-music") { SectionHeader(title = "Músicas") }
+    if (music.isEmpty()) item("no-music") { HistoryEmpty("Nenhuma música tocada.") }
+    items(music, key = { "music:${libraryTrackKey(it)}" }, contentType = { "music" }) { track ->
+        VzTrackRow(track, { play(track) }, { more(track) })
     }
 }
 
 @Composable
-private fun LibraryTitle() {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = "Sua Biblioteca",
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            fontWeight = FontWeight.ExtraBold,
-        )
-        Text(
-            text = "Tudo que é seu, num só lugar",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.55f),
-        )
-    }
-}
-
-private fun LazyListScope.overviewTab(
-    recentTracks: List<Track>,
-    onShortcutClick: (LibraryShortcut) -> Unit,
-    onTrackClick: (Track) -> Unit,
-    onTrackInfoClick: (Track) -> Unit,
-) {
-    items(LibraryShortcut.entries.chunked(2), key = { row -> row.first().name }) { row ->
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            row.forEach { shortcut ->
-                ShortcutCard(shortcut, { onShortcutClick(shortcut) }, Modifier.weight(1f))
-            }
-        }
-    }
-
-    item(key = "recent_header") {
-        Spacer(Modifier.height(16.dp))
-        SectionHeader(title = "Recentemente tocadas")
-    }
-
-    if (recentTracks.isEmpty()) {
-        item(key = "recent_empty") { EmptyMessage("Nada tocado ainda. Toque uma faixa e ela aparece aqui.") }
-    } else {
-        itemsIndexed(recentTracks, key = { _, t -> "recent_${t.source.name}_${t.id}" }) { _, track ->
-            TrackListRow(
-                track = track,
-                onClick = { onTrackClick(track) },
-                onMoreClick = { onTrackInfoClick(track) },
-            )
-        }
-    }
+private fun HistoryEmpty(text: String) {
+    Text(text, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), color = Color.White.copy(alpha = .62f),
+        style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-private fun ShortcutCard(shortcut: LibraryShortcut, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier
-            .height(54.dp)
-            .clip(shape)
-            .background(shortcut.accent.copy(alpha = 0.14f))
-            .border(BorderStroke(1.5.dp, shortcut.accent.copy(alpha = 0.55f)), shape)
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(shortcut.icon, contentDescription = null, tint = shortcut.accent, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = shortcut.label,
-            style = MaterialTheme.typography.titleSmall,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
+private fun LibraryShortcutTile(shortcut: LibraryShortcut, preview: LibraryPreview?, modifier: Modifier,
+    featured: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    val thumbs = preview?.thumbs.orEmpty()
+    Box(modifier.height(if (featured) 126.dp else 118.dp).clip(shape)
+        .background(Brush.linearGradient(listOf(Color(0xFF19233D), shortcut.accent.copy(alpha = .18f))))
+        .clickable(onClick = onClick).padding(14.dp)) {
+        val avatar = shortcut == LibraryShortcut.FOLLOWED
+        Box(Modifier.align(if (featured) Alignment.CenterEnd else Alignment.TopEnd).width(if (featured) 108.dp else 64.dp)
+            .height(if (featured) 82.dp else 44.dp)) {
+            if (thumbs.isEmpty()) Icon(shortcut.icon, null, Modifier.align(Alignment.CenterEnd), tint = shortcut.accent)
+            thumbs.reversed().forEachIndexed { index, url ->
+                val thumbShape = if (avatar) CircleShape else RoundedCornerShape(8.dp)
+                val alignment = if (index == 0 && thumbs.size > 1) Alignment.CenterStart else Alignment.CenterEnd
+                AsyncImage(url, null, Modifier.align(alignment).size(if (featured) 70.dp else 36.dp)
+                    .rotate(if (avatar || thumbs.size == 1) 0f else if (index == 0) -12f else 7f)
+                    .clip(thumbShape).background(Color(0xFF293654)), contentScale = ContentScale.Crop)
+            }
+        }
+        Column(Modifier.align(if (featured) Alignment.CenterStart else Alignment.BottomStart)) {
+            Text(shortcut.label, color = Color.White, style = if (featured) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold, maxLines = 2)
+            val count = preview?.count ?: 0
+            Text(if (shortcut == LibraryShortcut.CACHE) "$count · ${preview?.detail ?: "0 B"}" else if (count == 1) "1 item" else "$count itens",
+                color = Color.White.copy(alpha = .64f), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
+internal fun libraryTrackKey(track: Track): String = "${track.source.name}:${track.id}"
+internal fun libraryBytes(bytes: Long): String = when {
+    bytes >= 1_073_741_824L -> String.format(java.util.Locale("pt", "BR"), "%.1f GB", bytes / 1_073_741_824.0)
+    bytes >= 1_048_576L -> String.format(java.util.Locale("pt", "BR"), "%.1f MB", bytes / 1_048_576.0)
+    bytes >= 1024L -> "${bytes / 1024} KB"
+    else -> "$bytes B"
+}
 
 private sealed interface GridCell {
     val key: String
-    data object Create : GridCell { override val key = "create" }
-    data class Playlist(val item: LibraryPlaylistItem) : GridCell { override val key get() = item.id }
+    data object Create : GridCell {
+        override val key: String = "create"
+    }
+    data class Playlist(val item: LibraryPlaylistItem) : GridCell {
+        override val key: String get() = "${item.sourceName}:${item.id}:${item.isAlbum}"
+    }
 }
 
 private fun LazyListScope.playlistGrid(
@@ -220,7 +192,7 @@ private fun LazyListScope.playlistGrid(
 ) {
     val cells = buildList<GridCell> {
         if (showCreateCard) add(GridCell.Create)
-        items.forEach { add(GridCell.Playlist(it)) }
+        items.distinctBy { "${it.sourceName}:${it.id}:${it.isAlbum}" }.forEach { add(GridCell.Playlist(it)) }
     }
     val columns = 3
 

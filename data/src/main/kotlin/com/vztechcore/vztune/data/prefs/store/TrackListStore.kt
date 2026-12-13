@@ -21,7 +21,7 @@ abstract class TrackListStore(
 ) {
     val tracks: Flow<List<Track>> = items.map { list -> list.mapNotNull { it.toTrack() } }
 
-    suspend fun add(track: Track) = addFirst(StoredTrack.from(track))
+    open suspend fun add(track: Track) = addFirst(StoredTrack.from(track))
 
     /** Adds the track if missing, removes it otherwise. */
     suspend fun toggle(track: Track) = toggle(StoredTrack.from(track))

@@ -21,4 +21,13 @@ data class Track(
     val publishedText: String? = null,
     // Foto de perfil do canal que postou o video (cards 16:9 e tela Shorts).
     val channelAvatarUrl: String? = null,
+    val libraryKind: LibraryMediaKind? = null,
 )
+
+enum class LibraryMediaKind { MUSIC, VIDEO, SHORT }
+
+fun Track.libraryMediaKind(): LibraryMediaKind = libraryKind ?: when (source) {
+    Source.YOUTUBE -> LibraryMediaKind.VIDEO
+    else -> LibraryMediaKind.MUSIC
+}
+

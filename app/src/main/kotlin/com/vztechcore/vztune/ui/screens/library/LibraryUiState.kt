@@ -17,18 +17,21 @@ import com.vztechcore.vztune.ui.icons.navigation.LibraryMusicFilled
 /** The five tabs of the Library screen. */
 enum class LibraryTab(val label: String, val icon: ImageVector) {
     OVERVIEW("Sua biblioteca", VzIcons.LibraryMusicFilled),
-    VZTUNE("Playlists VzTune", VzIcons.StarOutline),
+    VZTUNE("Playlists do VzTube", VzIcons.StarOutline),
+    YOUTUBE("Suas playlists do YouTube", VzIcons.PlaylistAdd),
     MY_PLAYLISTS("Suas playlists", VzIcons.PlaylistAdd),
-    FAVORITES("Playlists favoritas", VzIcons.FavoriteOutline),
+    FAVORITES("Playlists favoritadas", VzIcons.FavoriteOutline),
     DOWNLOADS("Playlists baixadas", VzIcons.Download),
 }
 
 /** The four shortcut cards on top of "Sua biblioteca"; each one opens its own list. */
 enum class LibraryShortcut(val label: String, val icon: ImageVector, val accent: Color) {
     FAVORITES("Favoritos", VzIcons.FavoriteFilled, Color(0xFFEC4899)),
-    MOST_PLAYED("Mais ouvidas", VzIcons.TrendingUp, Color(0xFF8B5CF6)),
-    FOLLOWED("Seguindo", VzIcons.Groups, Color(0xFF38BDF8)),
-    DOWNLOADS("Baixadas", VzIcons.CloudDownload, Color(0xFF10B981)),
+    MOST_PLAYED("Mais visualizados", VzIcons.TrendingUp, Color(0xFF8B5CF6)),
+    FOLLOWED("Inscrito", VzIcons.Groups, Color(0xFF38BDF8)),
+    DOWNLOADS("Baixados", VzIcons.CloudDownload, Color(0xFF10B981)),
+    CACHE("Cache", VzIcons.CloudDownload, Color(0xFF75C8FF)),
+    SOUNDS("Sons salvos", VzIcons.LibraryMusicFilled, Color(0xFF9DB7FF)),
 }
 
 /** One playlist card of the Library grids (local, favorite or downloaded). */
@@ -39,6 +42,7 @@ data class LibraryPlaylistItem(
     val imageUrl: String?,
     val mosaic: List<String> = emptyList(),
     val isAlbum: Boolean = false,
+    val sourceName: String? = null,
 )
 
 data class LibraryUiState(
@@ -47,4 +51,10 @@ data class LibraryUiState(
     val myPlaylists: List<LibraryPlaylistItem> = emptyList(),
     val favoritePlaylists: List<LibraryPlaylistItem> = emptyList(),
     val downloadedPlaylists: List<LibraryPlaylistItem> = emptyList(),
+    val vzTubePlaylists: List<LibraryPlaylistItem> = emptyList(),
+    val youtubePlaylists: List<LibraryPlaylistItem> = emptyList(),
+    val youtubeConnected: Boolean = false,
+    val previews: Map<LibraryShortcut, LibraryPreview> = emptyMap(),
 )
+
+data class LibraryPreview(val count: Int, val thumbs: List<String>, val detail: String? = null)

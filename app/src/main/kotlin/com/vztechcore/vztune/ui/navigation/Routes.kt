@@ -40,7 +40,7 @@ object Routes {
     )
 
     /** List opened from a Library shortcut card. [kind] is a LibraryShortcut name. */
-    @Serializable data class LibraryList(val kind: String)
+    @Serializable data class LibraryList(val kind: String, val settings: Boolean = false)
 
     @Serializable data class TrackInfo(
         val id: String,

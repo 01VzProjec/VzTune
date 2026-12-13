@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.data.prefs.models
 
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import kotlinx.serialization.Serializable
@@ -19,6 +20,7 @@ data class DownloadedTrack(
     val mimeType: String = "audio/mp4",
     val fileSizeBytes: Long = 0L,
     val downloadedAtMs: Long = System.currentTimeMillis(),
+    val libraryKindName: String? = null,
 ) {
     fun toTrack(): Track {
         val source = runCatching { Source.valueOf(sourceName) }.getOrDefault(Source.YOUTUBE_MUSIC)
@@ -31,6 +33,7 @@ data class DownloadedTrack(
             thumbnailUrl = thumbnailUrl,
             source = source,
             isExplicit = isExplicit,
+            libraryKind = libraryKindName?.let { runCatching { LibraryMediaKind.valueOf(it) }.getOrNull() },
         )
     }
 
@@ -59,6 +62,7 @@ data class DownloadedTrack(
                 thumbnailUrl = track.thumbnailUrl,
                 sourceName = track.source.name,
                 isExplicit = track.isExplicit,
+            libraryKindName = track.libraryKind?.name,
                 filePath = filePath,
                 mimeType = mimeType,
                 fileSizeBytes = fileSizeBytes,

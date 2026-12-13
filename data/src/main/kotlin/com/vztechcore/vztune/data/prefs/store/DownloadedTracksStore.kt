@@ -34,7 +34,7 @@ class DownloadedTracksStore @Inject constructor(
 
     /** Keys of all tracks currently downloaded and valid on disk. */
     val downloadedKeys: Flow<Set<String>> = items.map { list ->
-        list.filter { File(it.filePath).exists() }
+        list.filter { File(it.filePath).let { file -> file.isFile && file.length() > 0L } }
             .map { it.key }
             .toSet()
     }

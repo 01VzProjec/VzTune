@@ -2,6 +2,7 @@ package com.vztechcore.vztune.data.ytmusic
 
 import android.util.Log
 import com.vztechcore.vztune.core.domain.music.Source
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.search.SearchHit
 import com.vztechcore.vztune.data.innertube.InnerTube
@@ -289,7 +290,12 @@ class YTMusicEnricher @Inject constructor(
             }
         }
 
-        working = working.copy(source = resolvedSource)
+        val musicVideoType = playerJson?.let { YTMusicSearchParser.findFirstMusicVideoType(it) }
+        val libraryKind = working.libraryKind ?: when (musicVideoType) {
+            "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_ATV" -> LibraryMediaKind.MUSIC
+            else -> null
+        }
+        working = working.copy(source = resolvedSource, libraryKind = libraryKind)
 
         when (resolvedSource) {
             Source.YOUTUBE -> if (needsThumb) {

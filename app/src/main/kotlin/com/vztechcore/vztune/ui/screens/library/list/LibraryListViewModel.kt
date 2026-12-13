@@ -5,71 +5,69 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.vztechcore.vztune.core.domain.music.Track
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
+import com.vztechcore.vztune.core.domain.music.libraryMediaKind
 import com.vztechcore.vztune.data.player.PlayerController
-import com.vztechcore.vztune.data.prefs.store.DownloadedTracksStore
-import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
-import com.vztechcore.vztune.data.prefs.store.FollowedArtistsStore
-import com.vztechcore.vztune.data.prefs.store.MostPlayedStore
+import com.vztechcore.vztune.data.prefs.store.*
 import com.vztechcore.vztune.ui.navigation.Routes
+import com.vztechcore.vztune.ui.screens.library.LibraryAccountBridge
 import com.vztechcore.vztune.ui.screens.library.LibraryShortcut
+import com.vztechcore.vztune.ui.screens.library.libraryTrackKey
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
-/** Backs the lists opened from the Library shortcut cards (favorites, most played, followed, downloads). */
 @HiltViewModel
 class LibraryListViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    favoriteTracksStore: FavoriteTracksStore,
-    mostPlayedStore: MostPlayedStore,
-    followedArtistsStore: FollowedArtistsStore,
-    downloadedTracksStore: DownloadedTracksStore,
+    savedState: SavedStateHandle,
+    favorites: FavoriteTracksStore,
+    mostPlayed: MostPlayedStore,
+    followed: FollowedArtistsStore,
+    downloads: DownloadedTracksStore,
     private val playerController: PlayerController,
+    private val cache: VzLibraryCache,
+    private val soundStore: SavedShortSoundsStore,
+    accountBridge: LibraryAccountBridge,
 ) : ViewModel() {
-
-    private val shortcut = runCatching {
-        LibraryShortcut.valueOf(savedStateHandle.toRoute<Routes.LibraryList>().kind)
-    }.getOrDefault(LibraryShortcut.FAVORITES)
-
-    private val tracksFlow: Flow<List<Track>> = when (shortcut) {
-        LibraryShortcut.FAVORITES -> favoriteTracksStore.tracks
-        LibraryShortcut.MOST_PLAYED -> mostPlayedStore.tracks
-        LibraryShortcut.DOWNLOADS -> downloadedTracksStore.items.map { list ->
-            list.map { it.toTrack() }
+    private val shortcut = runCatching { LibraryShortcut.valueOf(savedState.toRoute<Routes.LibraryList>().kind) }
+        .getOrDefault(LibraryShortcut.FAVORITES)
+    private val media: Flow<LibraryListUiState> = when (shortcut) {
+        LibraryShortcut.FAVORITES -> favorites.tracks.map { LibraryListUiState(shortcut, tracks = it) }
+        LibraryShortcut.MOST_PLAYED -> mostPlayed.items.map { entries ->
+            val ordered = entries.sortedByDescending { it.count }
+            LibraryListUiState(shortcut, tracks = ordered.mapNotNull { it.track.toTrack() }, counts = ordered.associate { it.track.key to it.count })
         }
-        LibraryShortcut.FOLLOWED -> flowOf(emptyList())
+        LibraryShortcut.DOWNLOADS -> combine(downloads.items, downloads.downloadedKeys) { entries, keys ->
+            LibraryListUiState(shortcut, tracks = entries.filter { it.key in keys }.map { it.toTrack() })
+        }
+        LibraryShortcut.CACHE -> combine(cache.entries, cache.policy) { entries, policy ->
+            LibraryListUiState(shortcut, tracks = entries.map { it.track }, policy = policy,
+                cachedBytes = entries.groupBy { libraryTrackKey(it.track) }.mapValues { e -> e.value.sumOf { it.bytes } })
+        }
+        LibraryShortcut.SOUNDS -> soundStore.items.map { LibraryListUiState(shortcut, sounds = it) }
+        LibraryShortcut.FOLLOWED -> combine(followed.items, accountBridge.account) { locals, account ->
+            val local = locals.associateBy { it.id }
+            val remote = account?.subscriptions.orEmpty().groupBy { it.artist.id }
+            val subscriptions = (local.keys + remote.keys).mapNotNull { id ->
+                val entries = remote[id].orEmpty()
+                val localArtist = local[id]
+                val artist = entries.firstOrNull()?.artist ?: localArtist ?: return@mapNotNull null
+                LibrarySubscription(artist.copy(thumbnailUrl = artist.thumbnailUrl ?: localArtist?.thumbnailUrl,
+                    isYouTubeChannel = artist.isYouTubeChannel || localArtist?.isYouTubeChannel == true),
+                    localArtist != null, entries.flatMap { it.origins }.toSet())
+            }
+            LibraryListUiState(shortcut, artists = subscriptions.map { it.artist }, subscriptions = subscriptions, youtubeConnected = account != null)
+        }
     }
+    val uiState: StateFlow<LibraryListUiState> = media.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryListUiState(shortcut))
 
-    val uiState: StateFlow<LibraryListUiState> = combine(
-        tracksFlow,
-        followedArtistsStore.items,
-    ) { tracks, artists ->
-        LibraryListUiState(shortcut = shortcut, tracks = tracks, artists = artists)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryListUiState(shortcut))
-
-    fun onTrackClick(track: Track) {
-        val tracks = uiState.value.tracks
-        val index = tracks.indexOfFirst { it.id == track.id && it.source == track.source }
-        if (index >= 0) playerController.playQueue(tracks, index)
-        else playerController.playQueue(listOf(track), 0)
+    fun playSelection(track: Track, visible: List<Track>) {
+        val queue = visible.filter { (it.libraryMediaKind() == LibraryMediaKind.SHORT) ==
+            (track.libraryMediaKind() == LibraryMediaKind.SHORT) }.distinctBy(::libraryTrackKey)
+        val index = queue.indexOfFirst { libraryTrackKey(it) == libraryTrackKey(track) }
+        if (index >= 0) playerController.playQueue(queue, index) else playerController.playQueue(listOf(track), 0)
     }
-
-    /** Shuffle icon — plays a random track from the list. */
-    fun onShuffleClick() {
-        val tracks = uiState.value.tracks
-        if (tracks.isEmpty()) return
-        playerController.playQueue(tracks.shuffled(), 0)
-    }
-
-    /** Blue Play pill — plays from the first track. */
-    fun onPlayAllClick() {
-        val tracks = uiState.value.tracks
-        if (tracks.isNotEmpty()) playerController.playQueue(tracks, 0)
-    }
+    fun changePolicy(value: VzCachePolicy) = cache.setPolicy(value)
+    fun removeSound(id: String) { viewModelScope.launch { soundStore.remove(id) } }
 }

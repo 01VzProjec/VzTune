@@ -13,7 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -57,11 +57,12 @@ import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
 import com.vztechcore.vztune.ui.components.text.VzAuth
 import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
 import com.vztechcore.vztune.ui.components.text.ShortsCommentsPanel
+import com.vztechcore.vztune.ui.components.text.ShortReplyBatch
+import com.vztechcore.vztune.ui.components.text.ShortCommentSession
 import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
 import com.vztechcore.vztune.ui.components.text.vzShortCount
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import com.vztechcore.vztune.ui.components.text.VzComment
 import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
 import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
 import com.vztechcore.vztune.ui.components.text.sampleCommentsFor
@@ -93,7 +94,7 @@ private val ShortLineBreak = Char(10)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShortsScreen(
+internal fun ShortsScreen(
     state: ShortsUiState,
     player: ExoPlayer,
     onBackClick: () -> Unit,
@@ -109,7 +110,9 @@ fun ShortsScreen(
     onLoadComments: (String) -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
     onRetryComments: () -> Unit = {},
-    onReplies: (suspend (String, String) -> List<VzComment>)? = null,
+    onReplies: (suspend (String, String, Int) -> ShortReplyBatch)? = null,
+    onSortComments: (Boolean) -> Unit = {},
+    commentSession: ShortCommentSession? = null,
     onLoadCommentAuthor: (suspend (String) -> ShortAuthorProfile?)? = null,
     isFollowingCommentAuthor: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)? = null,
     onFollowCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
@@ -323,7 +326,7 @@ fun ShortsScreen(
             }
 
             Column(
-                Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 24.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 46.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -360,7 +363,7 @@ fun ShortsScreen(
 
             Column(
                 Modifier.align(Alignment.BottomStart).navigationBarsPadding()
-                    .padding(start = 14.dp, end = 84.dp, bottom = 20.dp)
+                    .padding(start = 14.dp, end = 84.dp, bottom = 45.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -406,7 +409,7 @@ fun ShortsScreen(
 
         if (!interfaceVisible && !showComments) {
             Row(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 26.dp)
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 46.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.Black.copy(alpha = 0.7f))
                     .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
@@ -420,7 +423,8 @@ fun ShortsScreen(
             }
         }
 
-        if (!showComments) ShortsProgressBar(player = player, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        if (!showComments) ShortsProgressBar(player = player, videoId = currentTrack.id,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         AnimatedVisibility(
             visible = showComments,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -448,6 +452,8 @@ fun ShortsScreen(
                     }
                 },
                 loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
+                newest = state.commentsNewest, onSort = onSortComments, session = commentSession,
+                onYouTubeSubscribe = { id -> openUrlInBrowser(context, "https://www.youtube.com/channel/$id") },
                 isFollowing = isFollowingCommentAuthor, onFollow = onFollowCommentAuthor,
                 onOpenChannel = onOpenCommentAuthor,
             )
@@ -612,52 +618,62 @@ fun ShortsScreen(
 }
 
 @Composable
-private fun ShortsProgressBar(player: ExoPlayer, modifier: Modifier = Modifier) {
-    var progress by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragProgress by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(player) {
+private fun ShortsProgressBar(player: ExoPlayer, videoId: String, modifier: Modifier = Modifier) {
+    var progress by remember(videoId) { mutableFloatStateOf(0f) }
+    var preview by remember(videoId) { mutableStateOf<Float?>(null) }
+    var duration by remember(videoId) { mutableLongStateOf(0L) }
+    var canSeek by remember(videoId) { mutableStateOf(false) }
+    LaunchedEffect(player, videoId) {
         while (true) {
-            if (!dragging) {
-                val d = player.duration
-                progress = if (d > 0) (player.currentPosition.toFloat() / d.toFloat()).coerceIn(0f, 1f) else 0f
-            }
-            delay(200)
+            duration = player.duration.coerceAtLeast(0L)
+            canSeek = duration > 0L && player.isCurrentMediaItemSeekable &&
+                player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            if (preview == null) progress = if (duration > 0L)
+                (player.currentPosition.toDouble() / duration).toFloat().coerceIn(0f, 1f) else 0f
+            delay(100)
         }
     }
-    val shown = if (dragging) dragProgress else progress
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(16.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { off ->
-                    val d = player.duration
-                    if (d > 0) player.seekTo((off.x / size.width.toFloat() * d).toLong())
-                }
+    val height by animateDpAsState(if (preview != null) 7.dp else 3.dp, tween(120), label = "shortSeekHeight")
+    val shown = preview ?: progress
+    Box(modifier.fillMaxWidth().height(42.dp)
+        .pointerInput(player, videoId, canSeek) {
+            if (!canSeek) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                if (size.width <= 0) return@awaitEachGesture
+                val media = player.currentMediaItem
+                fun fraction(x: Float) = (x / size.width.toFloat()).coerceIn(0f, 1f)
+                down.consume()
+                preview = fraction(down.position.x)
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed || event.changes.count { it.pressed } > 1) break
+                        val target = fraction(change.position.x)
+                        change.consume()
+                        preview = target
+                        if (!change.pressed) {
+                            val d = player.duration
+                            if (d > 0L && player.currentMediaItem == media && player.isCurrentMediaItemSeekable &&
+                                player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+                                player.seekTo((target.toDouble() * d).toLong().coerceIn(0L, (d - 1).coerceAtLeast(0L)))
+                                progress = target
+                            }
+                            break
+                        }
+                    }
+                } finally { preview = null }
             }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { off ->
-                        dragging = true
-                        dragProgress = (off.x / size.width.toFloat()).coerceIn(0f, 1f)
-                    },
-                    onDragEnd = {
-                        dragging = false
-                        val d = player.duration
-                        if (d > 0) player.seekTo((dragProgress * d).toLong())
-                    },
-                    onDragCancel = { dragging = false },
-                ) { change, _ ->
-                    change.consume()
-                    dragProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                }
-            },
-        contentAlignment = Alignment.BottomStart,
-    ) {
-        Box(Modifier.fillMaxWidth().height(if (dragging) 6.dp else 3.dp).background(Color.White.copy(alpha = 0.25f)))
-        if (shown > 0f) {
-            Box(Modifier.fillMaxWidth(shown).height(if (dragging) 6.dp else 3.dp).background(Color.White))
+        }, contentAlignment = Alignment.BottomStart) {
+        Box(Modifier.fillMaxWidth().height(height).background(Color.White.copy(alpha = if (canSeek) .30f else .15f)))
+        if (shown > 0f) Box(Modifier.fillMaxWidth(shown).height(height).background(Color.White))
+        if (preview != null) {
+            val seconds = (shown.toDouble() * duration / 1000).toLong()
+            Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}",
+                Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = .72f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                color = Color.White, style = MaterialTheme.typography.labelMedium)
         }
     }
 }

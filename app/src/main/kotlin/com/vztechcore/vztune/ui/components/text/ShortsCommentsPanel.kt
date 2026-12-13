@@ -6,6 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.theme.PlusJakartaSans
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -48,23 +54,41 @@ data class ShortAuthorProfile(
     val subscribers: String?, val joined: String?,
 )
 
+internal data class ShortReplyBatch(val comments: List<VzComment>, val hasMore: Boolean)
+data class ShortCommentSession(val avatarUrl: String? = null)
+private val ReplyCyan = Color(0xFF72DBFF)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShortsCommentsPanel(
     modifier: Modifier, videoId: String, total: String, comments: List<VzComment>,
     loading: Boolean, hasMore: Boolean, error: String?, onMore: () -> Unit, onRetry: () -> Unit,
     onClose: () -> Unit, onAccount: () -> Unit,
-    loadReplies: (suspend (String, String) -> List<VzComment>)?,
+    loadReplies: (suspend (String, String, Int) -> ShortReplyBatch)?,
+    newest: Boolean, onSort: (Boolean) -> Unit,
+    session: ShortCommentSession?, onYouTubeSubscribe: (String) -> Unit,
     loadProfile: (suspend (String) -> ShortAuthorProfile?)?,
     isFollowing: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)?,
     onFollow: (String, String, String?) -> Unit,
     onOpenChannel: (String, String, String?) -> Unit,
 ) {
     var author by remember(videoId) { mutableStateOf<VzComment?>(null) }
-    var sortedByLikes by remember(videoId) { mutableStateOf(false) }
-    val sorted = remember(comments, sortedByLikes) { if (sortedByLikes) comments.sortedByDescending { it.likeCount } else comments }
-    val replyCache = remember(videoId) { mutableStateMapOf<String, List<VzComment>>() }
-    val expanded = remember(videoId) { mutableStateMapOf<String, Boolean>() }
+    var sortMenu by remember(videoId) { mutableStateOf(false) }
+    val sorted = remember(comments, newest) { if (newest) comments else comments.sortedByDescending { it.likeCount } }
+    val listState = key(videoId, newest) { rememberLazyListState() }
+    val replyCache = remember(videoId) { mutableStateMapOf<String, ShortReplyBatch>() }
+    val expanded = remember(videoId, newest) { mutableStateMapOf<String, Int>() }
+    val requestMore by rememberUpdatedState(onMore)
+    LaunchedEffect(listState, hasMore, loading, error, sorted.size) {
+        if (hasMore && !loading && error == null) {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                val last = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+                last >= 0 && last >= layout.totalItemsCount - 2
+            }.first { it }
+            requestMore()
+        }
+    }
     BackHandler(author == null, onBack = onClose)
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         color = Color(0xFF121829), contentColor = Color.White) {
@@ -72,33 +96,46 @@ internal fun ShortsCommentsPanel(
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Comentários", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (total.isNotBlank()) Text(total, style = MaterialTheme.typography.labelLarge)
-                IconButton(onClick = { sortedByLikes = !sortedByLikes }) {
-                    Icon(VzIcons.Sort, if (sortedByLikes) "Ordem original" else "Ordenar por curtidas")
+                Box {
+                    IconButton(onClick = { sortMenu = true }) { Icon(VzIcons.Sort, "Ordenar comentários") }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        DropdownMenuItem(text = { Text(if (!newest) "Mais curtidos ✓" else "Mais curtidos") },
+                            onClick = { sortMenu = false; onSort(false) })
+                        DropdownMenuItem(text = { Text(if (newest) "Mais recentes ✓" else "Mais recentes") },
+                            onClick = { sortMenu = false; onSort(true) })
+                    }
                 }
                 IconButton(onClick = onClose) { Icon(VzIcons.Close, "Fechar comentários") }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
                 if (sorted.isEmpty()) item {
                     when {
-                        loading -> CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
-                        error != null -> TextButton(onClick = onRetry) { Text("Tentar carregar comentários novamente") }
+                        loading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VzLoading(Modifier.size(104.dp)) }
+                        error != null -> Column { Text(error, Modifier.padding(horizontal = 16.dp)); TextButton(onClick = onRetry) { Text("Tentar novamente") } }
                         else -> Text("Nenhum comentário disponível.", Modifier.padding(16.dp))
                     }
                 }
                 items(sorted.distinctBy { it.id }, key = { "comment:${it.id}" }) { comment ->
-                    ShortThread(videoId, comment, expanded[comment.id] == true, { expanded[comment.id] = it },
+                    ShortThread(videoId, comment, expanded[comment.id] ?: 0, { expanded[comment.id] = it },
                         replyCache[comment.id], { replyCache[comment.id] = it }, loadReplies,
                         { author = it }, onAccount)
                 }
-                if (hasMore) item {
-                    TextButton(onClick = onMore, enabled = !loading) {
-                        Text(if (loading) "Carregando…" else "Carregar mais comentários")
-                    }
+                if (sorted.isNotEmpty() && loading) item("loading") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VzLoading(Modifier.size(104.dp)) }
+                }
+                if (sorted.isNotEmpty() && error != null) item("retry") {
+                    TextButton(onClick = onRetry) { Text("Tentar carregar mais comentários") }
                 }
             }
-            Surface(Modifier.fillMaxWidth().padding(12.dp).clickable(role = Role.Button, onClick = onAccount),
-                shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
-                Text("Adicione um comentário…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (session != null) {
+                    ShortCommentAvatar(session.avatarUrl, "Sua conta", 34.dp, null)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Surface(Modifier.weight(1f).clickable(role = Role.Button, onClick = onAccount),
+                    shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
+                    Text("Adicione um comentário…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                }
             }
         }
     }
@@ -130,10 +167,15 @@ internal fun ShortsCommentsPanel(
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (channelId != null) FilledTonalButton(onClick = { onFollow(channelId, name, avatar) }) {
-                        Text(if (following) "Inscrito no VzTune" else "Inscrever-se no VzTune")
+                    if (channelId != null) VzSubscribeButton(
+                        vzSubscribed = following, ytSubscribed = false, hasAccount = session != null,
+                        onVzToggle = { onFollow(channelId, name, avatar) },
+                        onYtClick = { onYouTubeSubscribe(channelId) }, onNeedLogin = { author = null; onAccount() },
+                    )
+                    TextButton(onClick = open, enabled = channelId != null, shape = RoundedCornerShape(30.dp),
+                        colors = ButtonDefaults.textButtonColors(containerColor = Color.White.copy(alpha = 0.13f), contentColor = Color.White)) {
+                        Text("Ver canal")
                     }
-                    TextButton(onClick = open, enabled = channelId != null) { Text("Ver canal") }
                 }
             }
         }
@@ -142,79 +184,122 @@ internal fun ShortsCommentsPanel(
 
 @Composable
 private fun ShortThread(
-    videoId: String, comment: VzComment, expanded: Boolean, onExpand: (Boolean) -> Unit,
-    cached: List<VzComment>?, onCached: (List<VzComment>) -> Unit,
-    load: (suspend (String, String) -> List<VzComment>)?,
+    videoId: String, comment: VzComment, limit: Int, onLimit: (Int) -> Unit,
+    cached: ShortReplyBatch?, onCached: (ShortReplyBatch) -> Unit,
+    load: (suspend (String, String, Int) -> ShortReplyBatch)?,
     onAuthor: (VzComment) -> Unit, onAccount: () -> Unit,
 ) {
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(expanded, attempt, videoId, comment.id) {
-        if (expanded && cached == null && load != null && comment.hasReplies) {
+    var fetching by remember { mutableStateOf(false) }
+    val expanded = limit > 0
+    val needsFetch = expanded && load != null && comment.hasReplies &&
+        (cached == null || cached.hasMore && cached.comments.size < limit)
+    LaunchedEffect(limit, attempt, videoId, comment.id) {
+        if (needsFetch && load != null) {
+            fetching = true
             failed = false
             try {
-                onCached(load(videoId, comment.id))
+                onCached(load(videoId, comment.id, limit))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
                 failed = true
-            }
+            } finally { fetching = false }
         }
     }
-    val replies = remember(comment.replies, cached) { (comment.replies + cached.orEmpty()).distinctBy { it.id }.filterNot { it.id == comment.id } }
+    val replies = remember(comment.replies, cached) {
+        (comment.replies + cached?.comments.orEmpty()).distinctBy { it.id }.filterNot { it.id == comment.id }
+    }
+    val rows = remember(replies, limit) { replyRows(comment.id, replies, limit) }
     val count = comment.replyCount.takeIf { it > 0 }
     Column {
-        ShortCommentLine(comment, onAuthor, onAccount)
-        if (count != null || comment.hasReplies || replies.isNotEmpty()) {
-            TextButton(modifier = Modifier.padding(start = 46.dp), onClick = { failed = false; onExpand(!expanded) }) {
+        Box(Modifier.fillMaxWidth().drawBehind {
+            if (rows.isNotEmpty()) drawLine(Color.White.copy(alpha = .28f),
+                Offset(30.dp.toPx(), 41.dp.toPx()), Offset(30.dp.toPx(), size.height), 1.dp.toPx())
+        }) { ShortCommentLine(comment, onAuthor, onAccount) }
+        if (!expanded && (count != null || comment.hasReplies || replies.isNotEmpty())) {
+            TextButton(modifier = Modifier.padding(start = 46.dp), onClick = { failed = false; onLimit(5) }) {
                 Text(when {
-                    expanded -> "Ocultar respostas"
                     count == 1 -> "1 resposta"
                     count != null -> "${vzShortCount(count.toLong())} respostas"
                     else -> "Ver respostas"
-                })
+                }, color = ReplyCyan, fontFamily = PlusJakartaSans, fontWeight = FontWeight.SemiBold)
             }
         }
         if (expanded) {
-            val ordered = remember(replies) { orderShortReplies(replies) }
-            ordered.forEach { (reply, depth) ->
-                key(reply.id) {
-                    Box(Modifier.padding(start = (30 + depth * 14).dp).drawBehind {
-                        val x = 1.dp.toPx()
-                        val y = 23.dp.toPx()
-                        val color = Color.White.copy(alpha = 0.25f)
-                        drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = x)
-                        drawLine(color, Offset(x, y), Offset(13.dp.toPx(), y), strokeWidth = x)
-                    }) { ShortCommentLine(reply, onAuthor, onAccount) }
-
+            rows.forEach { row -> key(row.comment.id) {
+                Box(Modifier.fillMaxWidth().drawBehind {
+                    val stroke = 1.dp.toPx()
+                    val tint = Color.White.copy(alpha = .28f)
+                    val center = 24.dp.toPx()
+                    fun x(depth: Int) = (30 + depth * 34).dp.toPx()
+                    row.through.forEach { depth ->
+                        drawLine(tint, Offset(x(depth), 0f), Offset(x(depth), size.height), stroke)
+                    }
+                    val from = x(row.parentDepth)
+                    val end = (14 + row.depth * 34 - 3).dp.toPx()
+                    if (end > from) {
+                        val start = center - 13.dp.toPx()
+                        val curve = Path().apply {
+                            moveTo(from, 0f)
+                            lineTo(from, start)
+                            cubicTo(from, center - 4.dp.toPx(), end - 4.dp.toPx(), center, end, center)
+                        }
+                        drawPath(curve, tint, style = Stroke(stroke))
+                    }
+                    if (row.hasChildren && row.depth < 3) drawLine(tint,
+                        Offset(x(row.depth), 41.dp.toPx()), Offset(x(row.depth), size.height), stroke)
+                }.padding(start = (row.depth * 34).dp)) { ShortCommentLine(row.comment, onAuthor, onAccount) }
+            } }
+            if (fetching) VzLoading(Modifier.padding(start = 46.dp).size(86.dp))
+            else if (!failed && rows.isEmpty()) Text("Nenhuma resposta disponível.", Modifier.padding(start = 46.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 42.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (failed) TextButton(onClick = { failed = false; attempt++ }) { Text("Tentar novamente", color = ReplyCyan) }
+                else if (!fetching && (hasExtraReplies(replies, limit) || cached?.hasMore == true)) {
+                    TextButton(onClick = { onLimit(limit + 15) }) { Text("Mostrar mais", color = ReplyCyan, fontFamily = PlusJakartaSans) }
                 }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onLimit(0) }) { Text("Ocultar", color = ReplyCyan, fontFamily = PlusJakartaSans) }
             }
-            if (cached == null && load != null && comment.hasReplies) {
-                if (failed) TextButton(onClick = { attempt++ }, modifier = Modifier.padding(start = 44.dp)) { Text("Tentar carregar respostas novamente") }
-                else Text("Carregando respostas…", Modifier.padding(start = 50.dp, bottom = 8.dp))
-            } else if (replies.isEmpty()) Text("Nenhuma resposta disponível.", Modifier.padding(start = 50.dp, bottom = 8.dp))
         }
     }
 }
 
-private fun orderShortReplies(input: List<VzComment>): List<Pair<VzComment, Int>> {
+private fun hasExtraReplies(input: List<VzComment>, limit: Int) = replyRows("", input, limit + 1).size > limit
+
+private data class ShortReplyRow(val comment: VzComment, val depth: Int, val parentDepth: Int,
+    val through: List<Int>, val hasChildren: Boolean)
+
+private fun replyRows(root: String, input: List<VzComment>, limit: Int): List<ShortReplyRow> {
+    if (limit <= 0) return emptyList()
     val nodes = linkedMapOf<String, VzComment>()
-    fun rememberNode(c: VzComment, parent: String?) {
-        if (c.id in nodes) return
+    fun addNode(c: VzComment, parent: String?) {
+        if (c.id == root || c.id in nodes) return
         nodes[c.id] = c.copy(parentId = c.parentId ?: parent)
-        c.replies.forEach { rememberNode(it, c.id) }
+        c.replies.forEach { addNode(it, c.id) }
     }
-    input.forEach { rememberNode(it, null) }
-    val byParent = nodes.values.groupBy { it.parentId }
+    input.forEach { addNode(it, null) }
+    val children = nodes.values.groupBy { it.parentId?.takeIf(nodes::containsKey) ?: root }
+    val order = mutableListOf<Triple<VzComment, String, Int>>()
     val visited = mutableSetOf<String>()
-    return buildList {
-        fun walk(c: VzComment, depth: Int) {
-            if (!visited.add(c.id)) return
-            add(c to depth.coerceAtMost(3))
-            byParent[c.id].orEmpty().forEach { walk(it, depth + 1) }
-        }
-        nodes.values.filter { it.parentId !in nodes.keys }.forEach { walk(it, 0) }
-        nodes.values.forEach { walk(it, 0) }
+    fun walk(c: VzComment, parent: String, depth: Int) {
+        if (order.size == limit || !visited.add(c.id)) return
+        order.add(Triple(c, parent, depth))
+        children[c.id].orEmpty().forEach { walk(it, c.id, depth + 1) }
+    }
+    children[root].orEmpty().forEach { walk(it, root, 1) }
+    nodes.values.forEach { walk(it, root, 1) }
+    val lastChild = order.mapIndexed { i, item -> item.second to i }.toMap()
+    val activeRails = mutableSetOf<String>()
+    if (root in lastChild) activeRails.add(root)
+    val depthById = order.associate { it.first.id to it.third.coerceAtMost(3) }
+    return order.mapIndexed { i, (comment, parent, depth) ->
+        val parentDepth = (depthById[parent] ?: 0).coerceAtMost(2)
+        activeRails.removeAll { (lastChild[it] ?: -1) <= i }
+        val through = activeRails.map { (depthById[it] ?: 0).coerceAtMost(2) }.distinct()
+        if (comment.id in lastChild) activeRails.add(comment.id)
+        ShortReplyRow(comment, depth.coerceAtMost(3), parentDepth, through, comment.id in lastChild)
     }
 }
 
@@ -234,7 +319,7 @@ private fun ShortCommentLine(comment: VzComment, onAuthor: (VzComment) -> Unit, 
         ShortCommentAvatar(comment.avatarUrl, comment.handle, 32.dp) { onAuthor(comment) }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(comment.handle, style = MaterialTheme.typography.labelLarge)
+            Text(comment.handle, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.65f))
             if (comment.timeLabel.isNotBlank()) Text(comment.timeLabel, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
             ShortExpandableText(comment.text)
             Row(verticalAlignment = Alignment.CenterVertically) {

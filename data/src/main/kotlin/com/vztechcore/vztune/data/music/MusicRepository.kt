@@ -74,13 +74,17 @@ class MusicRepository @Inject constructor(
     suspend fun getShortStreamsFast(videoId: String): List<YouTubeRepository.ShortVideoStream> =
         runCatching { youTubeRepository.getShortStreamsFast(videoId) }.getOrDefault(emptyList())
     /** Comentarios reais via NewPipe CommentsExtractor, SEM conta. Delega pro YouTubeRepository. */
-    suspend fun getVideoComments(videoId: String, pageSize: Int = 30) =
-        runCatching { youTubeRepository.getVideoComments(videoId, pageSize) }.getOrDefault(YouTubeRepository.YtCommentsPage(emptyList(), false))
+    suspend fun getVideoComments(videoId: String, pageSize: Int = 30, newest: Boolean = false) =
+        youTubeRepository.getVideoComments(videoId, pageSize, newest)
+
     suspend fun loadShortReplies(videoId: String, commentId: String) =
         youTubeRepository.loadShortReplies(videoId, commentId)
 
-    suspend fun getMoreVideoComments(videoId: String, pageSize: Int = 30) =
-        runCatching { youTubeRepository.getMoreVideoComments(videoId, pageSize) }.getOrDefault(YouTubeRepository.YtCommentsPage(emptyList(), false))
+    suspend fun loadShortReplyBatch(videoId: String, commentId: String, limit: Int) =
+        youTubeRepository.loadShortReplyBatch(videoId, commentId, limit)
+
+    suspend fun getMoreVideoComments(videoId: String, pageSize: Int = 30, newest: Boolean = false) =
+        youTubeRepository.getMoreVideoComments(videoId, pageSize, newest)
 
     suspend fun getShortPlaybackInfo(videoId: String) =
         runCatching { youTubeRepository.getShortPlaybackInfo(videoId) }.getOrNull()

@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vztechcore.vztune.data.youtube.YouTubeRepository
+import com.vztechcore.vztune.ui.components.text.ShortReplyBatch
 import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
 import com.vztechcore.vztune.ui.components.text.VzComment
 import androidx.media3.common.AudioAttributes
@@ -76,6 +77,7 @@ data class ShortsUiState(
     val hasMoreComments: Boolean = false,
     val commentsVideoId: String? = null,
     val commentsTotalCount: Long? = null,
+    val commentsNewest: Boolean = false,
 )
 
 /**
@@ -361,58 +363,63 @@ class ShortsViewModel @Inject constructor(
         onPageSettled(idx, forceReload = true)
     }
 
-    /** Comentarios reais: carrega primeira pagina quando abre a sheet. */
+    private var commentsJob: Job? = null
+    private var commentsGeneration = 0
+    private var firstCommentsLoaded = false
+
     fun loadComments(videoId: String) {
-        if (_state.value.commentsVideoId == videoId && _state.value.comments.isNotEmpty()) return
-        if (_state.value.isCommentsLoading) return
-        _state.update { it.copy(isCommentsLoading = true, commentsError = null, commentsVideoId = videoId, comments = emptyList()) }
-        viewModelScope.launch {
-            val page = musicRepository.getVideoComments(videoId)
-            if (_state.value.commentsVideoId != videoId) return@launch
-            if (page.disabled) {
-                _state.update { it.copy(isCommentsLoading = false, comments = emptyList(), hasMoreComments = false) }
-                return@launch
-            }
-            if (page.comments.isEmpty() && !_state.value.hasMoreComments) {
-                // Pode ser erro de rede: marca erro pra sheet mostrar Tentar de novo, nao vazio fake
-                _state.update { it.copy(isCommentsLoading = false, commentsError = "Nao deu pra carregar os comentarios") }
-                return@launch
-            }
-            _state.update { it.copy(isCommentsLoading = false, comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsError = null, commentsTotalCount = page.totalCount?.toLong() ?: it.commentsTotalCount) }
+        val current = _state.value
+        if (items.getOrNull(current.index)?.id != videoId) return
+        if (current.commentsVideoId == videoId && (current.isCommentsLoading || firstCommentsLoaded)) return
+        requestFirstComments(videoId, current.commentsNewest)
+    }
+
+    private fun requestFirstComments(videoId: String, newest: Boolean) {
+        val generation = ++commentsGeneration
+        commentsJob?.cancel()
+        firstCommentsLoaded = false
+        _state.update { it.copy(isCommentsLoading = true, commentsError = null, commentsVideoId = videoId,
+            comments = emptyList(), hasMoreComments = false, commentsNewest = newest) }
+        commentsJob = viewModelScope.launch {
+            val page = musicRepository.getVideoComments(videoId, newest = newest)
+            if (generation != commentsGeneration) return@launch
+            firstCommentsLoaded = page.error == null
+            _state.update { it.copy(isCommentsLoading = false, comments = page.comments.distinctBy { c -> c.id },
+                hasMoreComments = page.hasMore, commentsError = page.error,
+                commentsTotalCount = page.totalCount?.toLong() ?: it.commentsTotalCount) }
         }
     }
 
-        /** Busca total de comentarios + 1a pagina em background quando o Short assenta.
-      *  Assim o numero aparece abaixo do icone SEM abrir a sheet, e quando abrir ja ta em cache.
-      *  Nao mexe em isCommentsLoading pra nao mostrar spinner na tela do Short. */
-    fun prefetchCommentsCount(videoId: String) {
-        val st = _state.value
-        if (st.commentsVideoId == videoId && st.commentsTotalCount != null && st.comments.isNotEmpty()) return
-        viewModelScope.launch {
-            val page = runCatching { musicRepository.getVideoComments(videoId) }.getOrNull() ?: return@launch
-            // So atualiza se ainda for o mesmo video que esta na tela
-            if (_state.value.index !in items.indices) return@launch
-            if (items.getOrNull(_state.value.index)?.id != videoId) return@launch
-            _state.update { cur ->
-                if (cur.commentsVideoId == videoId && cur.comments.isNotEmpty()) cur.copy(commentsTotalCount = page.totalCount?.toLong() ?: cur.commentsTotalCount)
-                else cur.copy(comments = page.comments.distinctBy { c -> c.id }, hasMoreComments = page.hasMore, commentsVideoId = videoId, commentsTotalCount = page.totalCount?.toLong() ?: cur.commentsTotalCount)
+    fun sortComments(newest: Boolean) {
+        val current = _state.value
+        if (newest == current.commentsNewest) return
+        val id = items.getOrNull(current.index)?.id ?: return
+        requestFirstComments(id, newest)
+    }
+
+    fun prefetchCommentsCount(videoId: String) = loadComments(videoId)
+
+    fun loadMoreComments() {
+        val current = _state.value
+        val vid = current.commentsVideoId ?: return
+        if (!current.hasMoreComments || current.isCommentsLoading) return
+        val generation = commentsGeneration
+        _state.update { it.copy(isCommentsLoading = true, commentsError = null) }
+        commentsJob = viewModelScope.launch {
+            val page = musicRepository.getMoreVideoComments(vid, newest = current.commentsNewest)
+            if (generation != commentsGeneration) return@launch
+            _state.update { st ->
+                st.copy(isCommentsLoading = false, comments = (st.comments + page.comments).distinctBy { it.id },
+                    hasMoreComments = page.hasMore, commentsError = page.error,
+                    commentsTotalCount = page.totalCount?.toLong() ?: st.commentsTotalCount)
             }
         }
     }
 
-fun loadMoreComments() {
-        val vid = _state.value.commentsVideoId ?: return
-        if (!_state.value.hasMoreComments || _state.value.isCommentsLoading) return
-        _state.update { it.copy(isCommentsLoading = true) }
-        viewModelScope.launch {
-            val page = musicRepository.getMoreVideoComments(vid)
-            if (_state.value.commentsVideoId != vid) return@launch
-            _state.update { st -> val seen = st.comments.map { c -> c.id }.toSet(); val fresh = page.comments.filter { c -> c.id !in seen }; st.copy(isCommentsLoading = false, comments = st.comments + fresh, hasMoreComments = page.hasMore, commentsTotalCount = page.totalCount?.toLong() ?: st.commentsTotalCount) }
-        }
+    internal suspend fun loadShortReplies(videoId: String, commentId: String, limit: Int): ShortReplyBatch {
+        val page = musicRepository.loadShortReplyBatch(videoId, commentId, limit)
+        return ShortReplyBatch(page.comments.map { it.toVzShortComment() }, page.hasMore)
     }
-
-    suspend fun loadShortReplies(videoId: String, commentId: String): List<VzComment> =
-        musicRepository.loadShortReplies(videoId, commentId).map { it.toVzShortComment() }
 
     suspend fun loadCommentAuthor(id: String): ShortAuthorProfile? =
         musicRepository.loadCommentAuthor(id)?.let {
@@ -428,17 +435,21 @@ fun loadMoreComments() {
     }
 
     fun retryComments() {
-        val vid = _state.value.commentsVideoId ?: items.getOrNull(_state.value.index)?.id ?: return
-        _state.update { it.copy(comments = emptyList(), commentsVideoId = null) }
-        loadComments(vid)
+        val current = _state.value
+        val vid = current.commentsVideoId ?: items.getOrNull(current.index)?.id ?: return
+        if (current.isCommentsLoading) return
+        if (firstCommentsLoaded && current.hasMoreComments) loadMoreComments()
+        else requestFirstComments(vid, current.commentsNewest)
     }
-
     /** Chamado quando o pager assenta numa pagina: carrega info + troca o video. */
     fun onPageSettled(index: Int) { onPageSettled(index, forceReload = false) }
 
     fun onPageSettled(index: Int, forceReload: Boolean) {
         if (index !in items.indices) return
         val track = items[index]
+        ++commentsGeneration
+        commentsJob?.cancel()
+        firstCommentsLoaded = false
         val cached = if (forceReload) null else getValidCached(track.id)
         _state.update {
             it.copy(
@@ -595,4 +606,5 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
 internal fun YouTubeRepository.YtComment.toVzShortComment() = VzComment(
     id, avatarUrl, handle, text, timeLabel, likeCount,
     replyCount = replyCount, channelId = channelId, parentId = parentId, hasReplies = hasReplies,
+    replies = replies.map { it.toVzShortComment() },
 )

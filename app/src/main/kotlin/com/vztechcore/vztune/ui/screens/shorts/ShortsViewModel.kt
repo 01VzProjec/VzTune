@@ -603,7 +603,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
     }
 }
 
-internal fun YouTubeRepository.YtComment.toVzShortComment() = VzComment(
+internal fun YouTubeRepository.YtComment.toVzShortComment(): VzComment = VzComment(
     id, avatarUrl, handle, text, timeLabel, likeCount,
     replyCount = replyCount, channelId = channelId, parentId = parentId, hasReplies = hasReplies,
     replies = replies.map { it.toVzShortComment() },

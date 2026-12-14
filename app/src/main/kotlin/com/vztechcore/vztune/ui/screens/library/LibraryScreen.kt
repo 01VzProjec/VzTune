@@ -26,6 +26,7 @@ import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
 import com.vztechcore.vztune.ui.components.layout.SectionHeader
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.playbackOf
+import com.vztechcore.vztune.ui.components.text.VzChipRow
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
 
@@ -46,7 +47,13 @@ fun LibraryScreen(
     Column(modifier.fillMaxSize().background(Color(0xFF080C17)).statusBarsPadding()) {
         Text("Sua Biblioteca", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = Color.White,
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-        LibraryChips(tabs, state.selectedTab, { it.label }, onTabSelected)
+        VzChipRow(
+            items = tabs,
+            selected = state.selectedTab,
+            label = { it.label },
+            icon = { it.icon },
+            onSelect = onTabSelected,
+        )
         key(state.selectedTab) {
             LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 190.dp), modifier = Modifier.fillMaxSize()) {
                 when (state.selectedTab) {
@@ -69,12 +76,7 @@ fun LibraryScreen(
 
 @Composable
 internal fun <T> LibraryChips(values: List<T>, selected: T, text: (T) -> String, choose: (T) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(values.size) { index ->
-            val value = values[index]
-            FilterChip(selected = selected == value, onClick = { choose(value) }, label = { Text(text(value)) })
-        }
-    }
+    VzChipRow(items = values, selected = selected, label = text, onSelect = choose)
 }
 
 private fun LazyListScope.libraryOverview(state: LibraryUiState, shortcut: (LibraryShortcut) -> Unit,

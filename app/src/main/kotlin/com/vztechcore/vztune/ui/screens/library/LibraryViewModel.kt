@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.ui.screens.library
 
+import com.vztechcore.vztune.R
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -123,10 +125,24 @@ class LibraryViewModel @Inject constructor(
     fun onTrackClick(track: Track) { playerController.playQueue(listOf(track), 0) }
 
     /** Creates a local playlist; without a cover it shows the thumbnails of its tracks. */
+    init {
+        viewModelScope.launch {
+            localStore.items.collect { playlists ->
+                for (playlist in playlists) {
+                    if (LocalPlaylistsStore.needsGeneratedCover(playlist.coverPath)) {
+                        localStore.ensureEclipseCover(playlist.id, R.drawable.app_icon)
+                    }
+                }
+            }
+        }
+    }
+
     fun createPlaylist(name: String, coverUri: Uri?) {
         viewModelScope.launch {
             val id = newLocalPlaylistId()
-            val coverPath = coverUri?.let { coverStorage.save(id, it) }
+            val coverPath = if (coverUri == null) coverStorage.saveDefault(id, R.drawable.app_icon)
+                else coverStorage.save(id, coverUri)
+            if (coverPath == null) return@launch
             localStore.addFirst(LocalPlaylist(id = id, name = name.trim(), coverPath = coverPath))
         }
     }

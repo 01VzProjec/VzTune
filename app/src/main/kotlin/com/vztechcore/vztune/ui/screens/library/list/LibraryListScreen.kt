@@ -90,7 +90,7 @@ fun LibraryListScreen(
         else onPlaySelection(track, visible)
     }
     BackHandler(searching) { closeSearch() }
-    Column(modifier.fillMaxSize().background(Color(0xFF080C17))) {
+    Column(modifier.fillMaxSize().background(Color.Black)) {
         DetailTopBar(title = state.shortcut.label, onBackClick = onBackClick, actions = {
             if (canShuffle) FilledTonalButton(enabled = tracks.isNotEmpty(), onClick = {
                 val shuffled = tracks.shuffled()
@@ -199,7 +199,7 @@ private fun SubscriptionRow(entry: LibrarySubscription, onClick: () -> Unit) {
 
 @Composable
 private fun CacheSettings(policy: VzCachePolicy, update: (VzCachePolicy) -> Unit, back: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color(0xFF080C17))) {
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
         DetailTopBar(title = "Configurações do cache", onBackClick = back)
         LazyColumn(contentPadding = PaddingValues(bottom = 145.dp)) {
             item("time") {

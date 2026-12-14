@@ -44,7 +44,7 @@ fun LibraryScreen(
 ) {
     var creating by remember { mutableStateOf(false) }
     val tabs = LibraryTab.entries.filter { it != LibraryTab.YOUTUBE || state.youtubeConnected }
-    Column(modifier.fillMaxSize().background(Color(0xFF080C17)).statusBarsPadding()) {
+    Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
         Text("Sua Biblioteca", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = Color.White,
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
         VzChipRow(

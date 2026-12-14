@@ -440,6 +440,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             onDeleteLocalPlaylist = vm::onDeleteLocalPlaylist,
                             onRenameLocalPlaylist = vm::onRenameLocalPlaylist,
                             onChangeLocalPlaylistCover = vm::onChangeLocalPlaylistCover,
+                            onRestoreLocalPlaylistCover = vm::onRestoreLocalPlaylistCover,
                         )
                     }
                 }

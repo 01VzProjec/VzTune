@@ -1,6 +1,7 @@
 package com.vztechcore.vztune.ui.screens.library
 
 import android.net.Uri
+import com.vztechcore.vztune.ui.components.sheets.VzCoverEditor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +46,7 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.AddPhotoAlternate
 
-private val SheetBackground = Color(0xFF121829) // Azul marinho igual os outros sheets
+private val SheetBackground = Color.Black
 private val AccentBlue = Color(0xFF60A5FA)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,8 +58,10 @@ fun CreatePlaylistSheet(
     var name by remember { mutableStateOf("") }
     var cover by remember { mutableStateOf<Uri?>(null) }
 
+    var pendingCover by remember { mutableStateOf<Uri?>(null) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) cover = uri
+        if (uri != null) pendingCover = uri
     }
 
     ModalBottomSheet(
@@ -131,7 +134,7 @@ fun CreatePlaylistSheet(
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Sem capa, o VzTune escolhe uma cor aleatória pra sua playlist.",
+                text = "Sem foto, o VzTube cria uma capa Eclipse para a sua playlist.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.5f),
             )
@@ -157,4 +160,11 @@ fun CreatePlaylistSheet(
             }
         }
     }
+    pendingCover?.let { source ->
+        VzCoverEditor(source, onDismiss = { pendingCover = null }, onConfirm = { cropped ->
+            cover = cropped
+            pendingCover = null
+        })
+    }
+
 }

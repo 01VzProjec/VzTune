@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,14 +98,16 @@ fun MediaListOptionsSheet(
     onRenameLocalPlaylist: (String) -> Unit,
     onChangeLocalPlaylistCover: (Uri) -> Unit,
     onOpenChannel: () -> Unit = {},
+    onRestoreLocalPlaylistCover: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf(state.title) }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { onChangeLocalPlaylistCover(it) }
+    var pendingCover by remember { mutableStateOf<Uri?>(null) }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) pendingCover = uri
     }
 
     val isYouTubePlaylist = state.isYouTubePlaylistOrigin
@@ -170,6 +173,14 @@ fun MediaListOptionsSheet(
             },
             containerColor = SheetContainerColor,
         )
+    }
+
+    pendingCover?.let { source ->
+        VzCoverEditor(source, onDismiss = { pendingCover = null }, onConfirm = { cropped ->
+            pendingCover = null
+            onChangeLocalPlaylistCover(cropped)
+            onDismiss()
+        })
     }
 
     ModalBottomSheet(
@@ -316,8 +327,15 @@ fun MediaListOptionsSheet(
                     icon = VzIcons.Album,
                     label = "Trocar capa",
                     subtitle = "Escolher uma foto da galeria",
-                    onClick = { coverPicker.launch("image/*") },
+                    onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 )
+                if (onRestoreLocalPlaylistCover != null) {
+                    MediaListSheetRow(
+                        icon = VzIcons.Album,
+                        label = "Usar capa automática",
+                        onClick = { onRestoreLocalPlaylistCover(); onDismiss() },
+                    )
+                }
                 MediaListSheetRow(
                     icon = VzIcons.DeleteFilled,
                     iconTint = Color(0xFFF87171),

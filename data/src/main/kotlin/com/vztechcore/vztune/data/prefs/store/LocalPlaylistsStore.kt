@@ -6,6 +6,7 @@ import com.vztechcore.vztune.data.prefs.models.LocalPlaylist
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,6 +15,7 @@ import javax.inject.Singleton
 @Singleton
 class LocalPlaylistsStore @Inject constructor(
     @ApplicationContext context: Context,
+    private val coverStorage: PlaylistCoverStorage,
 ) : JsonListStore<LocalPlaylist>(
     context = context,
     storeName = "vztune_local_playlists",
@@ -40,15 +42,13 @@ class LocalPlaylistsStore @Inject constructor(
         }
     }
 
-    /** Assigns a randomly sorted background color token when the playlist has no custom cover. */
-    suspend fun ensureRandomDefaultCover(playlistId: String) {
-        val token = randomDefaultCoverToken()
+    /** Upgrade only missing/legacy automatic covers; never replace a picked photo. */
+    suspend fun ensureEclipseCover(playlistId: String, logoRes: Int) {
+        val current = playlist(playlistId).first() ?: return
+        if (!needsGeneratedCover(current.coverPath)) return
+        val generated = coverStorage.saveDefault(playlistId, logoRes) ?: return
         update(playlistId) { playlist ->
-            if (playlist.coverPath.isNullOrBlank()) {
-                playlist.copy(coverPath = token)
-            } else {
-                playlist
-            }
+            if (needsGeneratedCover(playlist.coverPath)) playlist.copy(coverPath = generated) else playlist
         }
     }
 
@@ -68,6 +68,9 @@ class LocalPlaylistsStore @Inject constructor(
 
     companion object {
         const val DEFAULT_COLOR_PREFIX = "vz_color:"
+
+        fun needsGeneratedCover(path: String?): Boolean =
+            path.isNullOrBlank() || path.startsWith(DEFAULT_COLOR_PREFIX)
         private val DEFAULT_COLOR_IDS = listOf(
             "BLUE",
             "BLACK",

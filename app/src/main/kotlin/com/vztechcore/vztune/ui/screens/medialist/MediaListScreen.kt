@@ -80,6 +80,7 @@ fun MediaListScreen(
     onDeleteLocalPlaylist: () -> Unit = {},
     onRenameLocalPlaylist: (String) -> Unit = {},
     onChangeLocalPlaylistCover: (Uri) -> Unit = {},
+    onRestoreLocalPlaylistCover: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -223,6 +224,7 @@ fun MediaListScreen(
             onDeleteLocalPlaylist = onDeleteLocalPlaylist,
             onRenameLocalPlaylist = onRenameLocalPlaylist,
             onChangeLocalPlaylistCover = onChangeLocalPlaylistCover,
+            onRestoreLocalPlaylistCover = onRestoreLocalPlaylistCover,
         )
     }
 

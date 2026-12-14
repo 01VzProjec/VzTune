@@ -26,7 +26,6 @@ import com.vztechcore.vztune.data.music.MusicRepository
 import com.vztechcore.vztune.ui.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,8 +35,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
-import java.io.FileOutputStream
 import javax.inject.Inject
 
 @HiltViewModel
@@ -51,6 +48,7 @@ class MediaListViewModel @Inject constructor(
     private val store: MediaListPreferencesStore,
     private val favoritesStore: FavoritePlaylistsStore,
     private val localStore: LocalPlaylistsStore,
+    private val coverStorage: com.vztechcore.vztune.data.prefs.store.PlaylistCoverStorage,
     private val downloadedPlaylistsStore: DownloadedPlaylistsStore,
 ) : ViewModel() {
 
@@ -96,7 +94,7 @@ class MediaListViewModel @Inject constructor(
 
     private fun observeLocalPlaylist() {
         viewModelScope.launch {
-            localStore.ensureRandomDefaultCover(route.id)
+            localStore.ensureEclipseCover(route.id, com.vztechcore.vztune.R.drawable.app_icon)
             localStore.playlist(route.id).collect { playlist ->
                 _uiState.update {
                     if (playlist == null) {
@@ -527,30 +525,21 @@ private fun loadContent() {
         }
     }
 
+    fun onRestoreLocalPlaylistCover() {
+        if (!_uiState.value.isLocal) return
+        viewModelScope.launch {
+            val saved = coverStorage.saveDefault(route.id, com.vztechcore.vztune.R.drawable.app_icon)
+            if (saved != null) localStore.updateCover(route.id, saved)
+            else android.widget.Toast.makeText(context, "Não foi possível gerar a capa.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun onChangeLocalPlaylistCover(coverUri: Uri) {
         if (!_uiState.value.isLocal) return
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val coversDir = File(context.filesDir, "playlist_covers").apply {
-                    if (!exists()) mkdirs()
-                }
-                val safeId = route.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                val destFile = File(coversDir, "${safeId}_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(coverUri)?.use { input ->
-                    FileOutputStream(destFile).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                if (destFile.exists() && destFile.length() > 0L) {
-                    _uiState.value.thumbnailUrl?.let { oldPath ->
-                        val oldFile = File(oldPath)
-                        if (oldFile.exists() && oldFile.parentFile == coversDir) {
-                            runCatching { oldFile.delete() }
-                        }
-                    }
-                    localStore.updateCover(route.id, destFile.absolutePath)
-                }
-            }
+        viewModelScope.launch {
+            val saved = coverStorage.save(route.id, coverUri)
+            if (saved != null) localStore.updateCover(route.id, saved)
+            else android.widget.Toast.makeText(context, "Não foi possível salvar a capa.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

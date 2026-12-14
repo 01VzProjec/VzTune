@@ -71,10 +71,11 @@ internal fun MediaListExpandedHeader(
             Modifier
                 .fillMaxWidth()
                 .height(320.dp)
+                .background(Color.Black)
         ) {
             // Holder 1:1 por baixo da capa da playlist/album: aparece enquanto
             // a capa carrega/falha, no lugar do vazio.
-            Image(
+            if (!state.isLocal || state.thumbnailUrl.isNullOrBlank() || PlaylistCoverPalette.isDefaultColorToken(state.thumbnailUrl)) Image(
                 painter = painterResource(R.drawable.holder),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -86,7 +87,8 @@ internal fun MediaListExpandedHeader(
                     AsyncImage(
                         model = state.thumbnailUrl,
                         contentDescription = state.title,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

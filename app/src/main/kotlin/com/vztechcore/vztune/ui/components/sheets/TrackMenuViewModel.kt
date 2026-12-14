@@ -8,6 +8,7 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.download.TrackDownloadItem
 import com.vztechcore.vztune.data.download.TrackDownloader
 import com.vztechcore.vztune.data.player.PlayerController
+import com.vztechcore.vztune.R
 import android.net.Uri
 import com.vztechcore.vztune.data.prefs.models.LocalPlaylist
 import com.vztechcore.vztune.data.prefs.models.newLocalPlaylistId
@@ -115,7 +116,9 @@ class TrackMenuViewModel @Inject constructor(
             val clean = name.trim()
             if (clean.isBlank()) return@launch
             val id = newLocalPlaylistId()
-            val coverPath = coverUri?.let { coverStorage.save(id, it) }
+            val coverPath = if (coverUri == null) coverStorage.saveDefault(id, R.drawable.app_icon)
+                else coverStorage.save(id, coverUri)
+            if (coverPath == null) return@launch
             localPlaylistsStore.addFirst(LocalPlaylist(id = id, name = clean, coverPath = coverPath))
             localPlaylistsStore.addTrack(id, track)
         }

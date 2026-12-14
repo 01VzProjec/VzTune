@@ -46,7 +46,7 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.AddPhotoAlternate
 
-private val SheetBackground = Color.Black
+private val SheetBackground = Color(0xFF121829)
 private val AccentBlue = Color(0xFF60A5FA)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,7 +134,7 @@ fun CreatePlaylistSheet(
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Sem foto, o VzTube cria uma capa Eclipse para a sua playlist.",
+                text = "Sem foto, o VzTube gera uma capa automática para a sua playlist.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.5f),
             )

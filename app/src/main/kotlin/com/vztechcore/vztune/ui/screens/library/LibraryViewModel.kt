@@ -79,7 +79,10 @@ class LibraryViewModel @Inject constructor(
             selectedTab = base.tab,
             recentTracks = base.recent,
             myPlaylists = base.mine.map { it.toItem() },
-            favoritePlaylists = base.favorites.map { it.toItem() },
+            favoritePlaylists = base.favorites.mapNotNull { favorite ->
+                if (favorite.id.startsWith("local:")) base.mine.firstOrNull { it.id == favorite.id }?.toItem()
+                else favorite.toItem()
+            },
             downloadedPlaylists = visibleDownloaded.map { it.toItem() },
         )
     }

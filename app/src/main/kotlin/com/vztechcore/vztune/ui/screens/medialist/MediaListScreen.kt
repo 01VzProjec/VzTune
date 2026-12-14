@@ -82,7 +82,15 @@ fun MediaListScreen(
     onChangeLocalPlaylistCover: (Uri) -> Unit = {},
     onRestoreLocalPlaylistCover: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRemoveLocalTracks: (Set<String>) -> Unit = {},
 ) {
+    var editing by androidx.compose.runtime.saveable.rememberSaveable(state.listId) { mutableStateOf(false) }
+    if (state.isLocal && editing) {
+        LocalPlaylistEditor(state, onExit = { editing = false }, onRename = onRenameLocalPlaylist,
+            onChangeCover = onChangeLocalPlaylistCover, onRestoreCover = onRestoreLocalPlaylistCover,
+            onRemoveTracks = onRemoveLocalTracks, modifier = modifier)
+        return
+    }
     val listState = rememberLazyListState()
     val nowPlaying = LocalNowPlaying.current
     val downloadedKeys = LocalDownloadedKeys.current
@@ -222,9 +230,10 @@ fun MediaListScreen(
             onOpenArtistByName = onOpenArtistByName,
             onOpenChannel = onOpenArtist,
             onDeleteLocalPlaylist = onDeleteLocalPlaylist,
-            onRenameLocalPlaylist = onRenameLocalPlaylist,
-            onChangeLocalPlaylistCover = onChangeLocalPlaylistCover,
-            onRestoreLocalPlaylistCover = onRestoreLocalPlaylistCover,
+            onEditLocalPlaylist = {
+                onTabSelected(MediaListTab.ALL)
+                editing = true
+            },
         )
     }
 

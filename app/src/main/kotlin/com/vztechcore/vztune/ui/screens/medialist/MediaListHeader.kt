@@ -24,6 +24,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.vztechcore.vztune.R
 import com.vztechcore.vztune.core.domain.search.SortOrder
 import com.vztechcore.vztune.ui.components.player.DefaultPlaylistCover
@@ -60,8 +70,10 @@ internal fun MediaListExpandedHeader(
     onFavoriteClick: () -> Unit,
     onArtistClick: (() -> Unit)? = null,
 ) {
-    // Sem camaleao - fade sempre pra preto AMOLED
+    // O tom da capa fica no topo; a transição termina em preto AMOLED.
     val chameleonBase = Color.Black
+    val thumbnail = state.thumbnailUrl?.takeUnless { PlaylistCoverPalette.isDefaultColorToken(it) }
+    val backdrop = rememberPlaylistBackdrop(thumbnail)
 
     Column(
         Modifier.fillMaxWidth(),
@@ -71,11 +83,11 @@ internal fun MediaListExpandedHeader(
             Modifier
                 .fillMaxWidth()
                 .height(320.dp)
-                .background(Color.Black)
+                .background(backdrop)
         ) {
             // Holder 1:1 por baixo da capa da playlist/album: aparece enquanto
             // a capa carrega/falha, no lugar do vazio.
-            if (!state.isLocal || state.thumbnailUrl.isNullOrBlank() || PlaylistCoverPalette.isDefaultColorToken(state.thumbnailUrl)) Image(
+            if (thumbnail.isNullOrBlank()) Image(
                 painter = painterResource(R.drawable.holder),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -106,7 +118,8 @@ internal fun MediaListExpandedHeader(
                     AsyncImage(
                         model = state.thumbnailUrl,
                         contentDescription = state.title,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -417,4 +430,44 @@ internal fun MediaListCollapsedHeader(
             }
         }
     }
+}
+
+@Composable
+private fun rememberPlaylistBackdrop(url: String?): Color {
+    val context = LocalContext.current
+    val result by produceState<Pair<String, Color>?>(null, url) {
+        value = null
+        if (url.isNullOrBlank()) return@produceState
+        try {
+            val request = ImageRequest.Builder(context).data(url).size(48, 48).scale(coil.size.Scale.FIT).allowHardware(false).build()
+            val image = context.imageLoader.execute(request) as? SuccessResult ?: return@produceState
+            val bitmap = (image.drawable as? BitmapDrawable)?.bitmap ?: return@produceState
+            val color = withContext(Dispatchers.Default) {
+                val bins = IntArray(512)
+                val reds = IntArray(512)
+                val greens = IntArray(512)
+                val blues = IntArray(512)
+                val step = (maxOf(bitmap.width, bitmap.height) / 48).coerceAtLeast(1)
+                for (y in 0 until bitmap.height step step) for (x in 0 until bitmap.width step step) {
+                    val pixel = bitmap.getPixel(x, y)
+                    if (android.graphics.Color.alpha(pixel) < 160) continue
+                    val r = android.graphics.Color.red(pixel)
+                    val g = android.graphics.Color.green(pixel)
+                    val b = android.graphics.Color.blue(pixel)
+                    val bin = ((r shr 5) shl 6) or ((g shr 5) shl 3) or (b shr 5)
+                    bins[bin]++
+                    reds[bin] += r; greens[bin] += g; blues[bin] += b
+                }
+                val best = bins.indices.maxByOrNull { bins[it] } ?: 0
+                val count = bins[best]
+                if (count == 0) Color.Black else Color(
+                    (reds[best] * .64f / count).toInt(),
+                    (greens[best] * .64f / count).toInt(),
+                    (blues[best] * .64f / count).toInt(),
+                )
+            }
+            value = url to color
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
+    return result?.takeIf { it.first == url }?.second ?: Color.Black
 }

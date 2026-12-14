@@ -1,10 +1,6 @@
 package com.vztechcore.vztune.ui.components.sheets
 
 import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,12 +44,12 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.AddToQueue
 import com.vztechcore.vztune.ui.icons.actions.DeleteFilled
+import com.vztechcore.vztune.ui.icons.actions.Edit
 import com.vztechcore.vztune.ui.icons.actions.FavoriteFilled
 import com.vztechcore.vztune.ui.icons.actions.FavoriteOutline
 import com.vztechcore.vztune.ui.icons.actions.Person
 import com.vztechcore.vztune.ui.icons.actions.PlayNext
 import com.vztechcore.vztune.ui.icons.actions.Share
-import com.vztechcore.vztune.ui.icons.media.Album
 import com.vztechcore.vztune.ui.icons.media.Artist
 import com.vztechcore.vztune.ui.icons.media.Download
 import com.vztechcore.vztune.ui.icons.media.DownloadDone
@@ -95,25 +89,21 @@ fun MediaListOptionsSheet(
     onOpenDownloadsScreen: () -> Unit,
     onOpenArtistByName: (String) -> Unit,
     onDeleteLocalPlaylist: () -> Unit,
-    onRenameLocalPlaylist: (String) -> Unit,
-    onChangeLocalPlaylistCover: (Uri) -> Unit,
+    onEditLocalPlaylist: () -> Unit,
     onOpenChannel: () -> Unit = {},
-    onRestoreLocalPlaylistCover: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showRename by remember { mutableStateOf(false) }
-    var renameText by remember { mutableStateOf(state.title) }
-    var pendingCover by remember { mutableStateOf<Uri?>(null) }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) pendingCover = uri
-    }
-
     val isYouTubePlaylist = state.isYouTubePlaylistOrigin
     val trackCount = state.originalTrackCount?.takeIf { it > 0 } ?: state.allTracks.size
     val ownerName = state.owner?.takeIf { it.isNotBlank() }
     val shareText = when {
+        state.isLocal -> buildString {
+            appendLine(state.title)
+            state.allTracks.take(500).forEach { appendLine("${it.title} · ${it.artist}") }
+            if (state.allTracks.size > 500) appendLine("+ ${state.allTracks.size - 500} faixas")
+        }.trim()
         state.isAlbum -> "https://music.youtube.com/browse/${state.listId}"
         isYouTubePlaylist -> "https://www.youtube.com/playlist?list=${state.listId}"
         else -> "https://music.youtube.com/playlist?list=${state.listId}"
@@ -137,52 +127,6 @@ fun MediaListOptionsSheet(
             containerColor = SheetContainerColor,
         )
     }
-    if (showRename) {
-        AlertDialog(
-            onDismissRequest = { showRename = false },
-            title = { Text(text = "Renomear playlist", color = Color.White) },
-            text = {
-                TextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.White.copy(alpha = 0.08f),
-                        unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = Color.White,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val clean = renameText.trim()
-                    showRename = false
-                    if (clean.isNotBlank()) { onDismiss(); onRenameLocalPlaylist(clean) }
-                }) {
-                    Text(text = "Salvar", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRename = false }) {
-                    Text(text = "Cancelar", color = Color.White)
-                }
-            },
-            containerColor = SheetContainerColor,
-        )
-    }
-
-    pendingCover?.let { source ->
-        VzCoverEditor(source, onDismiss = { pendingCover = null }, onConfirm = { cropped ->
-            pendingCover = null
-            onChangeLocalPlaylistCover(cropped)
-            onDismiss()
-        })
-    }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -251,7 +195,9 @@ fun MediaListOptionsSheet(
             MediaListSheetRow(
                 icon = if (state.isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
                 iconTint = if (state.isFavorite) Color(0xFFEC4899) else Color.White,
-                label = if (state.isFavorite) "Remover da biblioteca" else "Salvar na biblioteca",
+                label = if (state.isLocal) {
+                    if (state.isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos"
+                } else if (state.isFavorite) "Remover da biblioteca" else "Salvar na biblioteca",
                 onClick = { onDismiss(); onToggleFavorite() },
             )
             // 2. Reproduzir a seguir
@@ -264,7 +210,7 @@ fun MediaListOptionsSheet(
             // 3. Adicionar a fila
             MediaListSheetRow(
                 icon = VzIcons.AddToQueue,
-                label = "Adicionar a fila",
+                label = "Adicionar à fila",
                 subtitle = "Toca no final da fila",
                 onClick = { onDismiss(); onAddToQueueAll() },
             )
@@ -293,7 +239,7 @@ fun MediaListOptionsSheet(
                 )
             }
             // 5. Ir para a pagina do canal / artista
-            if (!ownerName.isNullOrBlank() || !state.artistId.isNullOrBlank()) {
+            if (!state.isLocal && (!ownerName.isNullOrBlank() || !state.artistId.isNullOrBlank())) {
                 MediaListSheetRow(
                     icon = if (isYouTubePlaylist) VzIcons.Person else VzIcons.Artist,
                     label = if (isYouTubePlaylist) "Ir para a página do canal" else "Ir para a página do artista",
@@ -301,11 +247,17 @@ fun MediaListOptionsSheet(
                     onClick = { onDismiss(); onOpenChannel() },
                 )
             }
-            // 6. Compartilhar
+            if (state.isLocal) {
+                MediaListSheetRow(icon = VzIcons.Edit, label = "Editar playlist",
+                    onClick = { onDismiss(); onEditLocalPlaylist() })
+                MediaListSheetRow(icon = VzIcons.DeleteFilled, iconTint = Color(0xFFF87171),
+                    label = "Excluir playlist", onClick = { showDeleteConfirm = true })
+            }
+            // Compartilhar fica por ultimo.
             MediaListSheetRow(
                 icon = VzIcons.Share,
                 label = "Compartilhar",
-                subtitle = if (state.isAlbum) "Enviar o link do álbum" else "Enviar o link da playlist",
+                subtitle = if (state.isLocal) "Enviar a lista de faixas" else if (state.isAlbum) "Enviar o link do álbum" else "Enviar o link da playlist",
                 onClick = {
                     onDismiss()
                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -316,33 +268,7 @@ fun MediaListOptionsSheet(
                 },
             )
 
-            // Playlist local: gerenciar.
-            if (state.isLocal) {
-                MediaListSheetRow(
-                    icon = null,
-                    label = "Renomear playlist",
-                    onClick = { renameText = state.title; showRename = true },
-                )
-                MediaListSheetRow(
-                    icon = VzIcons.Album,
-                    label = "Trocar capa",
-                    subtitle = "Escolher uma foto da galeria",
-                    onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                )
-                if (onRestoreLocalPlaylistCover != null) {
-                    MediaListSheetRow(
-                        icon = VzIcons.Album,
-                        label = "Usar capa automática",
-                        onClick = { onRestoreLocalPlaylistCover(); onDismiss() },
-                    )
-                }
-                MediaListSheetRow(
-                    icon = VzIcons.DeleteFilled,
-                    iconTint = Color(0xFFF87171),
-                    label = "Excluir playlist",
-                    onClick = { showDeleteConfirm = true },
-                )
-            }
+
         }
     }
 }

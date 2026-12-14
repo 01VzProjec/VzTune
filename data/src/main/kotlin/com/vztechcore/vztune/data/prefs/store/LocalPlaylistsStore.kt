@@ -61,6 +61,11 @@ class LocalPlaylistsStore @Inject constructor(
         }
     }
 
+    suspend fun removeTracks(playlistId: String, keys: Set<String>) {
+        if (keys.isEmpty()) return
+        update(playlistId) { playlist -> playlist.copy(tracks = playlist.tracks.filterNot { it.key in keys }) }
+    }
+
     suspend fun removeTrack(playlistId: String, track: Track) {
         val key = StoredTrack.from(track).key
         update(playlistId) { playlist -> playlist.copy(tracks = playlist.tracks.filterNot { it.key == key }) }
@@ -70,7 +75,9 @@ class LocalPlaylistsStore @Inject constructor(
         const val DEFAULT_COLOR_PREFIX = "vz_color:"
 
         fun needsGeneratedCover(path: String?): Boolean =
-            path.isNullOrBlank() || path.startsWith(DEFAULT_COLOR_PREFIX)
+            path.isNullOrBlank() || path.startsWith(DEFAULT_COLOR_PREFIX) ||
+                path.substringAfterLast('/').let { it.startsWith("eclipse_") && it.endsWith(".jpg") } &&
+                (path.startsWith("file:") || path.startsWith("/")) && "/playlist_covers/" in path
         private val DEFAULT_COLOR_IDS = listOf(
             "BLUE",
             "BLACK",

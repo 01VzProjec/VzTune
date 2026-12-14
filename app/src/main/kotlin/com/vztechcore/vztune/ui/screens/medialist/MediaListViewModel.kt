@@ -512,8 +512,15 @@ private fun loadContent() {
         if (!_uiState.value.isLocal) return
         viewModelScope.launch {
             localStore.remove(route.id)
+            favoritesStore.remove(route.id)
+            downloadedPlaylistsStore.remove(route.id)
             _navigationEvent.emit(NavigationEvent.CloseScreen)
         }
+    }
+
+    fun onRemoveLocalTracks(keys: Set<String>) {
+        if (!_uiState.value.isLocal || keys.isEmpty()) return
+        viewModelScope.launch { localStore.removeTracks(route.id, keys) }
     }
 
     fun onRenameLocalPlaylist(newTitle: String) {

@@ -63,7 +63,7 @@ import com.vztechcore.vztune.ui.icons.media.Groups
 import com.vztechcore.vztune.ui.icons.media.PlaylistAdd
 
 import com.vztechcore.vztune.ui.icons.media.Radio
-import com.vztechcore.vztune.ui.screens.library.CreatePlaylistSheet
+import com.vztechcore.vztune.ui.screens.library.PlaylistDetailsSheet
 
 
 private val SheetContainerColor = Color(0xFF121829)
@@ -108,6 +108,7 @@ fun TrackOptionsSheet(
     onOpenChannelForTrack: (Track) -> Unit = {},
     onStartRadio: (Track) -> Unit = {},
     onTrackInfo: (Track) -> Unit,
+    onCreatePlaylistWithDescription: ((String, Uri?, Track, String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -143,10 +144,11 @@ fun TrackOptionsSheet(
     // Criar playlist abre POR CIMA do seletor (o seletor continua la atras).
     // Ao confirmar, a playlist nova ja nasce COM a faixa dentro e aparece com check.
     if (showCreatePlaylist) {
-        CreatePlaylistSheet(
+        PlaylistDetailsSheet(
             onDismiss = { showCreatePlaylist = false },
-            onConfirm = { name, cover ->
-                onCreatePlaylist(name, cover, track)
+            onSave = { name, cover, description, _ ->
+                if (onCreatePlaylistWithDescription != null) onCreatePlaylistWithDescription(name, cover, track, description)
+                else onCreatePlaylist(name, cover, track)
                 showCreatePlaylist = false
             },
         )
@@ -521,7 +523,7 @@ private fun SheetDownloadProgressRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlaylistPickerSheet(
+internal fun PlaylistPickerSheet(
     title: String = "Adicionar à playlist",
     playlists: List<LocalPlaylist>,
     track: Track,
@@ -529,6 +531,7 @@ private fun PlaylistPickerSheet(
     onRemove: (LocalPlaylist) -> Unit,
     onCreateClick: () -> Unit,
     onDismiss: () -> Unit,
+    batchKeys: Set<String>? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val trackKey = remember(track) { StoredTrack.from(track).key }
@@ -577,7 +580,7 @@ private fun PlaylistPickerSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Criar e adicionar esta faixa",
+                            text = if (batchKeys == null) "Criar e adicionar esta faixa" else "Criar e adicionar a seleção",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.5f),
                             maxLines = 1,
@@ -597,11 +600,15 @@ private fun PlaylistPickerSheet(
                 }
             } else {
                 items(playlists, key = { it.id }) { playlist ->
-                    val containsTrack = playlist.tracks.any { it.key == trackKey }
+                    val keys = playlist.tracks.map { it.key }.toSet()
+                    val containsTrack = batchKeys?.all { it in keys } ?: (trackKey in keys)
                     PlaylistPickerRow(
                         playlist = playlist,
                         containsTrack = containsTrack,
-                        onClick = { if (containsTrack) onRemove(playlist) else onPick(playlist) },
+                        onClick = {
+                            if (!containsTrack) onPick(playlist)
+                            else if (batchKeys == null) onRemove(playlist)
+                        },
                     )
                 }
             }

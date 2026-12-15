@@ -74,6 +74,7 @@ fun SearchScreen(
     onOpenChannelForTrack: (Track) -> Unit = {},
     onTrackInfoClick: (Track) -> Unit = {},
     modifier: Modifier = Modifier,
+    onCreatePlaylistWithDescription: ((String, Uri?, Track, String?) -> Unit)? = null,
 ) {
     var playlistFilter by remember { mutableStateOf(PlaylistFilterType.ALL) }
     var selectedTrackForMenu by remember { mutableStateOf<Track?>(null) }
@@ -99,6 +100,7 @@ fun SearchScreen(
             onAddToPlaylist = onAddToPlaylist,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
             onCreatePlaylist = onCreatePlaylist,
+            onCreatePlaylistWithDescription = onCreatePlaylistWithDescription,
             onPlayNext = onPlayNextClick,
             onAddToQueue = onAddToQueueClick,
             onDownload = onDownloadTrack,

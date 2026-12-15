@@ -1,5 +1,8 @@
 package com.vztechcore.vztune.ui.components.sheets
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.text.font.FontWeight
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
@@ -62,14 +65,17 @@ internal fun VzCoverEditor(source: Uri, onDismiss: () -> Unit, onConfirm: (Uri) 
     }
     val bmp = image
     Dialog(onDismissRequest = { if (!saving) onDismiss() }, properties = DialogProperties(
-        usePlatformDefaultWidth = false, dismissOnClickOutside = false, dismissOnBackPress = !saving,
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false, dismissOnBackPress = !saving,
     )) {
-        Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding().padding(12.dp)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF292929)).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(enabled = !saving, onClick = onDismiss) { Text("Cancelar") }
+                TextButton(enabled = !saving, onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = .75f))) { Text("Cancelar") }
                 Text("Editar capa", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                TextButton(enabled = !saving && bmp != null, onClick = {
-                    val selected = bmp ?: return@TextButton
+                Button(enabled = !saving && bmp != null, colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF60A5FA), contentColor = Color(0xFF0A0F1E),
+                    disabledContainerColor = Color.White.copy(alpha = .12f), disabledContentColor = Color.White.copy(alpha = .4f),
+                ), onClick = {
+                    val selected = bmp ?: return@Button
                     val crop = cropRect(selected, center, zoom)
                     saving = true
                     saveFailed = false
@@ -78,9 +84,9 @@ internal fun VzCoverEditor(source: Uri, onDismiss: () -> Unit, onConfirm: (Uri) 
                         saving = false
                         if (saved != null) onConfirm(saved) else saveFailed = true
                     }
-                }) { Text(if (saving) "Salvando…" else "Concluir") }
+                }) { Text(if (saving) "Salvando…" else "Concluir", fontWeight = FontWeight.Bold) }
             }
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
                 when {
                     failed -> Text("Não foi possível abrir esta imagem.", color = Color.White)
                     bmp == null -> CircularProgressIndicator()
@@ -113,7 +119,7 @@ internal fun VzCoverEditor(source: Uri, onDismiss: () -> Unit, onConfirm: (Uri) 
                                 canvas.nativeCanvas.drawBitmap(bmp, null,
                                     RectF(imageLeft, imageTop, imageLeft + bmp.width * scale, imageTop + bmp.height * scale), paint)
                             }
-                            val shade = Color.Black.copy(alpha = .72f)
+                            val shade = Color(0xFF292929).copy(alpha = .80f)
                             drawRect(shade, size = Size(size.width, top))
                             drawRect(shade, Offset(0f, top + side), Size(size.width, top))
                             drawRect(shade, Offset(0f, top), Size(left, side))
@@ -131,7 +137,8 @@ internal fun VzCoverEditor(source: Uri, onDismiss: () -> Unit, onConfirm: (Uri) 
                     Slider(value = zoom, onValueChange = { value ->
                         center = constrainedCenter(bmp, center, value)
                         zoom = value
-                    }, modifier = Modifier.weight(1f), enabled = !saving, valueRange = 1f..MAX_ZOOM)
+                    }, modifier = Modifier.weight(1f), enabled = !saving, valueRange = 1f..MAX_ZOOM,
+                        colors = SliderDefaults.colors(thumbColor = Color(0xFF60A5FA), activeTrackColor = Color(0xFF60A5FA)))
                     TextButton(enabled = !saving, onClick = { zoom = 1f; center = Offset(.5f, .5f) }) { Text("Restaurar") }
                 }
             }

@@ -1,5 +1,7 @@
 package com.vztechcore.vztune.ui.screens.library
 
+import com.vztechcore.vztune.data.prefs.models.isLocalPlaylistId
+
 import com.vztechcore.vztune.R
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -70,10 +72,9 @@ class LibraryViewModel @Inject constructor(
         baseState,
         downloadedState,
     ) { base, dl ->
-        // Somente listas com a composicao conhecida e todos os arquivos presentes.
-        // trackKeys vazio = registro antigo sem keys -> mostra mesmo assim.
+        // Playlists criadas no app ficam em Suas playlists, sem apagar as faixas.
         val visibleDownloaded = dl.downloaded.filter { item ->
-            item.trackKeys.isNotEmpty() && item.trackKeys.all { it in dl.downloadedKeys }
+            !isLocalPlaylistId(item.id) && item.trackKeys.isNotEmpty() && item.trackKeys.all { it in dl.downloadedKeys }
         }
         LibraryUiState(
             selectedTab = base.tab,
@@ -140,13 +141,15 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    fun createPlaylist(name: String, coverUri: Uri?) {
+    fun createPlaylist(name: String, coverUri: Uri?) = createPlaylist(name, coverUri, null)
+
+    fun createPlaylist(name: String, coverUri: Uri?, description: String?) {
         viewModelScope.launch {
             val id = newLocalPlaylistId()
             val coverPath = if (coverUri == null) coverStorage.saveDefault(id, R.drawable.app_icon)
                 else coverStorage.save(id, coverUri)
             if (coverPath == null) return@launch
-            localStore.addFirst(LocalPlaylist(id = id, name = name.trim(), coverPath = coverPath))
+            localStore.addFirst(LocalPlaylist(id = id, name = name.trim(), coverPath = coverPath, description = description))
         }
     }
 

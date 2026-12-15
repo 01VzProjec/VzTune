@@ -1,5 +1,9 @@
 package com.vztechcore.vztune.ui.screens.medialist
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import com.vztechcore.vztune.ui.screens.library.PlaylistDetailsSheet
+
 import android.net.Uri
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -83,14 +87,21 @@ fun MediaListScreen(
     onRestoreLocalPlaylistCover: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onRemoveLocalTracks: (Set<String>) -> Unit = {},
+    playlistActions: MediaListViewModel? = null,
 ) {
-    var editing by androidx.compose.runtime.saveable.rememberSaveable(state.listId) { mutableStateOf(false) }
-    if (state.isLocal && editing) {
-        LocalPlaylistEditor(state, onExit = { editing = false }, onRename = onRenameLocalPlaylist,
-            onChangeCover = onChangeLocalPlaylistCover, onRestoreCover = onRestoreLocalPlaylistCover,
-            onRemoveTracks = onRemoveLocalTracks, modifier = modifier)
-        return
+    var editingDetails by remember(state.listId) { mutableStateOf(false) }
+    var selected by remember(state.listId) { mutableStateOf(emptySet<String>()) }
+    var pendingRemove by remember(state.listId) { mutableStateOf(emptySet<String>()) }
+    var showBatchPicker by remember(state.listId) { mutableStateOf(false) }
+    val selectable = state.isLocal && state.selectedTab == MediaListTab.ALL && playlistActions != null
+    val availableKeys = remember(state.allTracks) { state.allTracks.map { StoredTrack.from(it).key }.toSet() }
+    val activeSelection = if (selectable) selected intersect availableKeys else emptySet()
+    val selecting = activeSelection.isNotEmpty()
+    val selectTab: (MediaListTab) -> Unit = { tab ->
+        if (tab != MediaListTab.ALL) selected = emptySet()
+        onTabSelected(tab)
     }
+    BackHandler(enabled = selecting) { selected = emptySet() }
     val listState = rememberLazyListState()
     val nowPlaying = LocalNowPlaying.current
     val downloadedKeys = LocalDownloadedKeys.current
@@ -169,7 +180,7 @@ fun MediaListScreen(
         }
     }
 
-    val canReorder = !state.isAlbum && state.sortOrder == SortOrder.MANUAL && state.selectedTab == MediaListTab.ALL
+    val canReorder = !selecting && !state.isAlbum && state.sortOrder == SortOrder.MANUAL && state.selectedTab == MediaListTab.ALL
 
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
         if (!canReorder) return@rememberReorderableLazyListState
@@ -230,98 +241,127 @@ fun MediaListScreen(
             onOpenArtistByName = onOpenArtistByName,
             onOpenChannel = onOpenArtist,
             onDeleteLocalPlaylist = onDeleteLocalPlaylist,
-            onEditLocalPlaylist = {
-                onTabSelected(MediaListTab.ALL)
-                editing = true
-            },
+            onEditLocalPlaylist = { if (playlistActions != null) editingDetails = true },
         )
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-    ) {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(bottom = 140.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            item(key = "header") {
-                MediaListExpandedHeader(
-                    state = state,
-                    dominantColor = dominantColor,
-                    allTracksDownloaded = allTracksDownloaded,
-                    onBackClick = onBackClick,
-                    onTabSelected = onTabSelected,
-                    onPlayAllClick = onPlayAllClick,
-                    onShuffleClick = onShuffleClick,
-                    onSearchClick = { showSearchOverlay = true },
-                    onMoreClick = { showListOptionsSheet = true },
-                    onSortClick = { showSortSheet = true },
-                    onShuffleToggle = {
-                        if (state.isShuffling) onStopShuffle() else onStartShuffle()
-                    },
-                    onFavoriteClick = onFavoriteClick,
-                    onArtistClick = handleHeaderArtistClick,
-                )
-            }
-
-            when {
-                state.isLoading -> item(key = "loading") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        VzLoading(Modifier.size(160.dp))
-                    }
+    Column(modifier.fillMaxSize().background(Color.Black)) {
+        if (selecting) PlaylistSelectionBar(activeSelection.size,
+            onRemove = { pendingRemove = activeSelection }, onCopy = { showBatchPicker = true },
+            onClose = { selected = emptySet() })
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(bottom = 140.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+            ) {
+                item(key = "header") {
+                    MediaListExpandedHeader(
+                        state = state,
+                        dominantColor = dominantColor,
+                        allTracksDownloaded = allTracksDownloaded,
+                        onBackClick = onBackClick,
+                        onTabSelected = selectTab,
+                        onPlayAllClick = onPlayAllClick,
+                        onShuffleClick = onShuffleClick,
+                        onSearchClick = { showSearchOverlay = true },
+                        onMoreClick = { showListOptionsSheet = true },
+                        onSortClick = { showSortSheet = true },
+                        onShuffleToggle = {
+                            if (state.isShuffling) onStopShuffle() else onStartShuffle()
+                        },
+                        onFavoriteClick = onFavoriteClick,
+                        onArtistClick = handleHeaderArtistClick,
+                    )
                 }
-                state.errorMessage != null -> item(key = "error") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(state.errorMessage, color = Color.Red)
-                    }
-                }
-                displayedTracks.isEmpty() -> item(key = "empty") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("Nenhuma faixa por aqui.", color = Color.White.copy(alpha = 0.6f))
-                    }
-                }
-                else -> itemsIndexed(
-                    items = displayedTracks,
-                    // Key com índice: mesmo se o InnerTube devolver a mesma faixa 2x, nunca duplica e nunca crasha
-                    key = { index, t -> "${t.source.name}_${t.id}_$index" },
-                ) { index, track ->
-                    val isCurrent = nowPlaying.isCurrent(track.id, track.source)
-                    val isPlaying = isCurrent && nowPlaying.isPlaying
-                    val isPaused = isCurrent && !nowPlaying.isPlaying
 
-                    val useVideoLayout = state.selectedTab == MediaListTab.VIDEOS
+                when {
+                    state.isLoading -> item(key = "loading") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(280.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            VzLoading(Modifier.size(160.dp))
+                        }
+                    }
+                    state.errorMessage != null -> item(key = "error") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(state.errorMessage, color = Color.Red)
+                        }
+                    }
+                    displayedTracks.isEmpty() -> item(key = "empty") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Nenhuma faixa por aqui.", color = Color.White.copy(alpha = 0.6f))
+                        }
+                    }
+                    else -> itemsIndexed(
+                        items = displayedTracks,
+                        // Key com índice: mesmo se o InnerTube devolver a mesma faixa 2x, nunca duplica e nunca crasha
+                        key = { index, t -> "${t.source.name}_${t.id}_$index" },
+                    ) { index, track ->
+                        val isCurrent = nowPlaying.isCurrent(track.id, track.source)
+                        val isPlaying = isCurrent && nowPlaying.isPlaying
+                        val isPaused = isCurrent && !nowPlaying.isPlaying
 
-                    if (useVideoLayout) {
-                        MediaListVideoCard(
-                            track = track,
-                            isPlaying = isPlaying,
-                            isPaused = isPaused,
-                            onClick = { onTrackClick(track) },
-                            onMoreClick = { onTrackInfoClick(track) },
-                        )
-                    } else if (canReorder) {
-                        val itemKey = "${track.source.name}_${track.id}_$index"
-                        ReorderableItem(reorderableState, key = itemKey) { isDragging ->
+                        val useVideoLayout = state.selectedTab == MediaListTab.VIDEOS
+
+                        val selectionKey = StoredTrack.from(track).key
+                        val startSelection: (() -> Unit)? = if (selectable) ({ selected = setOf(selectionKey) }) else null
+                        if (selecting) {
+                            MediaListTrackRow(
+                                track = track, index = null, isPlaying = isPlaying, isPaused = isPaused,
+                                onClick = { selected = if (selectionKey in activeSelection) activeSelection - selectionKey else activeSelection + selectionKey },
+                                onMoreClick = {}, onPlayNext = {}, showDragHandle = false,
+                                dragHandleModifier = Modifier, selection = selectionKey in activeSelection,
+                            )
+                        } else if (useVideoLayout) {
+                            MediaListVideoCard(
+                                track = track,
+                                isPlaying = isPlaying,
+                                isPaused = isPaused,
+                                onClick = { onTrackClick(track) },
+                                onMoreClick = { onTrackInfoClick(track) },
+                            )
+                        } else if (canReorder) {
+                            val itemKey = "${track.source.name}_${track.id}_$index"
+                            ReorderableItem(reorderableState, key = itemKey) { isDragging ->
+                                MediaListTrackRow(
+                                    track = track,
+                                    index = if (state.isAlbum) index + 1 else null,
+                                    isPlaying = isPlaying,
+                                    isPaused = isPaused,
+                                    onClick = { onTrackClick(track) },
+                                    onMoreClick = { onTrackInfoClick(track) },
+                                    onPlayNext = { onPlayNextClick(track) },
+                                    onAddToQueue = { onAddToQueueClick(track) },
+                                    showDragHandle = true,
+                                    dragHandleModifier = Modifier.longPressDraggableHandle(),
+                                    onLongClick = startSelection,
+                                    modifier = Modifier
+                                        .animateItem(
+                                            placementSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium,
+                                            )
+                                        )
+                                        .background(Color.Black.copy(alpha = if (isDragging) 0.5f else 0f)),
+                                )
+                            }
+                        } else {
                             MediaListTrackRow(
                                 track = track,
                                 index = if (state.isAlbum) index + 1 else null,
@@ -330,69 +370,74 @@ fun MediaListScreen(
                                 onClick = { onTrackClick(track) },
                                 onMoreClick = { onTrackInfoClick(track) },
                                 onPlayNext = { onPlayNextClick(track) },
-                                onAddToQueue = { onAddToQueueClick(track) },
-                                showDragHandle = true,
-                                dragHandleModifier = Modifier.longPressDraggableHandle(),
-                                modifier = Modifier
-                                    .animateItem(
-                                        placementSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMedium,
-                                        )
-                                    )
-                                    .background(Color.Black.copy(alpha = if (isDragging) 0.5f else 0f)),
+                                showDragHandle = false,
+                                dragHandleModifier = Modifier,
+                                modifier = Modifier,
+                                onLongClick = startSelection,
                             )
                         }
-                    } else {
-                        MediaListTrackRow(
-                            track = track,
-                            index = if (state.isAlbum) index + 1 else null,
-                            isPlaying = isPlaying,
-                            isPaused = isPaused,
-                            onClick = { onTrackClick(track) },
-                            onMoreClick = { onTrackInfoClick(track) },
-                            onPlayNext = { onPlayNextClick(track) },
-                            showDragHandle = false,
-                            dragHandleModifier = Modifier,
-                            modifier = Modifier,
-                        )
                     }
+                }
+
+                item(key = "footer") {
+                    MediaListFooter(
+                        state = state,
+                        onAlbumClick = onAlbumClick,
+                        onArtistClick = handleHeaderArtistClick,
+                    )
                 }
             }
 
-            item(key = "footer") {
-                MediaListFooter(
-                    state = state,
-                    onAlbumClick = onAlbumClick,
-                    onArtistClick = handleHeaderArtistClick,
+            CollapsedHeaderHost(visible = isCollapsed && !selecting) {
+                MediaListCollapsedHeader(
+                    title = state.title,
+                    thumbnailUrl = collapsedThumbnailUrl,
+                    dominantColor = dominantColor,
+                    onBackClick = onBackClick,
+                    onSearchClick = { showSearchOverlay = true },
+                    onMoreClick = { showListOptionsSheet = true },
+                    showFavorite = state.showFavorite,
+                    isFavorite = state.isFavorite,
+                    onFavoriteClick = onFavoriteClick,
+                )
+            }
+
+            if (showSearchOverlay) {
+                MediaListSearchOverlay(
+                    allTracks = displayedTracks,
+                    isAlbum = state.isAlbum,
+                    onClose = { showSearchOverlay = false },
+                    onTrackClick = onTrackClick,
+                    onPlayNextClick = onPlayNextClick,
+                    onAddToQueueClick = onAddToQueueClick,
+                    onTrackInfoClick = onTrackInfoClick,
                 )
             }
         }
-
-        CollapsedHeaderHost(visible = isCollapsed) {
-            MediaListCollapsedHeader(
-                title = state.title,
-                thumbnailUrl = collapsedThumbnailUrl,
-                dominantColor = dominantColor,
-                onBackClick = onBackClick,
-                onSearchClick = { showSearchOverlay = true },
-                onMoreClick = { showListOptionsSheet = true },
-                showFavorite = state.showFavorite,
-                isFavorite = state.isFavorite,
-                onFavoriteClick = onFavoriteClick,
-            )
-        }
-
-        if (showSearchOverlay) {
-            MediaListSearchOverlay(
-                allTracks = displayedTracks,
-                isAlbum = state.isAlbum,
-                onClose = { showSearchOverlay = false },
-                onTrackClick = onTrackClick,
-                onPlayNextClick = onPlayNextClick,
-                onAddToQueueClick = onAddToQueueClick,
-                onTrackInfoClick = onTrackInfoClick,
-            )
-        }
     }
+    if (pendingRemove.isNotEmpty()) {
+        PlaylistRemoveDialog(pendingRemove.size, onDismiss = { pendingRemove = emptySet() }, onConfirm = {
+            val keys = pendingRemove intersect activeSelection
+            selected = activeSelection - keys
+            pendingRemove = emptySet()
+            if (keys.isNotEmpty()) onRemoveLocalTracks(keys)
+        })
+    }
+    if (playlistActions != null && state.isLocal) {
+        if (editingDetails) PlaylistDetailsSheet(
+            initialName = state.title, initialCover = state.thumbnailUrl,
+            initialDescription = state.description, editing = true,
+            onDismiss = { editingDetails = false },
+            onSave = { name, uri, description, autoCover ->
+                playlistActions.savePlaylistDetails(name, description, uri, autoCover)
+                editingDetails = false
+            },
+        )
+        if (showBatchPicker && selecting) PlaylistBatchPicker(
+            viewModel = playlistActions, sourceId = state.listId,
+            tracks = displayedTracks.filter { StoredTrack.from(it).key in activeSelection },
+            onDismiss = { showBatchPicker = false },
+        )
+    }
+
 }

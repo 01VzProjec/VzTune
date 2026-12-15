@@ -41,6 +41,7 @@ fun LibraryScreen(
     onCreatePlaylist: (String, Uri?) -> Unit,
     modifier: Modifier = Modifier,
     onShortClick: (Track, List<Track>) -> Unit = { _, _ -> },
+    onCreatePlaylistWithDescription: ((String, Uri?, String?) -> Unit)? = null,
 ) {
     var creating by remember { mutableStateOf(false) }
     val tabs = LibraryTab.entries.filter { it != LibraryTab.YOUTUBE || state.youtubeConnected }
@@ -68,8 +69,9 @@ fun LibraryScreen(
             }
         }
     }
-    if (creating) CreatePlaylistSheet(onDismiss = { creating = false }, onConfirm = { name, uri ->
-        onCreatePlaylist(name, uri)
+    if (creating) PlaylistDetailsSheet(onDismiss = { creating = false }, onSave = { name, uri, description, _ ->
+        if (onCreatePlaylistWithDescription != null) onCreatePlaylistWithDescription(name, uri, description)
+        else onCreatePlaylist(name, uri)
         creating = false
     })
 }

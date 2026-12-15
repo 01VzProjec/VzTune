@@ -1,5 +1,16 @@
 package com.vztechcore.vztune.ui.screens.library
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.vztechcore.vztune.ui.icons.actions.Fullscreen
+import com.vztechcore.vztune.ui.icons.actions.FullscreenExit
+
 import android.net.Uri
 import com.vztechcore.vztune.ui.components.sheets.VzCoverEditor
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,8 +66,25 @@ fun CreatePlaylistSheet(
     onDismiss: () -> Unit,
     onConfirm: (name: String, coverUri: Uri?) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var cover by remember { mutableStateOf<Uri?>(null) }
+    PlaylistDetailsSheet(onDismiss = onDismiss, onSave = { name, cover, _, _ -> onConfirm(name, cover) })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PlaylistDetailsSheet(
+    initialName: String = "",
+    initialCover: String? = null,
+    initialDescription: String? = null,
+    editing: Boolean = false,
+    onDismiss: () -> Unit,
+    onSave: (String, Uri?, String?, Boolean) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var description by rememberSaveable { mutableStateOf(initialDescription.orEmpty()) }
+    var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
+    var autoCover by rememberSaveable { mutableStateOf(false) }
+    var cover by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val coverPreview: Any? = cover ?: initialCover?.takeUnless { autoCover || it.startsWith("vz_color:") }
 
     var pendingCover by remember { mutableStateOf<Uri?>(null) }
 
@@ -74,11 +102,12 @@ fun CreatePlaylistSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
         ) {
             Text(
-                text = "Nova playlist",
+                text = if (editing) "Editar playlist" else "Nova playlist",
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
@@ -98,9 +127,9 @@ fun CreatePlaylistSheet(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (cover != null) {
+                    if (coverPreview != null) {
                         AsyncImage(
-                            model = cover,
+                            model = coverPreview,
                             contentDescription = "Capa da playlist",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(56.dp),
@@ -133,7 +162,17 @@ fun CreatePlaylistSheet(
             }
 
             Spacer(Modifier.height(8.dp))
-            Text(
+            OutlinedTextField(
+                value = description, onValueChange = { description = it },
+                label = { Text("Descrição") }, minLines = 1, maxLines = 3,
+                modifier = Modifier.fillMaxWidth(), colors = playlistFieldColors(),
+                trailingIcon = { IconButton(onClick = { descriptionExpanded = true }) {
+                    Icon(VzIcons.Fullscreen, "Expandir descrição", tint = Color.White)
+                } },
+            )
+            if (editing) TextButton(onClick = { cover = null; autoCover = true }) {
+                Text(if (autoCover) "Capa automática selecionada" else "Usar capa automática", color = AccentBlue)
+            } else Text(
                 text = "Sem foto, o VzTube gera uma capa automática para a sua playlist.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.5f),
@@ -146,7 +185,7 @@ fun CreatePlaylistSheet(
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    onClick = { onConfirm(name, cover) },
+                    onClick = { onSave(name.trim(), cover, description.trim().ifBlank { null }, autoCover) },
                     enabled = name.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AccentBlue,
@@ -163,8 +202,41 @@ fun CreatePlaylistSheet(
     pendingCover?.let { source ->
         VzCoverEditor(source, onDismiss = { pendingCover = null }, onConfirm = { cropped ->
             cover = cropped
+            autoCover = false
             pendingCover = null
         })
     }
 
+    if (descriptionExpanded) PlaylistDescriptionEditor(description,
+        onConfirm = { description = it; descriptionExpanded = false })
+
+}
+
+
+@Composable
+private fun playlistFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+    focusedLabelColor = AccentBlue, unfocusedLabelColor = Color.White.copy(alpha = .68f),
+    focusedBorderColor = AccentBlue, unfocusedBorderColor = Color.White.copy(alpha = .25f),
+    cursorColor = Color.White,
+)
+
+@Composable
+private fun PlaylistDescriptionEditor(initialText: String, onConfirm: (String) -> Unit) {
+    var draft by rememberSaveable { mutableStateOf(initialText) }
+    val collapse = { onConfirm(draft) }
+    Dialog(onDismissRequest = collapse, properties = DialogProperties(usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().imePadding().padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = collapse) { Icon(VzIcons.FullscreenExit, "Voltar ao campo de descrição", tint = Color.White) }
+                Text("Descrição", modifier = Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Button(onClick = collapse, colors = ButtonDefaults.buttonColors(containerColor = AccentBlue,
+                    contentColor = Color(0xFF0A0F1E))) { Text("Confirmar", fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(draft, { draft = it }, label = { Text("Descrição da playlist") },
+                colors = playlistFieldColors(), modifier = Modifier.fillMaxWidth().weight(1f))
+        }
+    }
 }

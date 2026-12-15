@@ -104,6 +104,7 @@ class MediaListViewModel @Inject constructor(
                             isLoading = false,
                             errorMessage = null,
                             title = playlist.name,
+                            description = playlist.description,
                             owner = "Você",
                             subtitle = "Você",
                             thumbnailUrl = playlist.coverPath,
@@ -434,6 +435,7 @@ private fun loadContent() {
         val tracks = _uiState.value.allTracks
         if (tracks.isNotEmpty()) {
             trackDownloader.downloadAll(tracks)
+            if (_uiState.value.isLocal) return
             // FIX 1: registra a playlist/álbum como baixado, senão a aba
             // "Playlists baixadas" nunca tinha de onde listar.
             val state = _uiState.value
@@ -515,6 +517,46 @@ private fun loadContent() {
             favoritesStore.remove(route.id)
             downloadedPlaylistsStore.remove(route.id)
             _navigationEvent.emit(NavigationEvent.CloseScreen)
+        }
+    }
+
+    internal val localPlaylistChoices get() = localStore.items
+
+    internal fun savePlaylistDetails(name: String, description: String?, uri: Uri?, autoCover: Boolean) {
+        if (!_uiState.value.isLocal || name.isBlank()) return
+        viewModelScope.launch {
+            val cover = when {
+                uri != null -> coverStorage.save(route.id, uri)
+                autoCover -> coverStorage.saveDefault(route.id, com.vztechcore.vztune.R.drawable.app_icon)
+                else -> null
+            }
+            if ((uri != null || autoCover) && cover == null) {
+                android.widget.Toast.makeText(context, "Não foi possível salvar a capa.", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            localStore.updateDetails(route.id, name.trim(), description, cover)
+        }
+    }
+
+    internal fun copyPlaylistTracks(id: String, tracks: List<Track>) {
+        if (!isLocalPlaylistId(id) || id == route.id || tracks.isEmpty()) return
+        viewModelScope.launch { localStore.addTracks(id, tracks) }
+    }
+
+    internal fun createPlaylistFromSelection(name: String, uri: Uri?, description: String?, tracks: List<Track>) {
+        if (name.isBlank() || tracks.isEmpty()) return
+        viewModelScope.launch {
+            val id = com.vztechcore.vztune.data.prefs.models.newLocalPlaylistId()
+            val cover = if (uri == null) coverStorage.saveDefault(id, com.vztechcore.vztune.R.drawable.app_icon)
+                else coverStorage.save(id, uri)
+            if (cover == null) {
+                android.widget.Toast.makeText(context, "Não foi possível salvar a capa.", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            localStore.addFirst(com.vztechcore.vztune.data.prefs.models.LocalPlaylist(
+                id = id, name = name.trim(), coverPath = cover, description = description,
+                tracks = tracks.map { StoredTrack.from(it) }.distinctBy { it.key },
+            ))
         }
     }
 

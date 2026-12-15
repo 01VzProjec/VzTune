@@ -40,8 +40,10 @@ internal fun MediaListTrackRow(
     showDragHandle: Boolean,
     dragHandleModifier: Modifier,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    selection: Boolean? = null,
 ) {
-    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onAddToQueue = onAddToQueue, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier)
+    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onAddToQueue = onAddToQueue, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier, onLongClick = onLongClick, selection = selection)
 }
 
 @Composable

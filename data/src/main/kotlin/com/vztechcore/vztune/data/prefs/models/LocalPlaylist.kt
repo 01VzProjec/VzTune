@@ -8,6 +8,7 @@ data class LocalPlaylist(
     val name: String,
     val coverPath: String? = null,
     val tracks: List<StoredTrack> = emptyList(),
+    val description: String? = null,
 ) {
     val mosaic: List<String>
         get() = tracks.mapNotNull { it.thumbnailUrl }.distinct().take(4)

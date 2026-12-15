@@ -1,5 +1,7 @@
 package com.vztechcore.vztune.ui.screens.medialist
 
+import com.vztechcore.vztune.ui.components.text.LinkifiedText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,7 @@ internal fun MediaListFooter(
     Column(Modifier.fillMaxWidth()) {
         val showDescription = !state.isAlbum || !state.description.isNullOrBlank()
         if (showDescription) {
-            Text(
+            LinkifiedText(
                 state.descriptionLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.7f),

@@ -184,6 +184,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
             onAddToPlaylist = menuVm::onAddToPlaylist,
             onRemoveFromPlaylist = menuVm::onRemoveFromLocalPlaylist,
             onCreatePlaylist = menuVm::createPlaylistAndAddTrack,
+            onCreatePlaylistWithDescription = menuVm::createPlaylistAndAddTrackWithDescription,
             onPlayNext = menuVm::onPlayNext,
             onAddToQueue = menuVm::onAddToQueue,
             onDownload = menuVm::onDownload,
@@ -254,7 +255,8 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                                     )
                                 )
                             },
-                            onCreatePlaylist = vm::createPlaylist,
+                            onCreatePlaylist = { name, cover -> vm.createPlaylist(name, cover) },
+                            onCreatePlaylistWithDescription = vm::createPlaylist,
                         )
                     }
                 }
@@ -370,6 +372,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             onAddToPlaylist = vm::onAddToPlaylist,
                             onRemoveFromPlaylist = menuVm::onRemoveFromLocalPlaylist,
                             onCreatePlaylist = menuVm::createPlaylistAndAddTrack,
+                            onCreatePlaylistWithDescription = menuVm::createPlaylistAndAddTrackWithDescription,
                             onDownloadTrack = vm::onDownloadTrack,
                             onRemoveDownload = vm::onRemoveDownload,
                             onOpenDownloadsScreen = { navController.navigate(Routes.Downloads) },
@@ -442,6 +445,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             onChangeLocalPlaylistCover = vm::onChangeLocalPlaylistCover,
                             onRestoreLocalPlaylistCover = vm::onRestoreLocalPlaylistCover,
                             onRemoveLocalTracks = vm::onRemoveLocalTracks,
+                            playlistActions = vm,
                         )
                     }
                 }

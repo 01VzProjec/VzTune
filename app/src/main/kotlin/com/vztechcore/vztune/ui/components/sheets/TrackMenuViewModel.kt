@@ -111,7 +111,10 @@ class TrackMenuViewModel @Inject constructor(
     }
 
     /** Cria a playlist (igual a da Biblioteca) e ja adiciona a faixa nela. */
-    fun createPlaylistAndAddTrack(name: String, coverUri: Uri?, track: Track) {
+    fun createPlaylistAndAddTrack(name: String, coverUri: Uri?, track: Track) =
+        createPlaylistAndAddTrackWithDescription(name, coverUri, track, null)
+
+    fun createPlaylistAndAddTrackWithDescription(name: String, coverUri: Uri?, track: Track, description: String?) {
         viewModelScope.launch {
             val clean = name.trim()
             if (clean.isBlank()) return@launch
@@ -119,7 +122,7 @@ class TrackMenuViewModel @Inject constructor(
             val coverPath = if (coverUri == null) coverStorage.saveDefault(id, R.drawable.app_icon)
                 else coverStorage.save(id, coverUri)
             if (coverPath == null) return@launch
-            localPlaylistsStore.addFirst(LocalPlaylist(id = id, name = clean, coverPath = coverPath))
+            localPlaylistsStore.addFirst(LocalPlaylist(id = id, name = clean, coverPath = coverPath, description = description))
             localPlaylistsStore.addTrack(id, track)
         }
     }

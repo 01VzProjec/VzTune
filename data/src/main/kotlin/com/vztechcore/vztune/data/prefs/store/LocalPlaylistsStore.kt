@@ -61,6 +61,17 @@ class LocalPlaylistsStore @Inject constructor(
         }
     }
 
+    suspend fun updateDetails(id: String, name: String, description: String?, coverPath: String?) {
+        update(id) { playlist ->
+            playlist.copy(name = name, description = description, coverPath = coverPath ?: playlist.coverPath)
+        }
+    }
+
+    suspend fun addTracks(id: String, tracks: List<Track>) {
+        val added = tracks.map { StoredTrack.from(it) }
+        update(id) { playlist -> playlist.copy(tracks = (playlist.tracks + added).distinctBy { it.key }) }
+    }
+
     suspend fun removeTracks(playlistId: String, keys: Set<String>) {
         if (keys.isEmpty()) return
         update(playlistId) { playlist -> playlist.copy(tracks = playlist.tracks.filterNot { it.key in keys }) }

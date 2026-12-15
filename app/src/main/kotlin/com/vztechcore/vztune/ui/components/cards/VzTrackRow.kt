@@ -1,5 +1,12 @@
 package com.vztechcore.vztune.ui.components.cards
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +54,7 @@ import com.vztechcore.vztune.ui.icons.actions.MoreVert
  * - [onAddToQueue]: fallback do arrastar, so quando nao houver onPlayNext.
  * - [isPlaying]/[isPaused]: se null, resolve sozinho via playbackOf(track)
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VzTrackRow(
     track: Track,
@@ -62,12 +70,26 @@ fun VzTrackRow(
     showDragHandle: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    selection: Boolean? = null,
 ) {
     val playback = LocalNowPlaying.current.playbackOf(track)
     val resolvedIsPlaying = isPlaying ?: playback.isPlaying
     val resolvedIsPaused = isPaused ?: playback.isPaused
     val rowContent: @Composable () -> Unit = {
-        Row(modifier.fillMaxWidth().clickable { onClick() }.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val interaction = when {
+            selection != null -> Modifier.toggleable(value = selection, role = Role.Checkbox, onValueChange = { onClick() })
+            onLongClick != null -> Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick,
+                onLongClickLabel = "Selecionar faixa")
+            else -> Modifier.clickable(onClick = onClick)
+        }
+        Row(modifier.fillMaxWidth().then(interaction).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selection != null) {
+                Checkbox(checked = selection, onCheckedChange = null, modifier = Modifier.size(28.dp),
+                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFF60A5FA),
+                        uncheckedColor = Color.White.copy(alpha = .68f), checkmarkColor = Color(0xFF0A0F1E)))
+                Spacer(Modifier.width(8.dp))
+            }
             if (index != null) {
                 Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                     when {
@@ -92,14 +114,15 @@ fun VzTrackRow(
                 Spacer(Modifier.width(8.dp))
                 Text(text = durationLabel, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
             }
-            IconButton(onClick = onMoreClick, modifier = Modifier.size(40.dp)) {
+            if (selection != null) Spacer(Modifier.width(8.dp))
+            else IconButton(onClick = onMoreClick, modifier = Modifier.size(40.dp)) {
                 Icon(imageVector = VzIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
             }
-            if (showDragHandle) {
+            if (showDragHandle && selection == null) {
                 Icon(imageVector = VzIcons.DragHandle, contentDescription = "Arrastar", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(32.dp).padding(4.dp).then(dragHandleModifier))
             }
         }
     }
     val swipeAction = onPlayNext ?: onAddToQueue
-    if (swipeAction != null) { SwipeableRow(onPlayNext = swipeAction) { rowContent() } } else { rowContent() }
+    if (swipeAction != null && selection == null) { SwipeableRow(onPlayNext = swipeAction) { rowContent() } } else { rowContent() }
 }

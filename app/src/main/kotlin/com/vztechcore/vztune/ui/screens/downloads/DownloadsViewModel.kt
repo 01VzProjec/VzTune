@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.ui.screens.downloads
 
+import com.vztechcore.vztune.core.domain.music.libraryMediaKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vztechcore.vztune.core.domain.music.Track
@@ -29,7 +30,8 @@ class DownloadsViewModel @Inject constructor(
         selectedTab,
         trackDownloader.downloads,
         downloadedTracksStore.items,
-    ) { tab, downloadsMap, storedList ->
+        downloadedTracksStore.downloadedKeys,
+    ) { tab, downloadsMap, storedList, keys ->
         // Order: 1) Active downloading (highest % first), 2) Paused, 3) Queued (FIFO), 4) Failed
         val sortedActive = downloadsMap.values.sortedWith(
             compareBy<TrackDownloadItem> { statusPriority(it.status) }
@@ -41,7 +43,7 @@ class DownloadsViewModel @Inject constructor(
         DownloadsUiState(
             selectedTab = tab,
             activeDownloads = sortedActive,
-            completedDownloads = storedList,
+            completedDownloads = storedList.filter { it.key in keys },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
 
@@ -74,7 +76,7 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun onPlayTrack(track: Track) {
-        val allCompleted = uiState.value.completedDownloads.map { it.toTrack() }
+        val allCompleted = uiState.value.completedDownloads.map { it.toTrack() }.filter { it.libraryMediaKind() == track.libraryMediaKind() }
         val idx = allCompleted.indexOfFirst { it.id == track.id && it.source == track.source }
         if (idx >= 0) {
             playerController.playQueue(allCompleted, idx)

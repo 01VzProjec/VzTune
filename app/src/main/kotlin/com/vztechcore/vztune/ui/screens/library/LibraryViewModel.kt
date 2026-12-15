@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.ui.screens.library
 
+import com.vztechcore.vztune.ui.components.player.SmartPlaybackQueue
 import com.vztechcore.vztune.data.prefs.models.isLocalPlaylistId
 
 import com.vztechcore.vztune.R
@@ -126,7 +127,7 @@ class LibraryViewModel @Inject constructor(
         selectedTab.value = tab
     }
 
-    fun onTrackClick(track: Track) { playerController.playQueue(listOf(track), 0) }
+    fun onTrackClick(track: Track) { playerController.playQueue(SmartPlaybackQueue.build(track, uiState.value.recentTracks), 0) }
 
     /** Creates a local playlist; without a cover it shows the thumbnails of its tracks. */
     init {

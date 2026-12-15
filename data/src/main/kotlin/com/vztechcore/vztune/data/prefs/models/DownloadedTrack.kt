@@ -21,6 +21,7 @@ data class DownloadedTrack(
     val fileSizeBytes: Long = 0L,
     val downloadedAtMs: Long = System.currentTimeMillis(),
     val libraryKindName: String? = null,
+    val description: String? = null,
 ) {
     fun toTrack(): Track {
         val source = runCatching { Source.valueOf(sourceName) }.getOrDefault(Source.YOUTUBE_MUSIC)

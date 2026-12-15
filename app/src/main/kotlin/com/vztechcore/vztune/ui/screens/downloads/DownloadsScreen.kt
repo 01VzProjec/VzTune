@@ -1,5 +1,11 @@
 package com.vztechcore.vztune.ui.screens.downloads
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
+import com.vztechcore.vztune.core.domain.music.libraryMediaKind
+import com.vztechcore.vztune.ui.screens.library.LibraryChips
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,7 +60,18 @@ fun DownloadsScreen(
     onResumeAll: () -> Unit = {},
     onCancelAll: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenShort: ((Track) -> Unit)? = null,
 ) {
+    var filter by rememberSaveable { mutableStateOf(VzDownloadFilter.ALL) }
+    var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val active = state.activeDownloads.filter { filter.kind == null || it.track.libraryMediaKind() == filter.kind }
+    val completed = state.completedDownloads.filter { filter.kind == null || it.toTrack().libraryMediaKind() == filter.kind }
+    state.completedDownloads.firstOrNull { it.key == detailKey }?.let { saved ->
+        val track = saved.toTrack()
+        val watch = onOpenShort?.takeIf { track.libraryMediaKind() == LibraryMediaKind.SHORT }
+        VzDownloadDetails(saved, { detailKey = null }, { detailKey = null; onPlayTrack(track) },
+            watch?.let { open -> { detailKey = null; open(track) } })
+    }
     var trackPendingDeletion by remember { mutableStateOf<Track?>(null) }
 
     trackPendingDeletion?.let { targetTrack ->
@@ -84,9 +101,12 @@ fun DownloadsScreen(
 
         Spacer(Modifier.height(10.dp))
 
+        LibraryChips(VzDownloadFilter.entries, filter, { it.label }, { filter = it })
+        Spacer(Modifier.height(10.dp))
+
         when (state.selectedTab) {
             DownloadsTab.IN_PROGRESS -> {
-                if (state.activeDownloads.isEmpty()) {
+                if (active.isEmpty()) {
                     EmptyDownloadsState(message = "Nenhum download em andamento no momento.")
                 } else {
                     QueueStatusHeader(
@@ -104,7 +124,7 @@ fun DownloadsScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(
-                            items = state.activeDownloads,
+                            items = active,
                             key = { "${it.track.source.name}_${it.track.id}" },
                         ) { item ->
                             ActiveDownloadCard(
@@ -119,7 +139,7 @@ fun DownloadsScreen(
             }
 
             DownloadsTab.COMPLETED -> {
-                if (state.completedDownloads.isEmpty()) {
+                if (completed.isEmpty()) {
                     EmptyDownloadsState(message = "Nenhuma faixa baixada ainda.")
                 } else {
                     LazyColumn(
@@ -128,13 +148,13 @@ fun DownloadsScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(
-                            items = state.completedDownloads,
+                            items = completed,
                             key = { it.key },
                         ) { downloaded ->
                             val track = downloaded.toTrack()
                             CompletedDownloadCard(
                                 downloaded = downloaded,
-                                onClick = { onPlayTrack(track) },
+                                onClick = { detailKey = downloaded.key },
                                 onDeleteClick = { trackPendingDeletion = track },
                             )
                         }
@@ -278,7 +298,7 @@ private fun ActiveDownloadCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(50.dp)
+                    .vzDownloadThumb(item.track.libraryMediaKind())
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color.White.copy(alpha = 0.08f)),
             ) {
@@ -428,7 +448,7 @@ private fun CompletedDownloadCard(
     ) {
         Box(
             modifier = Modifier
-                .size(50.dp)
+                .vzDownloadThumb(downloaded.toTrack().libraryMediaKind())
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.White.copy(alpha = 0.08f)),
         ) {
@@ -500,4 +520,52 @@ private fun formatBytes(bytes: Long): String? {
     if (bytes <= 0L) return null
     val mb = bytes / (1024.0 * 1024.0)
     return String.format("%.1f MB", mb)
+}
+
+private enum class VzDownloadFilter(val label: String, val kind: LibraryMediaKind?) {
+    ALL("Tudo", null), MUSIC("M\u00fasicas", LibraryMediaKind.MUSIC),
+    VIDEO("V\u00eddeos", LibraryMediaKind.VIDEO), SHORT("Shorts", LibraryMediaKind.SHORT),
+}
+
+private fun Modifier.vzDownloadThumb(kind: LibraryMediaKind): Modifier = when (kind) {
+    LibraryMediaKind.MUSIC -> size(50.dp)
+    LibraryMediaKind.VIDEO -> size(width = 80.dp, height = 45.dp)
+    LibraryMediaKind.SHORT -> size(width = 45.dp, height = 80.dp)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VzDownloadDetails(saved: DownloadedTrack, dismiss: () -> Unit, play: () -> Unit, watch: (() -> Unit)?) {
+    val kind = saved.toTrack().libraryMediaKind()
+    var expanded by rememberSaveable(saved.key) { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = dismiss, containerColor = Color(0xFF121829), contentColor = Color.White,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(model = saved.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.vzDownloadThumb(kind).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = .08f)))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(saved.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(saved.artist, color = Color.White.copy(alpha = .72f))
+                    formatBytes(saved.fileSizeBytes)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Ocultar descri\u00e7\u00e3o" else "Ver descri\u00e7\u00e3o", color = Color(0xFF93C5FD))
+            }
+            if (expanded) OutlinedTextField(value = saved.description.orEmpty(), onValueChange = {}, readOnly = true,
+                placeholder = { Text("Descri\u00e7\u00e3o n\u00e3o salva neste download.") }, maxLines = 6,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                modifier = Modifier.fillMaxWidth())
+            val colors = ButtonDefaults.buttonColors(containerColor = ProgressBlue, contentColor = Color.White)
+            if (watch != null) Button(onClick = watch, modifier = Modifier.fillMaxWidth(), colors = colors) {
+                Text("Assistir Short (online)")
+            }
+            Button(onClick = play, modifier = Modifier.fillMaxWidth(), colors = colors) {
+                Text(if (kind == LibraryMediaKind.MUSIC) "Tocar faixa" else "Tocar \u00e1udio baixado")
+            }
+        }
+    }
 }

@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.data.download
 
+import kotlinx.coroutines.withTimeoutOrNull
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -557,6 +558,10 @@ class TrackDownloader @Inject constructor(
                     }
                 }
 
+                val description = try {
+                    withTimeoutOrNull(2_500L) { musicRepository.getShortPlaybackInfo(track.id)?.description }
+                } catch (e: CancellationException) { throw e }
+                  catch (_: Exception) { null }
                 if (finalFile.exists()) finalFile.delete()
                 if (!tempFile.renameTo(finalFile)) {
                     tempFile.copyTo(finalFile, overwrite = true)
@@ -569,7 +574,7 @@ class TrackDownloader @Inject constructor(
                     mimeType = mimeType,
                     fileSizeBytes = finalFile.length(),
                 )
-                downloadedTracksStore.saveDownload(savedRecord)
+                downloadedTracksStore.saveDownload(savedRecord.copy(description = description?.takeIf { it.isNotBlank() }))
 
                 networkPausedKeys.remove(key)
                 _downloads.update { it - key }

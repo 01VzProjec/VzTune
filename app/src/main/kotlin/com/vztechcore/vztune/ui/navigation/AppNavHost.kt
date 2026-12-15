@@ -304,6 +304,7 @@ val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == t
                             onCancelDownload = vm::onCancelDownload,
                             onDeleteDownload = vm::onDeleteDownload,
                             onPlayTrack = vm::onPlayTrack,
+                            onOpenShort = { track -> openLibraryShort(track, listOf(track)) },
                             onPauseAll = vm::onPauseAll,
                             onResumeAll = vm::onResumeAll,
                             onCancelAll = vm::onCancelAll,

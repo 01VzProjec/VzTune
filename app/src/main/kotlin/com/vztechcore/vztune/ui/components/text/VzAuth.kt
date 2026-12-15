@@ -2,6 +2,8 @@ package com.vztechcore.vztune.ui.components.text
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -25,6 +27,8 @@ import coil.compose.rememberAsyncImagePainter
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 import kotlinx.coroutines.CancellationException
@@ -186,10 +190,31 @@ fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
             finally { busy = false }
         }
     }
+    fun authorizationError(cause: Exception) {
+        busy = false
+        val code = (cause as? ApiException)?.statusCode
+        error = when (code) {
+            CommonStatusCodes.DEVELOPER_ERROR -> "Configuração OAuth inválida (Google $code). Confira o pacote e o SHA-1 desta build."
+            CommonStatusCodes.NETWORK_ERROR -> "Falha de rede na autorização (Google $code)."
+            null -> "Não foi possível concluir a autorização."
+            else -> "O Google não confirmou a autorização (código $code)."
+        }
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode != Activity.RESULT_OK) { busy = false; error = "Conexão cancelada." }
-        else try { complete(client.getAuthorizationResultFromIntent(result.data).accessToken) }
-        catch (_: Exception) { busy = false; error = "O Google não confirmou a autorização." }
+        val data = result.data
+        if (data == null) {
+            busy = false
+            error = "A autorização voltou sem detalhes (resultado ${result.resultCode}). Se você não fechou a tela do Google, confira a configuração OAuth."
+        } else {
+            try {
+                val authorization = client.getAuthorizationResultFromIntent(data)
+                if (result.resultCode == Activity.RESULT_OK) complete(authorization.accessToken)
+                else {
+                    busy = false
+                    error = "A tela do Google foi encerrada sem confirmar a autorização (resultado ${result.resultCode})."
+                }
+            } catch (e: Exception) { authorizationError(e) }
+        }
     }
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, dismissOnBackPress = !busy)) {
         Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
@@ -219,9 +244,18 @@ fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
                             if (result.hasResolution() && intent != null) launcher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
                             else complete(result.accessToken)
                         } catch (_: Exception) { busy = false; error = "Não foi possível abrir a autorização." }
-                    }.addOnFailureListener { busy = false; error = "Autorização indisponível. Confira Google Play Services e o cliente OAuth Android." }
+                    }.addOnFailureListener { authorizationError(it) }
                 }) { Text("Autorizar YouTube") }
                 else TextButton(enabled = !busy, onClick = { VzAuth.logout(context); onDismiss() }) { Text("Desconectar neste app") }
+                TextButton(enabled = !busy, onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/")))
+                    } catch (_: ActivityNotFoundException) {
+                        error = "Nenhum app disponível para abrir o YouTube Music."
+                    }
+                }) { Text("Abrir YouTube Music") }
+                Text("Abre fora do VzTune e não conecta a conta ao app.", color = Color.LightGray,
+                    style = MaterialTheme.typography.bodySmall)
                 TextButton(enabled = !busy, onClick = onDismiss) { Text(if (VzAuth.isLoggedIn) "Voltar" else "Continuar sem conta") }
             }
         }

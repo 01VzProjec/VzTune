@@ -82,6 +82,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation(project(":core"))
     implementation(project(":data"))
 

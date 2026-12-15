@@ -138,7 +138,7 @@ internal fun ShortsScreen(
     var showComments by remember { mutableStateOf(false) }
     var showLoginGate by remember { mutableStateOf(false) }
     var showLoginExplainer by remember { mutableStateOf(false) }
-    var ytSubscribed by remember { mutableStateOf(false) }
+    val activeVideoId = state.items.getOrNull(pagerState.settledPage)?.id
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
     var showDescription by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
@@ -331,9 +331,9 @@ internal fun ShortsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 ShortActionLabeled(
-                    icon = if (state.isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                    icon = if (activeVideoId?.let { VzAuth.liked[it] } == true) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
                     label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
-                    onClick = { if (!VzAuth.isLoggedIn) { loginGateTitle = "Nao da pra curtir sem conta"; showLoginGate = true } else onToggleFavorite() },
+                    onClick = { VzAuth.openLike(activeVideoId) },
                 )
                 ShortActionLabeled(
                     icon = VzIcons.Comment,
@@ -388,10 +388,10 @@ internal fun ShortsScreen(
                     Spacer(Modifier.width(10.dp))
                     VzSubscribeButton(
                         vzSubscribed = state.isFollowing,
-                        ytSubscribed = ytSubscribed,
+                        ytSubscribed = activeVideoId?.let { VzAuth.subscriptions[it] } == true,
                         hasAccount = VzAuth.isLoggedIn,
                         onVzToggle = { onToggleFollow() },
-                        onYtClick = { ytSubscribed = !ytSubscribed },
+                        onYtClick = { VzAuth.openSubscribeFromVideo(activeVideoId) },
                         onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
                     )
                 }

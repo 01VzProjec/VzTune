@@ -830,10 +830,10 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             val followShape = RoundedCornerShape(50)
             VzSubscribeButton(
                 vzSubscribed = state.isFollowing,
-                ytSubscribed = state.isSubscribedYouTube,
+                ytSubscribed = VzAuth.subscriptions[state.artistId] == true,
                 hasAccount = VzAuth.isLoggedIn,
                 onVzToggle = { onFollowClick() },
-                onYtClick = { onToggleYouTubeSubscribe() },
+                onYtClick = { VzAuth.openSubscribe(state.artistId) },
                 onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
             )
         }

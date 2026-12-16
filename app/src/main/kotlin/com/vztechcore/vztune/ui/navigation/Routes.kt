@@ -8,6 +8,7 @@ object Routes {
     @Serializable data object Library
     @Serializable data object Search
     @Serializable data object Downloads
+    @Serializable data object Login
 
     @Serializable data class MediaList(
         val id: String,

@@ -47,6 +47,7 @@ import com.vztechcore.vztune.ui.screens.downloads.DownloadBannerViewModel
 import com.vztechcore.vztune.ui.screens.downloads.DownloadsScreen
 import com.vztechcore.vztune.ui.screens.downloads.DownloadsViewModel
 import com.vztechcore.vztune.ui.screens.library.LibraryScreen
+import com.vztechcore.vztune.ui.screens.login.LoginScreen
 import com.vztechcore.vztune.ui.screens.library.LibraryViewModel
 import com.vztechcore.vztune.ui.screens.library.list.LibraryListScreen
 import com.vztechcore.vztune.ui.screens.library.list.LibraryListViewModel
@@ -107,9 +108,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val isArtistListScreen = backStackEntry?.destination?.hasRoute<Routes.ArtistList>() == true
     val isLibraryListScreen = backStackEntry?.destination?.hasRoute<Routes.LibraryList>() == true
     val isDownloadsScreen = backStackEntry?.destination?.hasRoute<Routes.Downloads>() == true
-    val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen
+    val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen
 val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
     val isTrackInfoScreen = backStackEntry?.destination?.hasRoute<Routes.TrackInfo>() == true
+    val isLoginScreen = backStackEntry?.destination?.hasRoute<Routes.Login>() == true
 
     val playback = LocalNowPlaying.current
     val track = playback.currentTrack
@@ -576,7 +578,12 @@ onQualityModeSelect = vm::selectQualityMode,
         )
     }
 }
-                composable<Routes.TrackInfo> {
+                                composable<Routes.Login> {
+                    ScreenSlideIn(fromLeft = false) {
+                        LoginScreen(onBackClick = { navController.popBackStack() })
+                    }
+                }
+composable<Routes.TrackInfo> {
                     ScreenSlideIn(fromLeft = false) {
                         val vm: TrackInfoViewModel = hiltViewModel()
                         val state by vm.uiState.collectAsStateWithLifecycle()

@@ -18,8 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
@@ -64,6 +66,20 @@ object VzAuth {
         private set
     internal val liked = mutableStateMapOf<String, Boolean>()
     internal val subscriptions = mutableStateMapOf<String, Boolean>()
+
+    // Helpers para as telas NAO fazerem `map[id] == true` direto.
+    // O padrao `?.let { map[it] } == true` estava gerando:
+    // "Operator '==' cannot be applied to 'MatchGroup?' and 'Boolean'" no Kotlin 2.0.21.
+    // Com `?: false` devolve Boolean nao-nulo, sem `== true` em Boolean?.
+    fun isLiked(id: String?): Boolean {
+        if (id.isNullOrBlank()) return false
+        return liked[id] ?: false
+    }
+
+    fun isSubscribed(id: String?): Boolean {
+        if (id.isNullOrBlank()) return false
+        return subscriptions[id] ?: false
+    }
     internal data class Action(val type: String, val id: String)
     private data class CookieSession(val cookieHeader: String, val sapisid: String)
 
@@ -385,7 +401,7 @@ object VzAuth {
         }
         try {
             if (target.type == "like") {
-                val wasLiked = liked[target.id] == true
+                val wasLiked = isLiked(target.id)
                 // CgIIAQ = curtir, CgIIAA = remover curtida (indiferente)
                 val params = if (wasLiked) "CgIIAA" else "CgIIAQ"
                 innerTubeLike(sess, target.id, params)
@@ -399,7 +415,7 @@ object VzAuth {
                 target.id
             }
             require(Regex("UC[A-Za-z0-9_-]{22}").matches(channel)) { "Este item não tem um canal do YouTube válido." }
-            val wasSub = subscriptions[channel] == true || subscriptions[target.id] == true
+            val wasSub = isSubscribed(channel) || isSubscribed(target.id)
             if (wasSub) {
                 innerTubeUnsubscribe(sess, channel)
             } else {

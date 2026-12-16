@@ -830,7 +830,7 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             val followShape = RoundedCornerShape(50)
             VzSubscribeButton(
                 vzSubscribed = state.isFollowing,
-                ytSubscribed = VzAuth.subscriptions[state.artistId] == true,
+                ytSubscribed = VzAuth.isSubscribed(state.artistId),
                 hasAccount = VzAuth.isLoggedIn,
                 onVzToggle = { onFollowClick() },
                 onYtClick = { VzAuth.openSubscribe(state.artistId) },

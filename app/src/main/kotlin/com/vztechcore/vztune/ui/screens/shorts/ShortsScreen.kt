@@ -331,7 +331,7 @@ internal fun ShortsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 ShortActionLabeled(
-                    icon = if (activeVideoId?.let { VzAuth.liked[it] } == true) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                    icon = if (activeVideoId != null && VzAuth.isLiked(activeVideoId)) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
                     label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
                     onClick = { VzAuth.openLike(activeVideoId) },
                 )
@@ -388,7 +388,7 @@ internal fun ShortsScreen(
                     Spacer(Modifier.width(10.dp))
                     VzSubscribeButton(
                         vzSubscribed = state.isFollowing,
-                        ytSubscribed = activeVideoId?.let { VzAuth.subscriptions[it] } == true,
+                        ytSubscribed = activeVideoId != null && VzAuth.isSubscribed(activeVideoId),
                         hasAccount = VzAuth.isLoggedIn,
                         onVzToggle = { onToggleFollow() },
                         onYtClick = { VzAuth.openSubscribeFromVideo(activeVideoId) },

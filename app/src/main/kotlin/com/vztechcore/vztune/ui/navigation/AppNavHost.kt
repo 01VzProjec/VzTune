@@ -108,8 +108,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val isArtistListScreen = backStackEntry?.destination?.hasRoute<Routes.ArtistList>() == true
     val isLibraryListScreen = backStackEntry?.destination?.hasRoute<Routes.LibraryList>() == true
     val isDownloadsScreen = backStackEntry?.destination?.hasRoute<Routes.Downloads>() == true
+    val isLoginScreen = backStackEntry?.destination?.hasRoute<Routes.Login>() == true
     val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen
-val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
+    val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
     val isTrackInfoScreen = backStackEntry?.destination?.hasRoute<Routes.TrackInfo>() == true
     val isLoginScreen = backStackEntry?.destination?.hasRoute<Routes.Login>() == true
 

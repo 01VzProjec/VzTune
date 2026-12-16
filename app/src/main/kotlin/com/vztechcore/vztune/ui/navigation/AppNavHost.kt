@@ -112,7 +112,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen
     val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
     val isTrackInfoScreen = backStackEntry?.destination?.hasRoute<Routes.TrackInfo>() == true
-    val isLoginScreen = backStackEntry?.destination?.hasRoute<Routes.Login>() == true
 
     val playback = LocalNowPlaying.current
     val track = playback.currentTrack

@@ -1,9 +1,11 @@
 // Copyright (C) 2026 VzTechCore
 // Tela de login por WebView, igual SimpMusic.
-// Abre music.youtube.com DENTRO do app. O usuario loga na pagina do Google.
+// AGORA abre DIRETO a tela de login do Google, nao a interface do YT Music.
+// URL direta: accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin...&next=https://music.youtube.com/
+// Depois do login, o Google redireciona pra music.youtube.com e o app captura os cookies.
 // O app so observa os cookies. Nada de OAuth, nada de "Autorizar YouTube".
-// Fluxo: 1) music.youtube.com -> pega cookies  2) youtube.com -> pega cookies do YouTube
-// 3) salva os dois e fecha. 1 login vale para YouTube + YT Music.
+// Fluxo: 1) Google Sign-In direto  2) music.youtube.com -> pega cookies  3) youtube.com -> pega cookies do YouTube
+// 4) salva os dois e fecha. 1 login vale para YouTube + YT Music.
 package com.vztechcore.vztune.ui.components.text
 
 import android.annotation.SuppressLint
@@ -14,7 +16,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,9 +30,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -42,14 +49,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.vztechcore.vztune.R
 import kotlinx.coroutines.launch
+
+// URL direta do Google Sign-In.
+// Sem o parametro dsh=... da tua URL original, porque dsh e token de sessao e expira.
+// Sem ele o Google gera um novo dsh sozinho e o login continua igual.
+// continue -> youtube.com/signin -> next -> music.youtube.com (volta pro Music logado)
+private const val GOOGLE_SIGNIN_URL =
+    "https://accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin?action_handle_signin%3Dtrue%26app%3Dm%26hl%3Dpt%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F%26feature%3D__FEATURE__%26noapp%3D1&hl=pt-BR&ltmpl=music&passive=true&service=youtube&uilel=3&flowName=GlifWebSignIn&flowEntry=ServiceLogin"
 
 private const val MUSIC_URL = "https://music.youtube.com/"
 private const val YOUTUBE_URL = "https://www.youtube.com/"
@@ -75,6 +96,50 @@ fun VzAuthGateSheet(
             Spacer(Modifier.height(16.dp))
             Button(onClick = onGoLogin) { Text("Conectar conta") }
         }
+    }
+}
+
+/**
+ * Icone vice-versa em Kotlin, igual o SVG que tu mandou.
+ * SVG original: viewBox 0 0 24 24, stroke branco, stroke-width 2, round.
+ * Paths: M16 3l4 4-4 4 / M20 7H4 / M8 21l-4-4 4-4 / M4 17h16
+ * Desenhado com Canvas + drawLine, sem precisar de arquivo vector.
+ */
+@Composable
+fun ViceVersaIcon(
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White
+) {
+    Canvas(modifier = modifier.size(28.dp)) {
+        val s = size.width / 24f
+        val w = 2f * s
+        // Seta de cima: linha 20,7 -> 4,7 + ponta 16,3 -> 20,7 -> 16,11
+        drawLine(tint, Offset(20f * s, 7f * s), Offset(4f * s, 7f * s), strokeWidth = w, cap = StrokeCap.Round)
+        drawLine(tint, Offset(16f * s, 3f * s), Offset(20f * s, 7f * s), strokeWidth = w, cap = StrokeCap.Round)
+        drawLine(tint, Offset(20f * s, 7f * s), Offset(16f * s, 11f * s), strokeWidth = w, cap = StrokeCap.Round)
+        // Seta de baixo: linha 4,17 -> 20,17 + ponta 8,21 -> 4,17 -> 8,13
+        drawLine(tint, Offset(4f * s, 17f * s), Offset(20f * s, 17f * s), strokeWidth = w, cap = StrokeCap.Round)
+        drawLine(tint, Offset(8f * s, 21f * s), Offset(4f * s, 17f * s), strokeWidth = w, cap = StrokeCap.Round)
+        drawLine(tint, Offset(4f * s, 17f * s), Offset(8f * s, 13f * s), strokeWidth = w, cap = StrokeCap.Round)
+    }
+}
+
+/**
+ * Icone do YouTube mais retangular: 38dp de largura x 24dp de altura,
+ * cantos 6dp, fundo vermelho, play branco no centro.
+ * Antes era um quadradinho com "▶", agora e retangulo igual o botao do YouTube.
+ */
+@Composable
+fun YouTubeRectIcon(
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(width = 38.dp, height = 24.dp)
+            .background(Color(0xFFFF0033), RoundedCornerShape(6.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("▶", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -139,19 +204,23 @@ fun VzLoginWebViewContent(
     }
 
     Column(modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
-        // Topo igual SimpMusic: voltar + titulo. Sem botao de autorizar.
+        // Barra superior nova:
+        // Esquerda: "<" voltar | Meio: titulo | Direita: logo VzTube + vice-versa + YouTube retangular
         Row(
-            Modifier.fillMaxWidth().padding(end = 14.dp),
+            Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = {
+            // Voltar: so o simbolo "<", igual tu pediu
+            IconButton(onClick = {
                 val wv = webViewRef
                 if (wv != null && wv.canGoBack()) {
                     wv.goBack()
                 } else {
                     onDismiss()
                 }
-            }) { Text("‹ Voltar", color = Color.White) }
+            }) {
+                Text("<", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            }
             Text(
                 "Conectar conta",
                 Modifier.weight(1f),
@@ -160,9 +229,34 @@ fun VzLoginWebViewContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Surface(color = Color(0xFFFF0033), shape = MaterialTheme.shapes.small) {
-                Text("▶", Modifier.padding(horizontal = 7.dp, vertical = 3.dp), color = Color.White)
+            // Logo do VzTube - app/src/main/res/drawable/app_icon.png
+            Image(
+                painter = painterResource(id = R.drawable.app_icon),
+                contentDescription = "VzTube",
+                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+            )
+            Spacer(Modifier.width(4.dp))
+            // Vice-versa: alterna o WebView entre Music <-> YouTube
+            IconButton(onClick = {
+                val wv = webViewRef ?: return@IconButton
+                val url = wv.url.orEmpty()
+                if (url.contains("music.youtube.com")) {
+                    stage = 1
+                    wv.loadUrl(YOUTUBE_URL)
+                } else if (url.contains("youtube.com")) {
+                    stage = 0
+                    wv.loadUrl(MUSIC_URL)
+                } else {
+                    // Estava no Google Sign-In ou outra pagina: vai pro Music
+                    stage = 0
+                    wv.loadUrl(MUSIC_URL)
+                }
+            }) {
+                ViceVersaIcon()
             }
+            // YouTube mais retangular
+            YouTubeRectIcon()
+            Spacer(Modifier.width(4.dp))
         }
 
         // Status: conectado / aguardando
@@ -179,7 +273,7 @@ fun VzLoginWebViewContent(
                     stage = 0
                     youtubeAttempted = false
                     reloadKey++
-                    webViewRef?.loadUrl(MUSIC_URL)
+                    webViewRef?.loadUrl(GOOGLE_SIGNIN_URL)
                 }) { Text("Desconectar", color = Color.White) }
             }
         } else {
@@ -258,7 +352,8 @@ fun VzLoginWebViewContent(
                     }
                     webViewRef = this
                     cm.flush()
-                    loadUrl(MUSIC_URL)
+                    // ABRE DIRETO NO GOOGLE SIGN-IN, nao no Music
+                    loadUrl(GOOGLE_SIGNIN_URL)
                 }
             },
             update = { view ->

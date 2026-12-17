@@ -105,6 +105,7 @@ class ShortsViewModel @Inject constructor(
     private val route = savedStateHandle.toRoute<Routes.Shorts>()
     private var items: List<Track> = ShortsFeed.get(route.feedKey)
     private var channelPageJob: Job? = null
+    private var accountCheckJob: Job? = null
     private var channelFeedEnded = false
 
     private fun extendChannelFeed(index: Int) {
@@ -482,6 +483,16 @@ class ShortsViewModel @Inject constructor(
     fun onPageSettled(index: Int, forceReload: Boolean) {
         if (index !in items.indices) return
         val track = items[index]
+        // ACCOUNT - Debounce 5s: so checa like + inscricao se ficar 5s no mesmo Short.
+        // Se deslizar rapido, cancela e nao faz pedido. Fura os 5 minutos de cache.
+        accountCheckJob?.cancel()
+        val settledTrackId = track.id
+        accountCheckJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(5000)
+            if (_state.value.index != index) return@launch
+            if (items.getOrNull(index)?.id != settledTrackId) return@launch
+            runCatching { com.vztechcore.vztune.ui.components.text.AccountRepo.checkVideo(settledTrackId) }
+        }
         if (currentVideoId != track.id) {
             recordedLibraryShort = null
             countedLibraryShort = null

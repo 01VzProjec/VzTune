@@ -80,6 +80,16 @@ object VzAuth {
         if (id.isNullOrBlank()) return false
         return subscriptions[id] ?: false
     }
+
+    /**
+     * Exposto SO pro AccountRepository (mesmo modulo).
+     * Devolve (cookieHeader, sapisid) da sessao atual, ou null se deslogado.
+     * O repositorio usa isso pra fazer InnerTube logado. Nada de senha aqui.
+     */
+    internal fun sessionForRepository(): Pair<String, String>? {
+        val s = session ?: return null
+        return s.cookieHeader to s.sapisid
+    }
     internal data class Action(val type: String, val id: String)
     private data class CookieSession(val cookieHeader: String, val sapisid: String)
 
@@ -175,6 +185,8 @@ object VzAuth {
         generation++
         liked.clear()
         subscriptions.clear()
+        commented.clear()
+        runCatching { AccountCacheStore.clear(context) }
         session = CookieSession(merged, sapisid)
         if (channelName.isNullOrBlank()) channelName = "Conta conectada"
         try {
@@ -194,7 +206,9 @@ object VzAuth {
         channelName = null
         liked.clear()
         subscriptions.clear()
+        commented.clear()
         action = null
+        runCatching { AccountCacheStore.clear(context) }
         try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         } catch (_: Exception) {
@@ -407,6 +421,7 @@ object VzAuth {
                 innerTubeLike(sess, target.id, params)
                 sameSession()
                 liked[target.id] = !wasLiked
+                runCatching { AccountCacheStore.saveActions(context, liked, subscriptions, channelName) }
                 return if (wasLiked) "Curtida removida no YouTube." else "Curtida registrada no YouTube."
             }
             val channel = if (target.type == "subVideo") {
@@ -424,6 +439,7 @@ object VzAuth {
             sameSession()
             subscriptions[channel] = !wasSub
             subscriptions[target.id] = !wasSub
+            runCatching { AccountCacheStore.saveActions(context, liked, subscriptions, channelName) }
             return if (!wasSub) "Inscrição confirmada no YouTube." else "Inscrição removida no YouTube."
         } catch (e: ApiFailure) {
             if (e.status == 401 && current == generation) {

@@ -56,6 +56,12 @@ initialTab = route.initialTab,
                 _uiState.update { it.copy(isFollowing = following) }
             }
         }
+        // ACCOUNT - Check de 1 canal, fura os 5 minutos. Nao puxa lista toda.
+        // Se o canal for UC... checa inscricao real no YouTube. Se nao for UC,
+        // o repositorio retorna null e mantem o cache.
+        viewModelScope.launch {
+            runCatching { com.vztechcore.vztune.ui.components.text.AccountRepo.checkChannel(route.id) }
+        }
     }
 
     // FIX8_ARTIST - Se UC tem canal real, o canal e a verdade. Se YT Music devolver nome totalmente diferente, ignora YT Music.

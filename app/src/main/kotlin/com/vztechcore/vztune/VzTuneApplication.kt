@@ -15,5 +15,6 @@ class VzTuneApplication : Application() {
         super.onCreate()
         playbackRecorder.start()
         VzAuth.init(this)
+        com.vztechcore.vztune.ui.components.text.AccountRepo.init(this)
     }
 }

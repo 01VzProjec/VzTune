@@ -185,7 +185,6 @@ object VzAuth {
         generation++
         liked.clear()
         subscriptions.clear()
-        commented.clear()
         runCatching { AccountCacheStore.clear(context) }
         session = CookieSession(merged, sapisid)
         if (channelName.isNullOrBlank()) channelName = "Conta conectada"
@@ -206,7 +205,6 @@ object VzAuth {
         channelName = null
         liked.clear()
         subscriptions.clear()
-        commented.clear()
         action = null
         runCatching { AccountCacheStore.clear(context) }
         try {

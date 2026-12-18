@@ -81,6 +81,11 @@ object VzAuth {
         return subscriptions[id] ?: false
     }
 
+    internal fun sessionForRepository(): Pair<String, String>? {
+        val s = session ?: return null
+        return s.cookieHeader to s.sapisid
+    }
+
     /**
      * Exposto SO pro AccountRepository (mesmo modulo).
      * Devolve (cookieHeader, sapisid) da sessao atual, ou null se deslogado.
@@ -186,6 +191,7 @@ object VzAuth {
         liked.clear()
         subscriptions.clear()
         runCatching { AccountCacheStore.clear(context) }
+        runCatching { com.vztechcore.vztune.ui.components.text.AccountRepo.onSessionChanged() }
         session = CookieSession(merged, sapisid)
         if (channelName.isNullOrBlank()) channelName = "Conta conectada"
         try {

@@ -1,8 +1,11 @@
 // Copyright (C) 2026 VzTechCore
-// AccountRepo - singleton que as telas / ViewModels usam.
-// Nao e Hilt: e um object, pra nao precisar de modulo novo e nao quebrar DI.
-// Inicializado em VzTuneApplication.onCreate, depois de VzAuth.init(this).
-// Se alguma tela chamar antes do init, devolve estado vazio, nao crasha.
+// AccountRepo v2 - SUBSTITUI o antigo. Singleton que as telas usam.
+// Sem Hilt, pra nao quebrar DI. Init em VzTuneApplication apos VzAuth.init.
+// Novos metodos:
+// - onEnterApp() -> chama em onResume da Main / onStart: se passou intervalo, sync.
+// - onEnterPage() -> mesma regra, pra canal / video / playlist.
+// - refreshManual() -> botao "Atualizar lista", ignora intervalo.
+// - createPlaylist / editPlaylist / etc -> delegam pro repositorio.
 package com.vztechcore.vztune.ui.components.text
 
 import android.content.Context
@@ -17,75 +20,38 @@ import kotlinx.coroutines.launch
 object AccountRepo {
     private val _account = MutableStateFlow(AccountState())
     val account: StateFlow<AccountState> = _account.asStateFlow()
-
-    @Volatile
-    private var impl: CookieAccountRepository? = null
-
+    @Volatile private var impl: CookieAccountRepository? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    @Volatile
-    private var initialized = false
+    @Volatile private var initialized = false
 
     fun init(context: Context) {
-        if (initialized) return
-        initialized = true
+        if (initialized) return; initialized = true
         val app = context.applicationContext
-        val repo = CookieAccountRepository(app, _account)
-        impl = repo
-        // 1) Restaura cache do disco na hora, UI ja abre certa.
+        val repo = CookieAccountRepository(app, _account); impl = repo
         try { repo.restoreFromCache() } catch (_: Exception) { }
-        // 2) Sync em background, respeitando TTL de 5 min.
-        scope.launch {
-            runCatching { repo.sync(force = false) }
-        }
+        // Primeira entrada: syncIfNeeded respeita lastSync, nao busca a toa.
+        scope.launch { runCatching { repo.syncIfNeeded() } }
     }
-
-    fun isLiked(videoId: String?): Boolean {
-        return impl?.isLiked(videoId) ?: _account.value.isLiked(videoId)
-    }
-
-    fun isSubscribed(channelId: String?): Boolean {
-        return impl?.isSubscribed(channelId) ?: _account.value.isSubscribed(channelId)
-    }
-
-    suspend fun sync(force: Boolean = false): AccountResult {
-        val r = impl ?: return AccountResult.NeedsLogin
-        return r.sync(force)
-    }
-
-    suspend fun checkChannel(channelId: String): Boolean? {
-        val r = impl ?: return null
-        return r.checkChannel(channelId)
-    }
-
-    suspend fun checkVideo(videoId: String): Boolean? {
-        val r = impl ?: return null
-        return r.checkVideo(videoId)
-    }
-
-    suspend fun toggleLike(videoId: String, context: Context): AccountResult {
-        val r = impl ?: return AccountResult.NeedsLogin
-        return r.toggleLike(videoId, context)
-    }
-
-    suspend fun toggleSubscribe(
-        channelIdOrVideoId: String,
-        isVideoId: Boolean,
-        context: Context
-    ): AccountResult {
-        val r = impl ?: return AccountResult.NeedsLogin
-        return r.toggleSubscribe(channelIdOrVideoId, isVideoId, context)
-    }
-
-    /**
-     * Chamado quando o usuario troca de conta / desloga / loga de novo.
-     * Limpa o StateFlow e forca sync na proxima chamada.
-     */
-    fun onSessionChanged() {
-        scope.launch {
-            runCatching {
-                impl?.sync(force = true)
-            }
-        }
-    }
+    fun isLiked(v: String?) = impl?.isLiked(v) ?: _account.value.isLiked(v)
+    fun isSubscribed(c: String?) = impl?.isSubscribed(c) ?: _account.value.isSubscribed(c)
+    // Chama quando entrar no app (onResume) ou entrar numa pagina.
+    // A regra de 3 min mora dentro do syncIfNeeded, aqui nao tem timer.
+    fun onEnterApp() { scope.launch { runCatching { impl?.syncIfNeeded() } } }
+    fun onEnterPage() { scope.launch { runCatching { impl?.syncIfNeeded() } } }
+    suspend fun sync(force: Boolean = false) = impl?.sync(force) ?: AccountResult.NeedsLogin
+    suspend fun syncIfNeeded() = impl?.syncIfNeeded() ?: AccountResult.NeedsLogin
+    suspend fun refreshManual() = impl?.refreshManual() ?: AccountResult.NeedsLogin
+    suspend fun checkChannel(id: String) = impl?.checkChannel(id)
+    suspend fun checkVideo(id: String) = impl?.checkVideo(id)
+    suspend fun checkPlaylist(id: String) = impl?.checkPlaylist(id)
+    suspend fun createPlaylist(title: String, desc: String = "", privacy: String = "PRIVATE") = impl?.createPlaylist(title, desc, privacy) ?: AccountResult.NeedsLogin
+    suspend fun editPlaylist(id: String, title: String? = null, desc: String? = null, privacy: String? = null) = impl?.editPlaylist(id, title, desc, privacy) ?: AccountResult.NeedsLogin
+    suspend fun deletePlaylist(id: String) = impl?.deletePlaylist(id) ?: AccountResult.NeedsLogin
+    suspend fun addToPlaylist(pid: String, vid: String) = impl?.addToPlaylist(pid, vid) ?: AccountResult.NeedsLogin
+    suspend fun removeFromPlaylist(pid: String, vid: String) = impl?.removeFromPlaylist(pid, vid) ?: AccountResult.NeedsLogin
+    suspend fun toggleLike(id: String, ctx: Context) = impl?.toggleLike(id, ctx) ?: AccountResult.NeedsLogin
+    suspend fun toggleSubscribe(id: String, isVideo: Boolean, ctx: Context) = impl?.toggleSubscribe(id, isVideo, ctx) ?: AccountResult.NeedsLogin
+    suspend fun addComment(id: String, text: String, ctx: Context) = impl?.addComment(id, text, ctx) ?: AccountResult.NeedsLogin
+    fun updateSettings(s: SyncSettings) { impl?.updateSettings(s) }
+    fun onSessionChanged() { scope.launch { runCatching { impl?.sync(force = true) } } }
 }

@@ -1,11 +1,16 @@
 // Copyright (C) 2026 VzTechCore
-// Tela de login por WebView, igual SimpMusic.
-// AGORA abre DIRETO a tela de login do Google, nao a interface do YT Music.
-// URL direta: accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin...&next=https://music.youtube.com/
-// Depois do login, o Google redireciona pra music.youtube.com e o app captura os cookies.
-// O app so observa os cookies. Nada de OAuth, nada de "Autorizar YouTube".
-// Fluxo: 1) Google Sign-In direto  2) music.youtube.com -> pega cookies  3) youtube.com -> pega cookies do YouTube
-// 4) salva os dois e fecha. 1 login vale para YouTube + YT Music.
+// Tela de login por WebView.
+// FIX topbar v2:
+// - Voltar usa VzIcons.ArrowBackIos (icone de verdade), NUNCA o texto "<".
+// - Vice-versa NAO tem onClick, NAO troca WebView. E so simbolo:
+//   "conta do YouTube conectada ao VzTube". So visual, sem acao.
+// - Sem troca de WebView: SO login do YT Music (Google -> music.youtube.com).
+//   Removido stage / youtubeAttempted / loadUrl(YOUTUBE_URL) que bugava.
+// - Frase antiga removida. Agora: "Faca login no VzTube usando a pagina do Google"
+//   (depois vai pra pagina explicativa propria, ai pode apagar essa linha).
+// Fluxo: 1) Google Sign-In direto  2) music.youtube.com -> pega cookies  3) salva e fecha.
+// 1 login vale para YouTube + YT Music, porque o cookie e do mesmo dominio .youtube.com.
+// Sem OAuth, sem "Autorizar YouTube".
 package com.vztechcore.vztune.ui.components.text
 
 import android.annotation.SuppressLint
@@ -34,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -63,20 +69,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.vztechcore.vztune.R
+import com.vztechcore.vztune.ui.icons.VzIcons
 import kotlinx.coroutines.launch
 
-// URL direta do Google Sign-In.
-// Sem o parametro dsh=... da tua URL original, porque dsh e token de sessao e expira.
-// Sem ele o Google gera um novo dsh sozinho e o login continua igual.
-// continue -> youtube.com/signin -> next -> music.youtube.com (volta pro Music logado)
 private const val GOOGLE_SIGNIN_URL =
     "https://accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin?action_handle_signin%3Dtrue%26app%3Dm%26hl%3Dpt%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F%26feature%3D__FEATURE__%26noapp%3D1&hl=pt-BR&ltmpl=music&passive=true&service=youtube&uilel=3&flowName=GlifWebSignIn&flowEntry=ServiceLogin"
 
 private const val MUSIC_URL = "https://music.youtube.com/"
-private const val YOUTUBE_URL = "https://www.youtube.com/"
+// YOUTUBE_URL removido de proposito: nao troca mais de WebView.
+// So usa o login do YT Music. O cookie do Music ja vale pro YouTube.
 
-// UA SEM "wv" e SEM "Version/". Se tiver "wv", o Google bloqueia o WebView
-// com "navegador nao seguro". Esse UA finge ser Chrome Mobile normal.
 private const val DESKTOP_UA =
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
@@ -84,7 +86,7 @@ private const val DESKTOP_UA =
 @Composable
 fun VzAuthGateSheet(
     title: String = "Conecte sua conta",
-    message: String = "Para interagir no YouTube, conecte sua conta. Você pode continuar usando o VzTune sem conta.",
+    message: String = "Para interagir no YouTube, conecte sua conta. Voce pode continuar usando o VzTune sem conta.",
     onDismiss: () -> Unit,
     onGoLogin: () -> Unit
 ) {
@@ -100,10 +102,10 @@ fun VzAuthGateSheet(
 }
 
 /**
- * Icone vice-versa em Kotlin, igual o SVG que tu mandou.
- * SVG original: viewBox 0 0 24 24, stroke branco, stroke-width 2, round.
- * Paths: M16 3l4 4-4 4 / M20 7H4 / M8 21l-4-4 4-4 / M4 17h16
- * Desenhado com Canvas + drawLine, sem precisar de arquivo vector.
+ * Icone vice-versa - SO SIMBOLO, SEM ACAO.
+ * Significa: "conta do YouTube conectada ao VzTube".
+ * NAO tem onClick, NAO troca WebView, NAO carrega outra URL.
+ * Se um dia quiser acao, nao coloca aqui: cria botao separado.
  */
 @Composable
 fun ViceVersaIcon(
@@ -113,26 +115,17 @@ fun ViceVersaIcon(
     Canvas(modifier = modifier.size(28.dp)) {
         val s = size.width / 24f
         val w = 2f * s
-        // Seta de cima: linha 20,7 -> 4,7 + ponta 16,3 -> 20,7 -> 16,11
         drawLine(tint, Offset(20f * s, 7f * s), Offset(4f * s, 7f * s), strokeWidth = w, cap = StrokeCap.Round)
         drawLine(tint, Offset(16f * s, 3f * s), Offset(20f * s, 7f * s), strokeWidth = w, cap = StrokeCap.Round)
         drawLine(tint, Offset(20f * s, 7f * s), Offset(16f * s, 11f * s), strokeWidth = w, cap = StrokeCap.Round)
-        // Seta de baixo: linha 4,17 -> 20,17 + ponta 8,21 -> 4,17 -> 8,13
         drawLine(tint, Offset(4f * s, 17f * s), Offset(20f * s, 17f * s), strokeWidth = w, cap = StrokeCap.Round)
         drawLine(tint, Offset(8f * s, 21f * s), Offset(4f * s, 17f * s), strokeWidth = w, cap = StrokeCap.Round)
         drawLine(tint, Offset(4f * s, 17f * s), Offset(8f * s, 13f * s), strokeWidth = w, cap = StrokeCap.Round)
     }
 }
 
-/**
- * Icone do YouTube mais retangular: 38dp de largura x 24dp de altura,
- * cantos 6dp, fundo vermelho, play branco no centro.
- * Antes era um quadradinho com "▶", agora e retangulo igual o botao do YouTube.
- */
 @Composable
-fun YouTubeRectIcon(
-    modifier: Modifier = Modifier
-) {
+fun YouTubeRectIcon(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(width = 38.dp, height = 24.dp)
@@ -152,10 +145,7 @@ fun VzLoginWebViewContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
-    var stage by remember { mutableStateOf(0) } // 0 = music, 1 = youtube
     var saved by remember { mutableStateOf(false) }
-    var youtubeAttempted by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -166,51 +156,32 @@ fun VzLoginWebViewContent(
         if (saved) return
         val cm = CookieManager.getInstance()
         val music = try { cm.getCookie("https://music.youtube.com") } catch (_: Exception) { null }
-        val youtube = try { cm.getCookie("https://www.youtube.com") } catch (_: Exception) { null }
         val musicOk = VzAuth.isValidCookieHeader(music)
-        val youtubeOk = VzAuth.isValidCookieHeader(youtube)
-        if (musicOk && youtubeOk) {
-            saved = true
-            if (VzAuth.saveCookies(context, music, youtube)) {
-                scope.launch {
-                    try { VzAuth.refreshAccountName(context) } catch (_: Exception) { }
-                    onLoginSuccess()
-                }
-            } else {
-                saved = false
-                errorMsg = "Não foi possível salvar os cookies. Tente logar de novo."
-            }
-            return
-        }
-        // Music OK mas YouTube ainda nao: carrega youtube.com UMA vez.
-        // O usuario ja esta logado no Google, nao pede senha de novo.
-        if (musicOk && !youtubeOk && stage == 0 && !youtubeAttempted) {
-            youtubeAttempted = true
-            stage = 1
-            view.loadUrl(YOUTUBE_URL)
-            return
-        }
-        // Ja tentou youtube.com e mesmo assim so tem cookie do music:
-        // aceita so o music para nao travar. O cookie e do mesmo dominio .youtube.com.
-        if (musicOk && !youtubeOk && stage == 1 && youtubeAttempted) {
+        // SO Music. Nao tenta carregar youtube.com, nao troca de WebView.
+        // O cookie do Music ja e do dominio .youtube.com, vale pros dois.
+        if (musicOk) {
             saved = true
             if (VzAuth.saveCookies(context, music, music)) {
                 scope.launch {
                     try { VzAuth.refreshAccountName(context) } catch (_: Exception) { }
                     onLoginSuccess()
                 }
+            } else {
+                saved = false
+                errorMsg = "Nao foi possivel salvar os cookies. Tente logar de novo."
             }
         }
     }
 
     Column(modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
-        // Barra superior nova:
-        // Esquerda: "<" voltar | Meio: titulo | Direita: logo VzTube + vice-versa + YouTube retangular
+        // Barra superior:
+        // Esquerda: ArrowBackIos de verdade | Meio: titulo | Direita: logo VzTube + vice-versa (so simbolo) + YouTube retangular
         Row(
             Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Voltar: so o simbolo "<", igual tu pediu
+            // Voltar: icone ArrowBackIos, NUNCA texto "<".
+            // Se voltar no WebView der pra voltar, volta na pagina. Senao fecha a tela.
             IconButton(onClick = {
                 val wv = webViewRef
                 if (wv != null && wv.canGoBack()) {
@@ -219,7 +190,11 @@ fun VzLoginWebViewContent(
                     onDismiss()
                 }
             }) {
-                Text("<", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Icon(
+                    imageVector = VzIcons.ArrowBackIos,
+                    contentDescription = "Voltar",
+                    tint = Color.White
+                )
             }
             Text(
                 "Conectar conta",
@@ -229,37 +204,24 @@ fun VzLoginWebViewContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            // Logo do VzTube - app/src/main/res/drawable/app_icon.png
             Image(
                 painter = painterResource(id = R.drawable.app_icon),
                 contentDescription = "VzTube",
                 modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
             )
             Spacer(Modifier.width(4.dp))
-            // Vice-versa: alterna o WebView entre Music <-> YouTube
-            IconButton(onClick = {
-                val wv = webViewRef ?: return@IconButton
-                val url = wv.url.orEmpty()
-                if (url.contains("music.youtube.com")) {
-                    stage = 1
-                    wv.loadUrl(YOUTUBE_URL)
-                } else if (url.contains("youtube.com")) {
-                    stage = 0
-                    wv.loadUrl(MUSIC_URL)
-                } else {
-                    // Estava no Google Sign-In ou outra pagina: vai pro Music
-                    stage = 0
-                    wv.loadUrl(MUSIC_URL)
-                }
-            }) {
+            // Vice-versa: SO SIMBOLO, sem IconButton, sem onClick, sem troca de WebView.
+            // Box estatico, nao clica.
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 ViceVersaIcon()
             }
-            // YouTube mais retangular
             YouTubeRectIcon()
             Spacer(Modifier.width(4.dp))
         }
 
-        // Status: conectado / aguardando
         val channel = VzAuth.channelName
         if (VzAuth.isLoggedIn && channel != null) {
             Row(
@@ -270,15 +232,15 @@ fun VzLoginWebViewContent(
                 TextButton(onClick = {
                     VzAuth.logout(context)
                     saved = false
-                    stage = 0
-                    youtubeAttempted = false
                     reloadKey++
                     webViewRef?.loadUrl(GOOGLE_SIGNIN_URL)
                 }) { Text("Desconectar", color = Color.White) }
             }
         } else {
+            // Frase nova. Frase antiga ("Faca login na pagina do Google, dentro do app. O VzTune nunca ve sua senha.") REMOVIDA.
+            // Quando a pagina explicativa propria existir, pode apagar esse Text inteiro.
             Text(
-                "Faça login na página do Google, dentro do app. O VzTune nunca vê sua senha.",
+                "Faca login no VzTube usando a pagina do Google",
                 color = Color.LightGray,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -297,13 +259,11 @@ fun VzLoginWebViewContent(
             Text(it, color = Color(0xFFFFB4AB), modifier = Modifier.padding(16.dp))
         }
 
-        // WebView em si. Key = reloadKey: quando desconecta, recria limpo.
         AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     val cm = CookieManager.getInstance()
                     cm.setAcceptCookie(true)
-                    // Sem isso o login do Google nao passa cookie entre music e youtube.
                     cm.setAcceptThirdPartyCookies(this, true)
                     settings.apply {
                         javaScriptEnabled = true
@@ -318,27 +278,17 @@ fun VzLoginWebViewContent(
                         mediaPlaybackRequiresUserGesture = false
                     }
                     webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView,
-                            request: WebResourceRequest
-                        ): Boolean {
-                            // Tudo fica dentro do WebView. Nada abre fora do app.
-                            return false
-                        }
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean { return false }
                         override fun onPageFinished(view: WebView, url: String?) {
                             super.onPageFinished(view, url)
                             isLoading = false
                             errorMsg = null
                             checkCookies(view)
                         }
-                        override fun onReceivedError(
-                            view: WebView,
-                            request: WebResourceRequest,
-                            error: WebResourceError
-                        ) {
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                             super.onReceivedError(view, request, error)
                             if (request.isForMainFrame) {
-                                errorMsg = "Falha ao carregar a página do Google. Confira a conexão e tente de novo."
+                                errorMsg = "Falha ao carregar a pagina do Google. Confira a conexao e tente de novo."
                                 isLoading = false
                             }
                         }
@@ -352,21 +302,14 @@ fun VzLoginWebViewContent(
                     }
                     webViewRef = this
                     cm.flush()
-                    // ABRE DIRETO NO GOOGLE SIGN-IN, nao no Music
                     loadUrl(GOOGLE_SIGNIN_URL)
                 }
             },
-            update = { view ->
-                webViewRef = view
-            },
-            onRelease = { view ->
-                // Nao destroi cookies: CookieManager guarda. So libera a view.
-                try { view.stopLoading() } catch (_: Exception) { }
-            },
+            update = { view -> webViewRef = view },
+            onRelease = { view -> try { view.stopLoading() } catch (_: Exception) { } },
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
 
-        // Rodape: continuar sem conta, igual antes.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -380,16 +323,10 @@ fun VzLoginWebViewContent(
             TextButton(onClick = onDismiss) { Text("Continuar sem conta", color = Color.White) }
         }
     }
-    // reloadKey existe para forcar recriacao do WebView ao desconectar.
-    // O AndroidView usa a key internamente via recomposicao quando reloadKey muda.
     @Suppress("UNUSED_EXPRESSION")
     reloadKey
 }
 
-/**
- * Dialog usado por ArtistScreen e ShortsScreen. Mesma assinatura de antes,
- * entao nenhum outro arquivo precisa mudar.
- */
 @Composable
 fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
     Dialog(
@@ -407,10 +344,6 @@ fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
     }
 }
 
-/**
- * Tela cheia usada por Routes.Login no AppNavHost.
- * Uma unica definicao. Nao existe outro VzLoginScreen no projeto.
- */
 @Composable
 fun VzLoginScreen(onBack: () -> Unit) {
     VzLoginWebViewContent(

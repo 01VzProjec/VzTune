@@ -86,16 +86,12 @@ object VzAuth {
         return s.cookieHeader to s.sapisid
     }
 
-    /**
+/**
      * Exposto SO pro AccountRepository (mesmo modulo).
      * Devolve (cookieHeader, sapisid) da sessao atual, ou null se deslogado.
      * O repositorio usa isso pra fazer InnerTube logado. Nada de senha aqui.
      */
-    internal fun sessionForRepository(): Pair<String, String>? {
-        val s = session ?: return null
-        return s.cookieHeader to s.sapisid
-    }
-    internal data class Action(val type: String, val id: String)
+internal data class Action(val type: String, val id: String)
     private data class CookieSession(val cookieHeader: String, val sapisid: String)
 
     // ================= COOKIES =================

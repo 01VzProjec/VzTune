@@ -70,6 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.vztechcore.vztune.R
 import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 import kotlinx.coroutines.launch
 
 private const val GOOGLE_SIGNIN_URL =

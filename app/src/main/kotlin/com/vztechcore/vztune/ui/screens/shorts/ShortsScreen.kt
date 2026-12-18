@@ -50,20 +50,22 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
 import com.vztechcore.vztune.ui.components.text.VzAuth
 import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
 import com.vztechcore.vztune.ui.components.text.ShortsCommentsPanel
 import com.vztechcore.vztune.ui.components.text.ShortReplyBatch
 import com.vztechcore.vztune.ui.components.text.ShortCommentSession
 import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
+import com.vztechcore.vztune.ui.components.text.VzComment
 import com.vztechcore.vztune.ui.components.text.vzShortCount
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
 import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.text.sampleCommentsFor
 import com.vztechcore.vztune.ui.components.text.VzDescriptionText
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
@@ -111,6 +113,11 @@ internal fun ShortsScreen(
     onReplies: (suspend (String, String, Int) -> ShortReplyBatch)? = null,
     onSortComments: (Boolean) -> Unit = {},
     commentSession: ShortCommentSession? = null,
+    onPostComment: (String, String?) -> Unit = { _, _ -> },
+    onLikeComment: (VzComment) -> Unit = {},
+    commentPosting: Boolean = false,
+    commentError: String? = null,
+    onDismissCommentError: () -> Unit = {},
     onLoadCommentAuthor: (suspend (String) -> ShortAuthorProfile?)? = null,
     isFollowingCommentAuthor: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)? = null,
     onFollowCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
@@ -431,7 +438,7 @@ internal fun ShortsScreen(
         ) {
             val belongsToVideo = state.commentsVideoId == currentTrack.id
             val comments = remember(state.comments, belongsToVideo) {
-                if (belongsToVideo) state.comments.map { it.toVzShortComment() } else emptyList()
+                if (belongsToVideo) state.comments.map { it.toVzShortComment(state.commentLikedIds) } else emptyList()
             }
             ShortsCommentsPanel(
                 modifier = Modifier.height(commentsHeight), videoId = currentTrack.id,
@@ -440,18 +447,20 @@ internal fun ShortsScreen(
                 hasMore = belongsToVideo && state.hasMoreComments,
                 error = state.commentsError.takeIf { belongsToVideo }, onMore = onLoadMoreComments,
                 onRetry = onRetryComments, onClose = { showComments = false },
+                // ANTES abria o Short no navegador quando logado. Agora o composer
+                // fica dentro do app; onAccount so abre a tela de login quando deslogado.
                 onAccount = {
-                    if (!VzAuth.isLoggedIn) {
-                        loginGateTitle = "Entre para interagir com os comentários"
-                        showLoginGate = true
-                    } else {
-                        val uri = android.net.Uri.parse("https://www.youtube.com/shorts/${currentTrack.id}")
-                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
-                    }
+                    loginGateTitle = "Entre para interagir com os comentários"
+                    showLoginGate = true
                 },
+                onPostComment = onPostComment,
+                onLikeComment = onLikeComment,
+                commentPosting = commentPosting,
+                commentError = commentError,
+                onDismissCommentError = onDismissCommentError,
                 loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
                 newest = state.commentsNewest, onSort = onSortComments, session = commentSession,
-                onYouTubeSubscribe = { id -> openUrlInBrowser(context, "https://www.youtube.com/channel/$id") },
+                onYouTubeSubscribe = { id -> VzAuth.openSubscribe(id) },
                 isFollowing = isFollowingCommentAuthor, onFollow = onFollowCommentAuthor,
                 onOpenChannel = onOpenCommentAuthor,
             )

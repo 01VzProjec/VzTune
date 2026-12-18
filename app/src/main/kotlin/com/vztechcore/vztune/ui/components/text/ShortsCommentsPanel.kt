@@ -71,6 +71,11 @@ internal fun ShortsCommentsPanel(
     isFollowing: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)?,
     onFollow: (String, String, String?) -> Unit,
     onOpenChannel: (String, String, String?) -> Unit,
+    onPostComment: (String, String?) -> Unit = { _, _ -> },
+    onLikeComment: (VzComment) -> Unit = {},
+    commentPosting: Boolean = false,
+    commentError: String? = null,
+    onDismissCommentError: () -> Unit = {},
 ) {
     var author by remember(videoId) { mutableStateOf<VzComment?>(null) }
     var sortMenu by remember(videoId) { mutableStateOf(false) }
@@ -79,6 +84,10 @@ internal fun ShortsCommentsPanel(
     val replyCache = remember(videoId) { mutableStateMapOf<String, ShortReplyBatch>() }
     val expanded = remember(videoId, newest) { mutableStateMapOf<String, Int>() }
     val requestMore by rememberUpdatedState(onMore)
+    var composerOpen by remember(videoId) { mutableStateOf(false) }
+    var composerText by remember(videoId) { mutableStateOf("") }
+    var replyTo by remember(videoId) { mutableStateOf<VzComment?>(null) }
+    val loggedIn = session != null
     LaunchedEffect(listState, hasMore, loading, error, sorted.size) {
         if (hasMore && !loading && error == null) {
             snapshotFlow {
@@ -118,7 +127,8 @@ internal fun ShortsCommentsPanel(
                 items(sorted.distinctBy { it.id }, key = { "comment:${it.id}" }) { comment ->
                     ShortThread(videoId, comment, expanded[comment.id] ?: 0, { expanded[comment.id] = it },
                         replyCache[comment.id], { replyCache[comment.id] = it }, loadReplies,
-                        { author = it }, onAccount)
+                        { author = it }, onAccount, onLikeComment,
+                        { replyTo = it; composerOpen = true }, loggedIn)
                 }
                 if (sorted.isNotEmpty() && loading) item("loading") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VzLoading(Modifier.size(104.dp)) }
@@ -127,14 +137,70 @@ internal fun ShortsCommentsPanel(
                     TextButton(onClick = onRetry) { Text("Tentar carregar mais comentários") }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (session != null) {
-                    ShortCommentAvatar(session.avatarUrl, "Sua conta", 34.dp, null)
-                    Spacer(Modifier.width(8.dp))
+            // Composer DENTRO do app: sem login -> login gate; logado -> digita e envia.
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                if (commentError != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(commentError, Modifier.weight(1f), color = Color(0xFFFF9D9D), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = onDismissCommentError) { Text("Fechar", color = ReplyCyan) }
+                    }
                 }
-                Surface(Modifier.weight(1f).clickable(role = Role.Button, onClick = onAccount),
-                    shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
-                    Text("Adicione um comentário…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                if (replyTo != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Respondendo a ${replyTo!!.handle}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = ReplyCyan)
+                        TextButton(onClick = { replyTo = null }) { Text("Cancelar resposta", color = Color.White.copy(alpha = 0.7f)) }
+                    }
+                }
+                if (!loggedIn) {
+                    Surface(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAccount),
+                        shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
+                        Text("Adicione um comentário…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    }
+                } else if (!composerOpen) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ShortCommentAvatar(session!!.avatarUrl, "Sua conta", 34.dp, null)
+                        Spacer(Modifier.width(8.dp))
+                        Surface(Modifier.weight(1f).clickable(role = Role.Button, onClick = { composerOpen = true }),
+                            shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
+                            Text("Adicione um comentário…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ShortCommentAvatar(session!!.avatarUrl, "Sua conta", 34.dp, null)
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            value = composerText, onValueChange = { composerText = it },
+                            placeholder = { Text(if (replyTo != null) "Responda…" else "Adicione um comentário…") },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 4,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedPlaceholderColor = Color.White.copy(alpha = 0.5f),
+                                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.5f),
+                                focusedBorderColor = ReplyCyan, unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                            ),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { composerOpen = false; composerText = ""; replyTo = null }, enabled = !commentPosting) { Text("Cancelar") }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                val t = composerText.trim()
+                                if (t.isNotEmpty()) {
+                                    onPostComment(t, replyTo?.id)
+                                    composerText = ""
+                                    replyTo = null
+                                    composerOpen = false
+                                }
+                            },
+                            enabled = composerText.isNotBlank() && !commentPosting,
+                            colors = ButtonDefaults.buttonColors(containerColor = ReplyCyan, contentColor = Color.Black),
+                            shape = RoundedCornerShape(24.dp),
+                        ) { Text(if (commentPosting) "Enviando…" else "Comentar", fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
         }
@@ -168,7 +234,7 @@ internal fun ShortsCommentsPanel(
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (channelId != null) VzSubscribeButton(
-                        vzSubscribed = following, ytSubscribed = false, hasAccount = session != null,
+                        vzSubscribed = following, ytSubscribed = VzAuth.isSubscribed(channelId), hasAccount = session != null,
                         onVzToggle = { onFollow(channelId, name, avatar) },
                         onYtClick = { onYouTubeSubscribe(channelId) }, onNeedLogin = { author = null; onAccount() },
                     )
@@ -188,6 +254,8 @@ private fun ShortThread(
     cached: ShortReplyBatch?, onCached: (ShortReplyBatch) -> Unit,
     load: (suspend (String, String, Int) -> ShortReplyBatch)?,
     onAuthor: (VzComment) -> Unit, onAccount: () -> Unit,
+    onLikeComment: (VzComment) -> Unit = {}, onReply: (VzComment) -> Unit = {},
+    loggedIn: Boolean = false,
 ) {
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -217,7 +285,7 @@ private fun ShortThread(
         Box(Modifier.fillMaxWidth().drawBehind {
             if (rows.isNotEmpty()) drawLine(Color.White.copy(alpha = .28f),
                 Offset(30.dp.toPx(), 41.dp.toPx()), Offset(30.dp.toPx(), size.height), 1.dp.toPx())
-        }) { ShortCommentLine(comment, onAuthor, onAccount) }
+        }) { ShortCommentLine(comment, onAuthor, onAccount, onLikeComment, onReply, loggedIn) }
         if (!expanded && (count != null || comment.hasReplies || replies.isNotEmpty())) {
             TextButton(modifier = Modifier.padding(start = 46.dp), onClick = { failed = false; onLimit(5) }) {
                 Text(when {
@@ -250,7 +318,7 @@ private fun ShortThread(
                     }
                     if (row.hasChildren && row.depth < 3) drawLine(tint,
                         Offset(x(row.depth), 41.dp.toPx()), Offset(x(row.depth), size.height), stroke)
-                }.padding(start = (row.depth * 34).dp)) { ShortCommentLine(row.comment, onAuthor, onAccount) }
+                }.padding(start = (row.depth * 34).dp)) { ShortCommentLine(row.comment, onAuthor, onAccount, onLikeComment, onReply, loggedIn) }
             } }
             if (fetching) VzLoading(Modifier.padding(start = 46.dp).size(86.dp))
             else if (!failed && rows.isEmpty()) Text("Nenhuma resposta disponível.", Modifier.padding(start = 46.dp))
@@ -314,7 +382,9 @@ private fun ShortCommentAvatar(avatar: String?, name: String, size: Dp, click: (
 }
 
 @Composable
-private fun ShortCommentLine(comment: VzComment, onAuthor: (VzComment) -> Unit, onAccount: () -> Unit) {
+private fun ShortCommentLine(comment: VzComment, onAuthor: (VzComment) -> Unit, onAccount: () -> Unit,
+    onLikeComment: (VzComment) -> Unit = {}, onReply: (VzComment) -> Unit = {},
+    loggedIn: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
         ShortCommentAvatar(comment.avatarUrl, comment.handle, 32.dp) { onAuthor(comment) }
         Spacer(Modifier.width(8.dp))
@@ -323,10 +393,16 @@ private fun ShortCommentLine(comment: VzComment, onAuthor: (VzComment) -> Unit, 
             if (comment.timeLabel.isNotBlank()) Text(comment.timeLabel, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
             ShortExpandableText(comment.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onAccount, modifier = Modifier.size(36.dp)) { Icon(VzIcons.ThumbUpOutline, "Curtir comentário", Modifier.size(18.dp)) }
-                if (comment.likeCount > 0) Text(vzShortCount(comment.likeCount), style = MaterialTheme.typography.labelSmall)
-                IconButton(onClick = onAccount, modifier = Modifier.size(36.dp)) { Icon(VzIcons.ThumbDownOutline, "Não gostei", Modifier.size(18.dp)) }
-                Text("Responder", Modifier.clickable(role = Role.Button, onClick = onAccount).padding(horizontal = 4.dp, vertical = 10.dp),
+                IconButton(onClick = { if (loggedIn) onLikeComment(comment) else onAccount() }, modifier = Modifier.size(36.dp)) {
+                    Icon(VzIcons.ThumbUpOutline, "Curtir comentário", Modifier.size(18.dp),
+                        tint = if (comment.isLiked) ReplyCyan else Color.White)
+                }
+                if (comment.likeCount > 0) Text(vzShortCount(comment.likeCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (comment.isLiked) ReplyCyan else Color.White)
+                // Descurtir = remover a curtida (o YouTube nao tem "nao gostei" em comentario).
+                IconButton(onClick = { if (!loggedIn) onAccount() else if (comment.isLiked) onLikeComment(comment) }, modifier = Modifier.size(36.dp)) { Icon(VzIcons.ThumbDownOutline, "Não gostei", Modifier.size(18.dp)) }
+                Text("Responder", Modifier.clickable(role = Role.Button, onClick = { if (loggedIn) onReply(comment) else onAccount() }).padding(horizontal = 4.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
             }
         }

@@ -9,16 +9,21 @@ import com.vztechcore.vztune.data.youtube.YouTubeRepository
 import com.vztechcore.vztune.ui.components.text.ShortReplyBatch
 import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
 import com.vztechcore.vztune.ui.components.text.VzComment
+import com.vztechcore.vztune.ui.components.text.AccountRepo
+import com.vztechcore.vztune.ui.components.text.AccountResult
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
+import java.io.File
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.common.util.UnstableApi
@@ -79,6 +84,10 @@ data class ShortsUiState(
     val commentsVideoId: String? = null,
     val commentsTotalCount: Long? = null,
     val commentsNewest: Boolean = false,
+    // Comentarios: curtidas locais (otimistas) + estado do composer.
+    val commentLikedIds: Set<String> = emptySet(),
+    val commentPosting: Boolean = false,
+    val commentActionError: String? = null,
 )
 
 /**
@@ -451,7 +460,7 @@ class ShortsViewModel @Inject constructor(
 
     internal suspend fun loadShortReplies(videoId: String, commentId: String, limit: Int): ShortReplyBatch {
         val page = musicRepository.loadShortReplyBatch(videoId, commentId, limit)
-        return ShortReplyBatch(page.comments.map { it.toVzShortComment() }, page.hasMore)
+        return ShortReplyBatch(page.comments.map { it.toVzShortComment(_state.value.commentLikedIds) }, page.hasMore)
     }
 
     suspend fun loadCommentAuthor(id: String): ShortAuthorProfile? =
@@ -474,7 +483,65 @@ class ShortsViewModel @Inject constructor(
         if (firstCommentsLoaded && current.hasMoreComments) loadMoreComments()
         else requestFirstComments(vid, current.commentsNewest)
     }
-    /** Chamado quando o pager assenta numa pagina: carrega info + troca o video. */
+    fun dismissCommentError() {
+        _state.update { it.copy(commentActionError = null) }
+    }
+
+    /** Comentar / responder dentro do app, com o login unico do VzAuth. Sem abrir o YouTube. */
+    fun postShortComment(text: String, parentId: String? = null) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val vid = items.getOrNull(_state.value.index)?.id ?: return
+        if (_state.value.commentPosting) return
+        _state.update { it.copy(commentPosting = true, commentActionError = null) }
+        viewModelScope.launch {
+            val result = runCatching { AccountRepo.addComment(vid, clean, context, parentId) }
+                .getOrElse { AccountResult.Failure(it.message ?: "Não foi possível comentar.") }
+            when (result) {
+                is AccountResult.Success -> {
+                    _state.update { it.copy(commentPosting = false) }
+                    requestFirstComments(vid, _state.value.commentsNewest)
+                }
+                is AccountResult.NeedsLogin ->
+                    _state.update { it.copy(commentPosting = false, commentActionError = "Entre para comentar.") }
+                is AccountResult.NoConnection ->
+                    _state.update { it.copy(commentPosting = false, commentActionError = "Sem conexão. Tente de novo.") }
+                is AccountResult.Failure ->
+                    _state.update { it.copy(commentPosting = false, commentActionError = result.message) }
+                else -> _state.update { it.copy(commentPosting = false) }
+            }
+        }
+    }
+
+    /** Curtir / descurtir comentario, otimista: muda na hora, desfaz se falhar. */
+    fun toggleShortCommentLike(comment: VzComment) {
+        val id = comment.id
+        if (id.isBlank()) return
+        val was = id in _state.value.commentLikedIds || comment.isLiked
+        _state.update { st ->
+            st.copy(commentLikedIds = if (was) st.commentLikedIds - id else st.commentLikedIds + id, commentActionError = null)
+        }
+        viewModelScope.launch {
+            val result = runCatching { AccountRepo.likeComment(id, !was, context) }
+                .getOrElse { AccountResult.Failure(it.message ?: "Não foi possível curtir o comentário.") }
+            if (result is AccountResult.NeedsLogin || result is AccountResult.NoConnection || result is AccountResult.Failure) {
+                val msg = when (result) {
+                    is AccountResult.NeedsLogin -> "Entre para curtir."
+                    is AccountResult.NoConnection -> "Sem conexão. Tente de novo."
+                    is AccountResult.Failure -> result.message
+                    else -> "Não foi possível curtir."
+                }
+                _state.update { st ->
+                    st.copy(
+                        commentLikedIds = if (was) st.commentLikedIds + id else st.commentLikedIds - id,
+                        commentActionError = msg,
+                    )
+                }
+            }
+        }
+    }
+
+        /** Chamado quando o pager assenta numa pagina: carrega info + troca o video. */
     fun onPageSettled(index: Int) { onPageSettled(index, forceReload = false) }
 
     fun onPageSettled(index: Int, forceReload: Boolean) {
@@ -661,8 +728,9 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
     }
 }
 
-internal fun YouTubeRepository.YtComment.toVzShortComment(): VzComment = VzComment(
+internal fun YouTubeRepository.YtComment.toVzShortComment(likedIds: Set<String> = emptySet()): VzComment = VzComment(
     id, avatarUrl, handle, text, timeLabel, likeCount,
     replyCount = replyCount, channelId = channelId, parentId = parentId, hasReplies = hasReplies,
-    replies = replies.map { it.toVzShortComment() },
+    isLiked = id in likedIds,
+    replies = replies.map { it.toVzShortComment(likedIds) },
 )

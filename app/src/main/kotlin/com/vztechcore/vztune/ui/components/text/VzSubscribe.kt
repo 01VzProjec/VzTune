@@ -60,18 +60,20 @@ fun VzSubscribeButton(vzSubscribed: Boolean, ytSubscribed: Boolean, hasAccount: 
     if (showMenu) {
         ModalBottomSheet(onDismissRequest = { showMenu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-                Text("Inscrever-se", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Inscrição", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
+                // VzTube: tocar ja inscreve OU ja cancela. Sem segunda confirmacao.
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable { onVzToggle(); showMenu = false }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (vzSubscribed) "Inscrito no VzTune (tocar p/ sair)" else "Inscreva-se no VzTune", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(if (vzSubscribed) "Cancelar inscrição no VzTube" else "Inscreva-se no VzTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
+                // YouTube: tocar ja inscreve OU ja cancela (VzYouTubeActions executa na hora, sem dialog).
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (hasAccount) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.04f)).clickable { if (!hasAccount) { showMenu = false; onNeedLogin() } else { onYtClick(); showMenu = false } }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (ytSubscribed) "Inscrito no YouTube" else "Inscreva-se no YouTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (hasAccount) Color.White else Color.White.copy(alpha = 0.45f), modifier = Modifier.weight(1f))
+                    Text(if (ytSubscribed) "Cancelar inscrição no YouTube" else "Inscreva-se no YouTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (hasAccount) Color.White else Color.White.copy(alpha = 0.45f), modifier = Modifier.weight(1f))
                     if (!hasAccount) Text("Sem conta", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.45f))
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(if (vzSubscribed xor ytSubscribed) "Inscrito em so um app - botao fica com metade pintada." else "Escolhe onde quer se inscrever.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+                Text(if (vzSubscribed && ytSubscribed) "Inscrito no VzTube e no YouTube." else if (vzSubscribed xor ytSubscribed) "Inscrito em só um — toca para cancelar ou inscrever no outro." else "Escolhe onde quer se inscrever. Tocar já inscreve, sem confirmar.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
             }
         }
     }

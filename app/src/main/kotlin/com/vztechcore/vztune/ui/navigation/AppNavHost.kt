@@ -25,6 +25,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.navigation.compose.rememberNavController
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
@@ -574,6 +575,11 @@ onQualityModeSelect = vm::selectQualityMode,
                     )
                 )
             },
+            onPostComment = vm::postShortComment,
+            onLikeComment = vm::toggleShortCommentLike,
+            commentPosting = state.commentPosting,
+            commentError = state.commentActionError,
+            onDismissCommentError = vm::dismissCommentError,
         )
     }
 }

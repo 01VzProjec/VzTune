@@ -137,5 +137,6 @@ interface AccountRepository {
     suspend fun removeFromPlaylist(playlistId: String, videoId: String): AccountResult
     suspend fun toggleLike(videoId: String, context: android.content.Context): AccountResult
     suspend fun toggleSubscribe(channelIdOrVideoId: String, isVideoId: Boolean, context: android.content.Context): AccountResult
-    suspend fun addComment(videoId: String, text: String, context: android.content.Context): AccountResult
+    suspend fun addComment(videoId: String, text: String, context: android.content.Context, parentId: String? = null): AccountResult
+    suspend fun likeComment(commentId: String, like: Boolean, context: android.content.Context): AccountResult
 }

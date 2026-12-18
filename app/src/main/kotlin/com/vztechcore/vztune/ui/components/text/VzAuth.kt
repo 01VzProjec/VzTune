@@ -7,8 +7,13 @@
 package com.vztechcore.vztune.ui.components.text
 
 import android.content.Context
+import android.widget.Toast
 import android.webkit.CookieManager
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -87,7 +93,7 @@ object VzAuth {
      * Devolve (cookieHeader, sapisid) da sessao atual, ou null se deslogado.
      * O repositorio usa isso pra fazer InnerTube logado. Nada de senha aqui.
      */
-internal data class Action(val type: String, val id: String)
+internal data class Action(val type: String, val id: String, val text: String? = null, val parentId: String? = null, val like: Boolean? = null)
     private data class CookieSession(val cookieHeader: String, val sapisid: String)
 
     // ================= COOKIES =================
@@ -383,6 +389,40 @@ internal data class Action(val type: String, val id: String)
         return true
     }
 
+    // Comentario / resposta / curtir comentario - mesmos endpoints do
+    // YouTubeActionsRepository (comprovados), mas usando a sessao UNICA do VzAuth.
+    private suspend fun innerTubeComment(sess: CookieSession, videoId: String, text: String): Boolean {
+        val body = buildBody().apply {
+            put("createCommentParams", JSONObject().apply {
+                put("videoId", videoId)
+                put("commentText", text)
+            })
+        }
+        postInnerTube("comment/create_comment", sess, body)
+        return true
+    }
+
+    private suspend fun innerTubeReply(sess: CookieSession, videoId: String, parentId: String, text: String): Boolean {
+        val body = buildBody().apply {
+            put("createCommentReplyParams", JSONObject().apply {
+                put("videoId", videoId)
+                put("commentText", text)
+                put("parentCommentId", parentId)
+            })
+        }
+        postInnerTube("comment/create_comment_reply", sess, body)
+        return true
+    }
+
+    private suspend fun innerTubeLikeComment(sess: CookieSession, commentId: String, like: Boolean): Boolean {
+        val body = buildBody().apply {
+            put("target", JSONObject().put("commentId", commentId))
+            put("action", if (like) "LIKE" else "UNDO_LIKE")
+        }
+        postInnerTube("comment/perform_comment_action", sess, body)
+        return true
+    }
+
     // ================= ACOES =================
 
     fun openLike(video: String?) {
@@ -420,6 +460,24 @@ internal data class Action(val type: String, val id: String)
                 runCatching { AccountCacheStore.saveActions(context, liked, subscriptions, channelName) }
                 return if (wasLiked) "Curtida removida no YouTube." else "Curtida registrada no YouTube."
             }
+            if (target.type == "comment" || target.type == "reply") {
+                val text = target.text?.trim().orEmpty()
+                require(text.isNotEmpty()) { "Escreva o comentário antes de enviar." }
+                if (target.type == "comment") {
+                    innerTubeComment(sess, target.id, text)
+                } else {
+                    val parent = target.parentId?.takeIf { it.isNotBlank() }
+                        ?: error("Não foi possível identificar o comentário para responder.")
+                    innerTubeReply(sess, target.id, parent, text)
+                }
+                sameSession()
+                return "Comentário publicado no YouTube."
+            }
+            if (target.type == "commentLike") {
+                innerTubeLikeComment(sess, target.id, target.like ?: true)
+                sameSession()
+                return if (target.like == false) "Curtida do comentário removida." else "Comentário curtido."
+            }
             val channel = if (target.type == "subVideo") {
                 resolveChannelId(sess, target.id)
             } else {
@@ -454,61 +512,52 @@ private class ApiFailure(val status: Int, message: String) : IllegalStateExcepti
 
 @Composable
 fun VzYouTubeActions() {
+    // SEM CONFIRMACAO: tocar em curtir / inscrever executa na hora.
+    // Sem login -> abre o explicador de login. Erro -> so avisa, com "Fechar".
     val target = VzAuth.action ?: return
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var loading by remember(target) { mutableStateOf(false) }
-    var message by remember(target) { mutableStateOf<String?>(null) }
-    var success by remember(target) { mutableStateOf(false) }
-    var login by remember(target) { mutableStateOf(false) }
-    if (login) {
-        VzLoginExplainerSheet { login = false }
+    var showLogin by remember(target) { mutableStateOf(false) }
+    var error by remember(target) { mutableStateOf<String?>(null) }
+    var running by remember(target) { mutableStateOf(false) }
+    if (showLogin) {
+        VzLoginExplainerSheet { showLogin = false; VzAuth.dismiss() }
         return
     }
-    AlertDialog(
-        onDismissRequest = { if (!loading) VzAuth.dismiss() },
-        title = { Text(if (target.type == "like") "Curtida no YouTube" else "Inscrição no YouTube") },
-        text = {
-            Text(
-                message ?: if (target.type == "like") {
-                    "Se já curtiu este Short, a curtida será removida. Caso contrário, será adicionada no seu canal."
-                } else {
-                    "Se já está inscrito neste canal, a inscrição será removida. Caso contrário, será adicionada."
-                }
-            )
-        },
-        dismissButton = {
-            Row {
-                if (VzAuth.isLoggedIn) TextButton(enabled = !loading, onClick = { login = true }) { Text("Conta") }
-                TextButton(enabled = !loading, onClick = { VzAuth.dismiss() }) { Text("Fechar") }
+    if (error != null) {
+        AlertDialog(
+            onDismissRequest = { error = null; VzAuth.dismiss() },
+            title = { Text("Não foi possível concluir") },
+            text = { Text(error!!) },
+            confirmButton = {
+                TextButton(onClick = { error = null; VzAuth.dismiss() }) { Text("Fechar") }
             }
-        },
-        confirmButton = {
-            if (!success) TextButton(
-                enabled = !loading,
-                onClick = {
-                    if (!VzAuth.isLoggedIn) {
-                        login = true
-                        return@TextButton
-                    }
-                    loading = true
-                    message = null
-                    scope.launch {
-                        try {
-                            message = VzAuth.perform(target, context)
-                            success = true
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: ApiFailure) {
-                            message = e.message
-                        } catch (_: Exception) {
-                            message = "Não foi possível confirmar a alteração. Confira a conexão ou o canal."
-                        } finally {
-                            loading = false
-                        }
-                    }
-                }
-            ) { Text(if (loading) "Aguarde…" else if (VzAuth.isLoggedIn) "Confirmar" else "Conectar conta") }
+        )
+        return
+    }
+    if (!VzAuth.isLoggedIn) {
+        LaunchedEffect(target) { showLogin = true }
+        return
+    }
+    LaunchedEffect(target) {
+        running = true
+        try {
+            val msg = VzAuth.perform(target, context)
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            running = false
+            VzAuth.dismiss()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            running = false
+            error = e.message ?: "Não foi possível concluir. Tente de novo."
         }
-    )
+    }
+    if (running) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Aguarde…") },
+            text = { Text("Enviando para o YouTube…") },
+            confirmButton = {}
+        )
+    }
 }

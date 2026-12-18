@@ -297,13 +297,28 @@ class CookieAccountRepository(
         if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
         return try { VzAuth.perform(VzAuth.Action(if (isVideoId) "subVideo" else "sub", channelIdOrVideoId), context); val (l, s) = pullFromVzAuth(); stateFlow.value = stateFlow.value.copy(likedVideoIds = l, subscribedChannelIds = s); AccountResult.Success } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel inscrever.") }
     }
-    override suspend fun addComment(videoId: String, text: String, context: Context): AccountResult {
+    override suspend fun addComment(videoId: String, text: String, context: Context, parentId: String?): AccountResult {
         if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
         if (text.isBlank()) return AccountResult.Failure("Escreva o comentario.")
-        return try { VzAuth.perform(VzAuth.Action("comment", videoId), context); AccountResult.Success } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel comentar.") }
+        return try {
+            // ANTES o texto era descartado e a acao "comment" caia no caminho de
+            // inscrever-se (e falhava no regex de canal). Agora vai com texto + pai.
+            val action = if (parentId.isNullOrBlank()) VzAuth.Action("comment", videoId, text = text)
+            else VzAuth.Action("reply", videoId, text = text, parentId = parentId)
+            VzAuth.perform(action, context)
+            AccountResult.Success
+        } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel comentar.") }
     }
 
-    // ---------- INNERTUBE ----------
+    override suspend fun likeComment(commentId: String, like: Boolean, context: Context): AccountResult {
+        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        return try {
+            VzAuth.perform(VzAuth.Action("commentLike", commentId, like = like), context)
+            AccountResult.Success
+        } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel curtir o comentario.") }
+    }
+
+        // ---------- INNERTUBE ----------
     private fun sha1Hex(input: String): String { val md = MessageDigest.getInstance("SHA-1"); val b = md.digest(input.toByteArray(Charsets.UTF_8)); val sb = StringBuilder(); for (x in b) sb.append(String.format("%02x", x)); return sb.toString() }
     private fun sapisidHash(sapisid: String, origin: String): String { val ts = System.currentTimeMillis() / 1000L; return "${ts}_${sha1Hex("$ts $sapisid $origin")}" }
     private fun buildBody(): JSONObject = JSONObject().apply { put("context", JSONObject().apply { put("client", JSONObject().apply { put("clientName", "WEB_REMIX"); put("clientVersion", WEB_REMIX_VERSION); put("hl", "pt-BR"); put("gl", "BR") }) }) }

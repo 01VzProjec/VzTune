@@ -51,7 +51,8 @@ object AccountRepo {
     suspend fun removeFromPlaylist(pid: String, vid: String) = impl?.removeFromPlaylist(pid, vid) ?: AccountResult.NeedsLogin
     suspend fun toggleLike(id: String, ctx: Context) = impl?.toggleLike(id, ctx) ?: AccountResult.NeedsLogin
     suspend fun toggleSubscribe(id: String, isVideo: Boolean, ctx: Context) = impl?.toggleSubscribe(id, isVideo, ctx) ?: AccountResult.NeedsLogin
-    suspend fun addComment(id: String, text: String, ctx: Context) = impl?.addComment(id, text, ctx) ?: AccountResult.NeedsLogin
+    suspend fun addComment(id: String, text: String, ctx: Context, parentId: String? = null) = impl?.addComment(id, text, ctx, parentId) ?: AccountResult.NeedsLogin
+    suspend fun likeComment(id: String, like: Boolean, ctx: Context) = impl?.likeComment(id, like, ctx) ?: AccountResult.NeedsLogin
     fun updateSettings(s: SyncSettings) { impl?.updateSettings(s) }
     fun onSessionChanged() { scope.launch { runCatching { impl?.sync(force = true) } } }
 }

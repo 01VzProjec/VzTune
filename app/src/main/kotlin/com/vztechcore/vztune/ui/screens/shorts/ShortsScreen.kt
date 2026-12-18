@@ -459,7 +459,8 @@ internal fun ShortsScreen(
                 commentError = commentError,
                 onDismissCommentError = onDismissCommentError,
                 loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
-                newest = state.commentsNewest, onSort = onSortComments, session = commentSession,
+                newest = state.commentsNewest, onSort = onSortComments,
+                session = commentSession ?: if (VzAuth.isLoggedIn) ShortCommentSession(null) else null,
                 onYouTubeSubscribe = { id -> VzAuth.openSubscribe(id) },
                 isFollowing = isFollowingCommentAuthor, onFollow = onFollowCommentAuthor,
                 onOpenChannel = onOpenCommentAuthor,
@@ -467,7 +468,7 @@ internal fun ShortsScreen(
         }
     }
 
-    if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (showLoginGate && !VzAuth.isLoggedIn) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
     if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 
     if (showMenu) {

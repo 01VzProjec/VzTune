@@ -87,7 +87,10 @@ internal fun ShortsCommentsPanel(
     var composerOpen by remember(videoId) { mutableStateOf(false) }
     var composerText by remember(videoId) { mutableStateOf("") }
     var replyTo by remember(videoId) { mutableStateOf<VzComment?>(null) }
-    val loggedIn = session != null
+    // FONTE DA VERDADE: VzAuth. O `session` nunca era passado pelo AppNavHost
+    // (sempre null) -> o painel achava que estava deslogado mesmo com conta ligada,
+    // e pedia pra conectar de novo em loop.
+    val loggedIn = session != null || VzAuth.isLoggedIn
     LaunchedEffect(listState, hasMore, loading, error, sorted.size) {
         if (hasMore && !loading && error == null) {
             snapshotFlow {
@@ -158,7 +161,7 @@ internal fun ShortsCommentsPanel(
                     }
                 } else if (!composerOpen) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShortCommentAvatar(session!!.avatarUrl, "Sua conta", 34.dp, null)
+                        ShortCommentAvatar(session?.avatarUrl, "Sua conta", 34.dp, null)
                         Spacer(Modifier.width(8.dp))
                         Surface(Modifier.weight(1f).clickable(role = Role.Button, onClick = { composerOpen = true }),
                             shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
@@ -167,7 +170,7 @@ internal fun ShortsCommentsPanel(
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShortCommentAvatar(session!!.avatarUrl, "Sua conta", 34.dp, null)
+                        ShortCommentAvatar(session?.avatarUrl, "Sua conta", 34.dp, null)
                         Spacer(Modifier.width(8.dp))
                         OutlinedTextField(
                             value = composerText, onValueChange = { composerText = it },
@@ -234,7 +237,7 @@ internal fun ShortsCommentsPanel(
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (channelId != null) VzSubscribeButton(
-                        vzSubscribed = following, ytSubscribed = VzAuth.isSubscribed(channelId), hasAccount = session != null,
+                        vzSubscribed = following, ytSubscribed = VzAuth.isSubscribed(channelId), hasAccount = loggedIn,
                         onVzToggle = { onFollow(channelId, name, avatar) },
                         onYtClick = { onYouTubeSubscribe(channelId) }, onNeedLogin = { author = null; onAccount() },
                     )

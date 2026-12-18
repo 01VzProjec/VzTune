@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -329,6 +331,30 @@ fun VzLoginWebViewContent(
 
 @Composable
 fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
+    // TRAVA ANTI-LOOP: se a conta ja esta ligada, NAO abre o WebView de novo.
+    // Antes, qualquer tela que abrisse esse sheet com conta ja ligada caia no
+    // WebView do Google, que mostrava "voce ja esta conectado", e ao voltar a
+    // tela anterior pedia pra conectar de novo. Agora mostra isso e pronto.
+    if (VzAuth.isLoggedIn) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Conta já conectada") },
+            text = {
+                Text(
+                    "Sua conta do YouTube já está conectada" +
+                        (VzAuth.channelName?.let { " como $it" } ?: "") +
+                        ". Pode comentar, responder, curtir e se inscrever sem conectar de novo."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text("Continuar") }
+            },
+            containerColor = Color(0xFF121829),
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
+        )
+        return
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(

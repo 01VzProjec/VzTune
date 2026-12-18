@@ -26,8 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,7 +54,6 @@ import com.vztechcore.vztune.core.domain.music.BrowseRef
 import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.AppCredits
-import com.vztechcore.vztune.ui.components.cards.ArtistCircleCard
 import com.vztechcore.vztune.ui.components.cards.CoverCard
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
 import com.vztechcore.vztune.ui.components.cards.ChannelPlaylistCard
@@ -84,7 +81,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import com.vztechcore.vztune.ui.icons.VzIcons
 import kotlinx.coroutines.launch
-import com.vztechcore.vztune.ui.icons.actions.ArrowForward
 import com.vztechcore.vztune.ui.icons.actions.ChevronRight
 import com.vztechcore.vztune.ui.icons.actions.ExpandMore
 import com.vztechcore.vztune.ui.icons.player.Play
@@ -93,11 +89,8 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
-import com.vztechcore.vztune.ui.icons.actions.Check
 import com.vztechcore.vztune.ui.screens.medialist.MediaListCircleButton
 import androidx.compose.foundation.layout.statusBarsPadding
-import com.vztechcore.vztune.ui.icons.actions.PersonAdd
-import com.vztechcore.vztune.ui.icons.actions.PersonCheck
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 import com.vztechcore.vztune.ui.icons.navigation.Search
 import com.vztechcore.vztune.ui.components.sheets.FoundProfilesSheet

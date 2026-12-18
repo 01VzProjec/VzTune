@@ -1,6 +1,5 @@
 package com.vztechcore.vztune.data.youtube
 
-import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.downloader.Downloader

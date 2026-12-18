@@ -1,8 +1,6 @@
 package com.vztechcore.vztune.data.ytmusic
 
-import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
-import org.json.JSONArray
 import org.json.JSONObject
 
 internal object YTMusicPlaylistParser {

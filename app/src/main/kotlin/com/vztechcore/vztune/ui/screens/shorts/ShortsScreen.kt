@@ -50,7 +50,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
@@ -65,7 +64,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
 import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
-import com.vztechcore.vztune.ui.components.text.sampleCommentsFor
 import com.vztechcore.vztune.ui.components.text.VzDescriptionText
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Add

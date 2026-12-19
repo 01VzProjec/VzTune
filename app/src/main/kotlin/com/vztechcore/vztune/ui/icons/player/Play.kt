@@ -1,8 +1,14 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.icons.player
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.VzIcons
 
+/** Filled triangle for starting playback. */
 val VzIcons.Play: ImageVector
     get() = VzIcons.icon(
         name = "Play",

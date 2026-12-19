@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.screens.artist
 
 import androidx.compose.animation.animateContentSize
@@ -102,7 +107,6 @@ import com.vztechcore.vztune.ui.components.text.VzAuth
 import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
 import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
 import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
-import com.vztechcore.vztune.ui.components.text.VzLoadMoreContent
 import com.vztechcore.vztune.ui.components.text.VzLoadMoreContent
 
 private val RowPadding = PaddingValues(horizontal = 16.dp)

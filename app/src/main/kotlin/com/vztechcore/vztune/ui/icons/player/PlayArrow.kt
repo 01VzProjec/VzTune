@@ -1,9 +1,14 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.icons.player
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.VzIcons
 
-// Material "play_arrow" (outline) - icone pedido nos cards de video.
+// Outlined Material play icon for video cards.
 val VzIcons.PlayArrow: ImageVector
     get() = VzIcons.icon(
         name = "PlayArrow",

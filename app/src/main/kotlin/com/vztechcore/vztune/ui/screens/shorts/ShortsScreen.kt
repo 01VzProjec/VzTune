@@ -115,7 +115,7 @@ internal fun ShortsScreen(
     commentSession: ShortCommentSession? = null,
     onPostComment: (String, String?) -> Unit = { _, _ -> },
     onLikeComment: (VzComment) -> Unit = {},
-    commentPosting: Boolean = false
+    commentPosting: Boolean = false,
     onLoadCommentAuthor: (suspend (String) -> ShortAuthorProfile?)? = null,
     isFollowingCommentAuthor: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)? = null,
     onFollowCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },

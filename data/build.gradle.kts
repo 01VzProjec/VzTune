@@ -54,7 +54,7 @@ dependencies {
 
     // Media3
     implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.session)
+    api(libs.androidx.media3.session)
     implementation(libs.androidx.media3.common)
 
     // DataStore

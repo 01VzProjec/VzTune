@@ -9,8 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
 import com.vztechcore.vztune.ui.components.feedback.VzLoading
 import com.vztechcore.vztune.ui.theme.PlusJakartaSans
 import kotlinx.coroutines.flow.first
@@ -243,7 +241,6 @@ internal fun ShortsCommentsPanel(
                 }
             }
         }
-        VzInfoBarHost(VzInfoCenter.COMMENTS)
         }
     }
 }

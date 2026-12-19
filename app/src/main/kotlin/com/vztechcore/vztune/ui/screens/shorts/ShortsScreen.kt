@@ -54,6 +54,8 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
+import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
 import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
 import com.vztechcore.vztune.ui.components.text.ShortsCommentsPanel
 import com.vztechcore.vztune.ui.components.text.ShortReplyBatch
@@ -463,6 +465,11 @@ internal fun ShortsScreen(
             )
         }
     }
+
+    // Barra de informacoes dos comentarios (curtir / comentar / responder):
+    // fica no TOPO DA TELA, por cima do painel, e nao dentro do painel.
+    // Dentro do painel ela sumia atras do conteudo / passava despercebida.
+    VzInfoBarHost(VzInfoCenter.COMMENTS)
 
     if (showLoginGate && !VzAuth.isLoggedIn) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
     if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }

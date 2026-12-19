@@ -23,6 +23,14 @@ android {
     }
 
     signingConfigs {
+        // Use a dedicated test key; never fall back to the official release key.
+        create("testing") {
+            storeFile = file(providers.environmentVariable("TESTING_KEYSTORE_PATH")
+                .orElse("testing-keystore.jks").get())
+            storePassword = providers.environmentVariable("TESTING_KEYSTORE_PASSWORD").orNull
+            keyAlias = providers.environmentVariable("TESTING_KEY_ALIAS").orNull
+            keyPassword = providers.environmentVariable("TESTING_KEY_PASSWORD").orNull
+        }
         create("release") {
             storeFile = file("release-keystore.jks")
             storePassword = System.getenv("KEYSTORE_PASSWORD")
@@ -44,6 +52,18 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+        }
+        create("testingRelease") {
+            initWith(getByName("release"))
+            // Android library modules expose release, not testingRelease.
+            matchingFallbacks += listOf("release")
+            applicationIdSuffix = ".testing"
+            versionNameSuffix = "-testing"
+            isDebuggable = false
+            // Start without shrinking to compare against Debug without introducing R8.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("testing")
         }
     }
 
@@ -75,6 +95,23 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withBuildType("testingRelease")) { variant ->
+        // Override only Testing APKs. Official and Debug version codes stay unchanged.
+        val testingCode = providers.environmentVariable("TESTING_VERSION_CODE")
+            .map { value ->
+                val code = value.toIntOrNull()
+                require(code != null && code in 1..2_100_000_000) {
+                    "TESTING_VERSION_CODE must be an integer from 1 to 2100000000."
+                }
+                code
+            }
+        if (testingCode.isPresent) {
+            variant.outputs.forEach { it.versionCode.set(testingCode) }
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -86,7 +123,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":data"))
 
-    // ---- Compose (BOM in EVERY configuration that uses Compose artifacts) ----
+    // Use the Compose BOM wherever Compose dependencies are declared.
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
     androidTestImplementation(composeBom)
@@ -102,11 +139,11 @@ dependencies {
 
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 
-// Media3 (tela Shorts - :data usa implementation, nao expoe pro :app)
-implementation(libs.androidx.media3.hls)
-implementation(libs.androidx.media3.exoplayer)
-implementation(libs.androidx.media3.common)
-implementation(libs.androidx.media3.ui)
+    // Declare Media3 directly because :data does not expose it to :app.
+    implementation(libs.androidx.media3.hls)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.common)
+    implementation(libs.androidx.media3.ui)
     // Activity + Navigation + Lifecycle
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
@@ -126,14 +163,14 @@ implementation(libs.androidx.media3.ui)
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
-    
-    // palete
+
+    // Palette
     implementation(libs.androidx.palette)
-    
-    // reordederable
+
+    // Reorderable lists
     implementation(libs.reorderable)
 
-    // Core library desugaring — MUST be declared in :app too (depends on :data)
+    // Enable desugaring in :app as well because it consumes :data.
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     // Tests

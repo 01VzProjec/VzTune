@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Allow low-overhead profiling without making the APK debuggable. -->
+        <profileable android:shell="true" />
+    </application>
+</manifest>

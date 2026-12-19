@@ -125,7 +125,7 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Check out the selected revision
@@ -142,10 +142,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install Android SDK components
+      - name: Verify preinstalled Android SDK components
         shell: bash
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          sdk="${ANDROID_HOME:?ANDROID_HOME is not set}"
+          for path in platforms/android-36/android.jar build-tools/36.0.0/aapt build-tools/36.0.0/apksigner; do
+            if [[ ! -f "$sdk/$path" ]]; then
+              echo "::error::Missing Android SDK component: $sdk/$path"
+              exit 1
+            fi
+          done
 
       - name: Build and sign Testing APK
         shell: bash

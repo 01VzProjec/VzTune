@@ -53,7 +53,7 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
         }
-        create("testingRelease") {
+        create("previewRelease") {
             initWith(getByName("release"))
             // Android library modules expose release, not testingRelease.
             matchingFallbacks += listOf("release")
@@ -96,7 +96,7 @@ android {
 }
 
 androidComponents {
-    onVariants(selector().withBuildType("testingRelease")) { variant ->
+    onVariants(selector().withBuildType("previewRelease")) { variant ->
         // Override only Testing APKs. Official and Debug version codes stay unchanged.
         val testingCode = providers.environmentVariable("TESTING_VERSION_CODE")
             .map { value ->

@@ -120,10 +120,9 @@ jobs:
   testing:
     name: Build signed VzTune Testing APK
     # Never expose test signing secrets to pull requests or tag builds.
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
-      (github.event_name == 'workflow_dispatch' &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))
+        if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -169,7 +168,7 @@ jobs:
           trap 'rm -f "$TESTING_KEYSTORE_PATH"' EXIT
           printf '%s' "$TESTING_KEYSTORE_BASE64" | base64 --decode > "$TESTING_KEYSTORE_PATH"
           unset TESTING_KEYSTORE_BASE64
-          bash ./gradlew :app:assembleTestingRelease --no-daemon --no-configuration-cache
+          bash ./gradlew :app:assemblePreviewRelease --no-daemon --no-configuration-cache
 
       - name: Verify signing certificate and package
         shell: bash
@@ -177,7 +176,7 @@ jobs:
           TESTING_VERSION_CODE: ${{ github.run_number }}
         run: |
           shopt -s nullglob
-          apks=(app/build/outputs/apk/testingRelease/*.apk)
+          apks=(app/build/outputs/apk/previewRelease/*.apk)
           if [[ ${#apks[@]} -ne 1 ]]; then
             echo '::error::Expected exactly one Testing APK.'
             exit 1

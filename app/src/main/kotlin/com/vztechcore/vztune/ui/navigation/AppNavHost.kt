@@ -34,6 +34,8 @@ import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.data.prefs.models.isLocalPlaylistId
 import com.vztechcore.vztune.ui.components.AppCredits
 import com.vztechcore.vztune.ui.components.feedback.EclipseBackground
+import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
+import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
 import com.vztechcore.vztune.ui.components.feedback.rememberDominantColor
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.sheets.TrackMenuContext
@@ -578,8 +580,6 @@ onQualityModeSelect = vm::selectQualityMode,
             onPostComment = vm::postShortComment,
             onLikeComment = vm::toggleShortCommentLike,
             commentPosting = state.commentPosting,
-            commentError = state.commentActionError,
-            onDismissCommentError = vm::dismissCommentError,
         )
     }
 }
@@ -621,6 +621,8 @@ isShortsScreen = isShortsScreen,
                 onDismissBanner = bannerVm::dismissBanner,
                 onViewDownloadsClick = { navController.navigate(Routes.Downloads) },
             )
+            // Barra de informações global: qualquer tela pode mandar mensagem por VzInfoCenter.
+            VzInfoBarHost(VzInfoCenter.GLOBAL)
         }
     }
 }

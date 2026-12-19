@@ -11,6 +11,9 @@ import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
 import com.vztechcore.vztune.ui.components.text.VzComment
 import com.vztechcore.vztune.ui.components.text.AccountRepo
 import com.vztechcore.vztune.ui.components.text.AccountResult
+import com.vztechcore.vztune.ui.components.feedback.VzInfoAction
+import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
+import com.vztechcore.vztune.ui.components.feedback.vzExtractHttpCode
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -87,7 +90,6 @@ data class ShortsUiState(
     // Comentarios: curtidas locais (otimistas) + estado do composer.
     val commentLikedIds: Set<String> = emptySet(),
     val commentPosting: Boolean = false,
-    val commentActionError: String? = null,
 )
 
 /**
@@ -483,31 +485,34 @@ class ShortsViewModel @Inject constructor(
         if (firstCommentsLoaded && current.hasMoreComments) loadMoreComments()
         else requestFirstComments(vid, current.commentsNewest)
     }
-    fun dismissCommentError() {
-        _state.update { it.copy(commentActionError = null) }
-    }
-
     /** Comentar / responder dentro do app, com o login unico do VzAuth. Sem abrir o YouTube. */
     fun postShortComment(text: String, parentId: String? = null) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         val vid = items.getOrNull(_state.value.index)?.id ?: return
         if (_state.value.commentPosting) return
-        _state.update { it.copy(commentPosting = true, commentActionError = null) }
+        _state.update { it.copy(commentPosting = true) }
         viewModelScope.launch {
             val result = runCatching { AccountRepo.addComment(vid, clean, context, parentId) }
                 .getOrElse { AccountResult.Failure(it.message ?: "Não foi possível comentar.") }
             when (result) {
                 is AccountResult.Success -> {
                     _state.update { it.copy(commentPosting = false) }
+                    VzInfoCenter.showSuccess(VzInfoCenter.COMMENTS, "Comentário publicado.", VzInfoAction.COMMENT)
                     requestFirstComments(vid, _state.value.commentsNewest)
                 }
-                is AccountResult.NeedsLogin ->
-                    _state.update { it.copy(commentPosting = false, commentActionError = "Entre para comentar.") }
-                is AccountResult.NoConnection ->
-                    _state.update { it.copy(commentPosting = false, commentActionError = "Sem conexão. Tente de novo.") }
-                is AccountResult.Failure ->
-                    _state.update { it.copy(commentPosting = false, commentActionError = result.message) }
+                is AccountResult.NeedsLogin -> {
+                    _state.update { it.copy(commentPosting = false) }
+                    VzInfoCenter.showWarning(VzInfoCenter.COMMENTS, "Entre para comentar.", VzInfoAction.COMMENT)
+                }
+                is AccountResult.NoConnection -> {
+                    _state.update { it.copy(commentPosting = false) }
+                    VzInfoCenter.showError(VzInfoCenter.COMMENTS, "Sem conexão. Tente de novo.", VzInfoAction.COMMENT)
+                }
+                is AccountResult.Failure -> {
+                    _state.update { it.copy(commentPosting = false) }
+                    VzInfoCenter.showError(VzInfoCenter.COMMENTS, result.message, VzInfoAction.COMMENT, vzExtractHttpCode(result.message))
+                }
                 else -> _state.update { it.copy(commentPosting = false) }
             }
         }
@@ -519,7 +524,7 @@ class ShortsViewModel @Inject constructor(
         if (id.isBlank()) return
         val was = id in _state.value.commentLikedIds || comment.isLiked
         _state.update { st ->
-            st.copy(commentLikedIds = if (was) st.commentLikedIds - id else st.commentLikedIds + id, commentActionError = null)
+            st.copy(commentLikedIds = if (was) st.commentLikedIds - id else st.commentLikedIds + id)
         }
         viewModelScope.launch {
             val result = runCatching { AccountRepo.likeComment(id, !was, context) }
@@ -532,11 +537,13 @@ class ShortsViewModel @Inject constructor(
                     else -> "Não foi possível curtir."
                 }
                 _state.update { st ->
-                    st.copy(
-                        commentLikedIds = if (was) st.commentLikedIds + id else st.commentLikedIds - id,
-                        commentActionError = msg,
-                    )
+                    st.copy(commentLikedIds = if (was) st.commentLikedIds + id else st.commentLikedIds - id)
                 }
+                // Erro vira barra vermelha com o (!) — tocar no ícone abre os motivos.
+                VzInfoCenter.showError(
+                    VzInfoCenter.COMMENTS, msg, VzInfoAction.LIKE_COMMENT,
+                    vzExtractHttpCode((result as? AccountResult.Failure)?.message),
+                )
             }
         }
     }

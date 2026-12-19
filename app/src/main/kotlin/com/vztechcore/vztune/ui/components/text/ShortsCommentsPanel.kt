@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
+import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
 import com.vztechcore.vztune.ui.components.feedback.VzLoading
 import com.vztechcore.vztune.ui.theme.PlusJakartaSans
 import kotlinx.coroutines.flow.first
@@ -74,8 +76,6 @@ internal fun ShortsCommentsPanel(
     onPostComment: (String, String?) -> Unit = { _, _ -> },
     onLikeComment: (VzComment) -> Unit = {},
     commentPosting: Boolean = false,
-    commentError: String? = null,
-    onDismissCommentError: () -> Unit = {},
 ) {
     var author by remember(videoId) { mutableStateOf<VzComment?>(null) }
     var sortMenu by remember(videoId) { mutableStateOf(false) }
@@ -104,6 +104,7 @@ internal fun ShortsCommentsPanel(
     BackHandler(author == null, onBack = onClose)
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         color = Color(0xFF121829), contentColor = Color.White) {
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Comentários", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -142,12 +143,6 @@ internal fun ShortsCommentsPanel(
             }
             // Composer DENTRO do app: sem login -> login gate; logado -> digita e envia.
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                if (commentError != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(commentError, Modifier.weight(1f), color = Color(0xFFFF9D9D), style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = onDismissCommentError) { Text("Fechar", color = ReplyCyan) }
-                    }
-                }
                 if (replyTo != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Respondendo a ${replyTo!!.handle}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = ReplyCyan)
@@ -247,6 +242,8 @@ internal fun ShortsCommentsPanel(
                     }
                 }
             }
+        }
+        VzInfoBarHost(VzInfoCenter.COMMENTS)
         }
     }
 }

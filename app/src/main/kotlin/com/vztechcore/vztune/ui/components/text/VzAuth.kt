@@ -7,7 +7,9 @@
 package com.vztechcore.vztune.ui.components.text
 
 import android.content.Context
-import android.widget.Toast
+import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
+import com.vztechcore.vztune.ui.components.feedback.vzActionForType
+import com.vztechcore.vztune.ui.components.feedback.vzExtractHttpCode
 import android.webkit.CookieManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -517,21 +519,9 @@ fun VzYouTubeActions() {
     val target = VzAuth.action ?: return
     val context = LocalContext.current
     var showLogin by remember(target) { mutableStateOf(false) }
-    var error by remember(target) { mutableStateOf<String?>(null) }
     var running by remember(target) { mutableStateOf(false) }
     if (showLogin) {
         VzLoginExplainerSheet { showLogin = false; VzAuth.dismiss() }
-        return
-    }
-    if (error != null) {
-        AlertDialog(
-            onDismissRequest = { error = null; VzAuth.dismiss() },
-            title = { Text("Não foi possível concluir") },
-            text = { Text(error!!) },
-            confirmButton = {
-                TextButton(onClick = { error = null; VzAuth.dismiss() }) { Text("Fechar") }
-            }
-        )
         return
     }
     if (!VzAuth.isLoggedIn) {
@@ -542,14 +532,17 @@ fun VzYouTubeActions() {
         running = true
         try {
             val msg = VzAuth.perform(target, context)
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             running = false
             VzAuth.dismiss()
+            // Deu certo -> barra verde. Erro -> barra vermelha com o (!) dos motivos.
+            VzInfoCenter.showSuccess(VzInfoCenter.GLOBAL, msg, vzActionForType(target.type))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             running = false
-            error = e.message ?: "Não foi possível concluir. Tente de novo."
+            val text = e.message ?: "Não foi possível concluir. Tente de novo."
+            VzAuth.dismiss()
+            VzInfoCenter.showError(VzInfoCenter.GLOBAL, text, vzActionForType(target.type), vzExtractHttpCode(text))
         }
     }
     if (running) {

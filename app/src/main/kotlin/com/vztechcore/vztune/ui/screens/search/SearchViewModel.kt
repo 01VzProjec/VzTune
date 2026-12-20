@@ -184,7 +184,7 @@ class SearchViewModel @Inject constructor(
         val music = async { searchOr(emptyList<Track>()) {
             ytMusicRepository.search(q, SearchFilter.SONGS, null).items.filterIsInstance<SearchHit.SongHit>().map { it.track }
         } }
-        val videos = async { searchOr(emptyList<Track>()) { youTubeRepository.searchVideos(q, false, 10, "lyrics:$q").tracks } }
+        val videos = async { searchOr(emptyList<Track>()) { youTubeRepository.searchVideos(q, false, 10, "lyrics:$q").items.map { it.track } } }
         val a = music.await(); val b = videos.await()
         val candidates = (0 until maxOf(a.size, b.size)).flatMap { listOfNotNull(a.getOrNull(it), b.getOrNull(it)) }
             .distinctBy { it.id }.take(15)

@@ -1,3 +1,4 @@
+// Parses artist browse responses and preserves explicit listener and live-show metadata.
 package com.vztechcore.vztune.data.ytmusic
 
 import com.vztechcore.vztune.core.domain.music.Album
@@ -34,6 +35,8 @@ internal object YTMusicArtistParser {
         val featured: List<Playlist>,
         val featuredMore: BrowseRef?,
         val relatedArtists: List<Artist>,
+        val monthlyListeners: String? = null,
+        val livePerformances: List<Track> = emptyList(),
     )
 
     /** One page of an artist "see all" list. Only the list matching the requested kind is filled. */
@@ -52,6 +55,13 @@ internal object YTMusicArtistParser {
         val name = extractHeaderTitle(header) ?: "Unknown Artist"
         val thumbnail = header?.let { YTMusicThumbnailUtils.extractHeaderCover(it) }
         val subscribers = formatSubscribers(extractSubscribers(header))
+        // Never infer monthly listeners from subscribers or views.
+        val listeners = Regex("(?i)\\b(?:ouvintes? mensa(?:l|is)|monthly listeners?)\\b")
+        val monthlyListeners = listOf("subtitle", "secondSubtitle", "monthlyListenersText")
+            .map { YTMusicTextUtils.runsText(header?.optJSONObject(it)) }
+            .flatMap { it.split('•', '·') }.map { it.trim() }
+            .firstOrNull { it.any(Char::isDigit) && listeners.containsMatchIn(it) }
+        val livePerformances = mutableListOf<Track>()
 
         // About section: description + total views
         val descShelf = YTMusicTextUtils.findFirst(json, "musicDescriptionShelfRenderer")
@@ -104,6 +114,10 @@ internal object YTMusicArtistParser {
                     ?.toRef()
 
                 when {
+                    // Use the provider's shelf label, not guesses based on video titles.
+                    title.trim() in setOf("live performances", "apresentações ao vivo", "performances ao vivo") ->
+                        extractTracksFromShelf(carousel, name, livePerformances)
+
                     title.contains("fãs") || title.contains("fans") || title.contains("relacion") ||
                         title.contains("similar") || title.contains("also like") || title.contains("podem gostar") ->
                         extractArtistsFromShelf(carousel, relatedArtists)
@@ -137,6 +151,8 @@ internal object YTMusicArtistParser {
             name = name,
             thumbnailUrl = thumbnail,
             subscribers = subscribers,
+            monthlyListeners = monthlyListeners,
+            livePerformances = livePerformances.distinctBy { it.id },
             views = views,
             description = description,
             topSongs = topSongs.distinctBy { it.id },

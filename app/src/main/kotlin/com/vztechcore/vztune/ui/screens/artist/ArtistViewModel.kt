@@ -1,3 +1,4 @@
+// Loads artist data, builds the shuffle queue, and observes saved track memberships.
 package com.vztechcore.vztune.ui.screens.artist
 
 import androidx.lifecycle.SavedStateHandle
@@ -16,6 +17,11 @@ import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
 import com.vztechcore.vztune.data.music.MusicRepository
 import com.vztechcore.vztune.ui.navigation.Routes
+import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
+import com.vztechcore.vztune.ui.components.text.AccountRepo
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +38,7 @@ class ArtistViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val followedStore: FollowedArtistsStore,
     private val localPlaylistsStore: LocalPlaylistsStore,
+    private val favoriteTracksStore: FavoriteTracksStore,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<Routes.Artist>()
@@ -51,6 +58,7 @@ initialTab = route.initialTab,
     init {
         loadContent()
         loadFoundProfiles()
+        if (!route.isYouTubeChannel) observeArtistLibrary()
         viewModelScope.launch {
             followedStore.isFollowing(route.id).collect { following ->
                 _uiState.update { it.copy(isFollowing = following) }
@@ -117,6 +125,7 @@ initialTab = route.initialTab,
                         name = music.name.takeUnless { n -> n == "Artista" || n == "Unknown Artist" } ?: it.name,
                         thumbnailUrl = music.thumbnailUrl ?: it.thumbnailUrl,
                         subscribers = music.subscribers, views = music.views, description = music.description,
+                        monthlyListeners = music.monthlyListeners, livePerformances = music.livePerformances,
                         topSongs = music.topSongs, songsMore = music.songsMore,
                         albums = music.albums, albumsMore = music.albumsMore,
                         singles = music.singles, singlesMore = music.singlesMore,
@@ -125,6 +134,13 @@ initialTab = route.initialTab,
                         relatedArtists = music.relatedArtists,
                         shorts = emptyList(), channelPlaylists = emptyList(), bannerUrl = null, isYouTubeChannel = false,
                     )
+                }
+                // Only join a public channel when its stable ID exactly matches the artist ID.
+                if (Regex("UC[A-Za-z0-9_-]{22}").matches(route.id)) {
+                    val channel = musicRepository.browseChannel(route.id)
+                    if (channel != null) _uiState.update {
+                        it.copy(subscribers = channel.subscriberCount ?: it.subscribers, channelPlaylists = channel.playlists)
+                    }
                 }
                 return@launch
             }
@@ -139,11 +155,20 @@ initialTab = route.initialTab,
         playerController.playQueue(songs, 0)
     }
 
+    // Play the artist catalog in shuffled order; do not append recommendations.
     fun onRandomClick() {
         val state = _uiState.value
-        val pool = state.topSongs.ifEmpty { state.videos }
-        if (pool.isEmpty()) return
-        playerController.playQueue(pool.shuffled(), 0)
+        val pool = if (state.isYouTubeChannel) state.topSongs.ifEmpty { state.videos }
+            else (state.topSongs + state.livePerformances).distinctBy { it.id }
+        if (pool.isNotEmpty()) playerController.playQueue(pool.shuffled(), 0)
+    }
+
+    private fun observeArtistLibrary() {
+        viewModelScope.launch {
+            val catalog = _uiState.map { it.topSongs + it.videos + it.livePerformances }.distinctUntilChanged()
+            combine(catalog, favoriteTracksStore.tracks, localPlaylistsStore.items, AccountRepo.account, ::buildArtistLibraryUsage)
+                .collect { entries -> _uiState.update { it.copy(libraryUsage = entries) } }
+        }
     }
 
     // Perfis com o MESMO nome no outro mundo: canal do YouTube -> artistas do YT Music; artista -> canais do YouTube.

@@ -3,9 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+// Renders artist shelves, the popular-tracks pager, and the saved-tracks destination.
 package com.vztechcore.vztune.ui.screens.artist
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -151,6 +156,11 @@ fun ArtistScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    var libraryOpen by rememberSaveable(state.artistId) { mutableStateOf(false) }
+    if (!state.isYouTubeChannel && libraryOpen) {
+        ArtistLibraryUsageScreen(state.name, state.libraryUsage) { libraryOpen = false }
+        return
+    }
     val isCollapsed by rememberHeaderCollapsed(listState)
     // FIX ABA+SCROLL: aba vem do ViewModel (nao reseta ao voltar). Scroll por aba: salva ao rolar, restaura ao trocar.
     val selectedChannelTab = state.selectedChannelTab
@@ -498,38 +508,16 @@ onMoreClick = { shortMenu = it },
                             }
                             item(key = "songs_space") { Spacer(Modifier.height(SectionGap)) }
                         }
-                        // 2) Singles e EPs: fileira + > (se nao tem singles, mostra albuns pra nao perder os albuns)
-                        val singlesEps = if (state.singles.isNotEmpty()) state.singles else state.albums
-                        val singlesEpsMore = if (state.singles.isNotEmpty()) state.singlesMore else state.albumsMore
-                        val singlesEpsKind = if (state.singles.isNotEmpty()) ArtistListKind.SINGLES else ArtistListKind.ALBUMS
-                        if (singlesEps.isNotEmpty()) {
-                            item(key = "singles_header") {
-                                SectionHeaderArrow(title = "Singles e EPs", onArrowClick = seeAll(singlesEpsKind, singlesEpsMore))
-                            }
-                            item(key = "singles_row") {
-                                LazyRow(contentPadding = RowPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(singlesEps, key = { it.id }) { album ->
-                                        val sub = if (state.singles.isNotEmpty()) "Single" else "Álbum"
-                                        CoverCard(title = album.title, subtitle = sub, imageUrl = album.thumbnailUrl, onClick = { onAlbumClick(album) }, modifier = Modifier.width(CoverWidth))
-                                    }
-                                }
-                            }
-                            item(key = "singles_space") { Spacer(Modifier.height(SectionGap)) }
+                        // Album and single shelves must never substitute for one another.
+                        rowSection("artist_albums", "Álbuns", state.albums.distinctBy { it.id },
+                            seeAll(ArtistListKind.ALBUMS, state.albumsMore), { it.id }) { album ->
+                            CoverCard(title = album.title, subtitle = "Álbum", imageUrl = album.thumbnailUrl,
+                                onClick = { onAlbumClick(album) }, modifier = Modifier.width(CoverWidth))
                         }
-                        // 3) Destacado: fileira + > (featured do YT Music - playlists onde o artista aparece)
-                        val artistPlaylists = state.featured
-                        if (artistPlaylists.isNotEmpty()) {
-                            item(key = "playlists_header") {
-                                SectionHeaderArrow(title = "Destacado", onArrowClick = seeAll(ArtistListKind.FEATURED, state.featuredMore))
-                            }
-                            item(key = "playlists_row") {
-                                LazyRow(contentPadding = RowPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(artistPlaylists, key = { it.id }) { playlist ->
-                                        CoverCard(title = playlist.title, subtitle = playlist.owner, imageUrl = playlist.thumbnailUrl, onClick = { onPlaylistClick(playlist) }, modifier = Modifier.width(CoverWidth))
-                                    }
-                                }
-                            }
-                            item(key = "playlists_space") { Spacer(Modifier.height(SectionGap)) }
+                        rowSection("artist_singles", "Singles e EPs", state.singles.distinctBy { it.id },
+                            seeAll(ArtistListKind.SINGLES, state.singlesMore), { it.id }) { single ->
+                            CoverCard(title = single.title, subtitle = "Single / EP", imageUrl = single.thumbnailUrl,
+                                onClick = { onAlbumClick(single) }, modifier = Modifier.width(CoverWidth))
                         }
                         // 4) Videos: fileira 16:9 + > (so videos do artista, do InnerTube)
                         if (displayState.videos.isNotEmpty()) {
@@ -547,9 +535,32 @@ onMoreClick = { shortMenu = it },
                             item(key = "videos_space") { Spacer(Modifier.height(SectionGap)) }
                         }
                                                 // 6) Artistas relacionados: foto, nome, ouvintes mensais
+                        // Public artist shelves are separate from the listener's private library.
+                        val artistPlaylists = (state.channelPlaylists + state.featured).distinctBy { it.id.removePrefix("VL") }
+                        rowSection("artist_playlists", "Playlists", artistPlaylists,
+                            seeAll(ArtistListKind.FEATURED, state.featuredMore), { it.id }) { playlist ->
+                            CoverCard(title = playlist.title, subtitle = playlist.owner, imageUrl = playlist.thumbnailUrl,
+                                onClick = { onPlaylistClick(playlist) }, modifier = Modifier.width(CoverWidth))
+                        }
+                        rowSection("artist_live", "Apresentações ao vivo", state.livePerformances, null, { it.id }) { video ->
+                            val playback = nowPlaying.playbackOf(video)
+                            MediaListVideoCard(track = video, isPlaying = playback.isPlaying, isPaused = playback.isPaused,
+                                onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) },
+                                modifier = Modifier.width(VideoWidth), horizontalPadding = 0.dp)
+                        }
+                        if (state.libraryUsage.isNotEmpty()) {
+                            item(key = "artist_library_header") {
+                                SectionHeaderArrow(title = "Usando em sua biblioteca", onArrowClick = { libraryOpen = true })
+                            }
+                            items(state.libraryUsage.take(4), key = { "artist_library_" + it.track.id }) { entry ->
+                                TrackListRow(track = entry.track, onClick = { onSongClick(entry.track) },
+                                    onMoreClick = { onTrackInfoClick(entry.track) })
+                            }
+                            item(key = "artist_library_space") { Spacer(Modifier.height(SectionGap)) }
+                        }
                         if (state.relatedArtists.isNotEmpty()) {
                             item(key = "related_header") {
-                                SectionHeaderArrow(title = "Artistas relacionados")
+                                SectionHeaderArrow(title = "Você também pode gostar…")
                             }
                             item(key = "related_row") {
                                 LazyRow(contentPadding = RowPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -867,30 +878,28 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
 }
 
 /** Slide de Musicas populares: 4 faixas por pagina, arrasta da direita pra esquerda pra proxima fileira de 4. */
+// Retain four tracks per column and the existing sixteen-track shelf limit.
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SongsSlide(
-    tracks: List<Track>,
-    onSongClick: (Track) -> Unit,
-    onTrackInfoClick: (Track) -> Unit,
-) {
-    val pages = tracks.take(16).chunked(4)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val pageWidth = maxWidth - 64.dp // FIX15: peek da próxima fileira (64.dp = 16 padding + ~48 da próxima fileira aparente)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            itemsIndexed(pages, key = { _, page -> page.first().id }) { pageIndex, page ->
-                Column(Modifier.width(pageWidth)) {
-                    page.forEach { track ->
-                        TrackListRow(track = track, onClick = { onSongClick(track) }, onMoreClick = { onTrackInfoClick(track) })
-                    }
-                }
+private fun SongsSlide(tracks: List<Track>, onSongClick: (Track) -> Unit, onTrackInfoClick: (Track) -> Unit) {
+    val pages = remember(tracks) { tracks.take(16).chunked(4) }
+    val pager = rememberPagerState(pageCount = { pages.size })
+    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), contentPadding = RowPadding,
+        pageSpacing = 16.dp, verticalAlignment = Alignment.Top) { page ->
+        Column(Modifier.fillMaxWidth()) {
+            pages[page].forEach { track ->
+                TrackListRow(track = track, onClick = { onSongClick(track) }, onMoreClick = { onTrackInfoClick(track) })
+            }
+        }
+    }
+    if (pages.size > 1) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            repeat(pages.size) { index ->
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (pager.currentPage == index) 1f else 0.3f)))
             }
         }
     }
 }
-
 
 /** FIX15: Relacionados - foto circular, nome, ouvintes mensais. Ex: Vtzin x / 1,55 mi ouvintes mensais. */
 @Composable

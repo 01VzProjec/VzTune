@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+// Holds screen state for artist and channel profiles; the new fields are artist-only.
 package com.vztechcore.vztune.ui.screens.artist
 
 import com.vztechcore.vztune.core.domain.music.Album
@@ -68,6 +69,9 @@ data class ArtistUiState(
     val hasMorePlaylists: Boolean = false,
     val isLoadingMoreVideos: Boolean = false,
     val isLoadingMorePlaylists: Boolean = false,
+    val monthlyListeners: String? = null,
+    val livePerformances: List<Track> = emptyList(),
+    val libraryUsage: List<ArtistLibraryUsage> = emptyList(),
 ) {
     /** Artistas do YT Music com o mesmo nome (mundo artista). */
     val foundArtists: List<Artist>

@@ -1,3 +1,4 @@
+// Exposes artist browse data and forwards optional audience and live-show fields.
 package com.vztechcore.vztune.data.ytmusic
 
 import com.vztechcore.vztune.core.domain.music.Album
@@ -71,6 +72,8 @@ class YTMusicRepository @Inject constructor(
         val videosMore: BrowseRef? = null,
         val featured: List<Playlist> = emptyList(),
         val featuredMore: BrowseRef? = null,
+        val monthlyListeners: String? = null,
+        val livePerformances: List<Track> = emptyList(),
     )
 
     /** One page of an artist "see all" list. Only the list matching the requested kind is filled. */
@@ -558,6 +561,8 @@ class YTMusicRepository @Inject constructor(
                 name = parsed.name,
                 thumbnailUrl = parsed.thumbnailUrl,
                 subscribers = parsed.subscribers,
+                monthlyListeners = parsed.monthlyListeners,
+                livePerformances = parsed.livePerformances,
                 description = parsed.description,
                 topSongs = topSongs16,
                 albums = parsed.albums,

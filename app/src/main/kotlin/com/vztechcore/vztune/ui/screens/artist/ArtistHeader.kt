@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+// Renders the artist hero, verified audience stats, subscriptions, and shuffle.
 package com.vztechcore.vztune.ui.screens.artist
 
 import androidx.compose.foundation.background
@@ -40,6 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
+import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.vztechcore.vztune.ui.components.feedback.fadeOutBottom
@@ -79,7 +86,15 @@ fun ArtistHeader(
     onMoreClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val hasPlayableItems = state.topSongs.isNotEmpty() || state.videos.isNotEmpty()
+    val hasPlayableItems = state.topSongs.isNotEmpty() || state.livePerformances.isNotEmpty()
+    val channelId = state.artistId.takeIf { Regex("UC[A-Za-z0-9_-]{22}").matches(it) }
+    val count = state.subscribers?.trim()
+        ?.replace(Regex("(?i)\\s*(?:de\\s+)?(?:inscrit[oa]s?|subscribers?)$"), "")
+        ?.takeIf { it.any(Char::isDigit) && !it.contains('•') }
+    var showLogin by remember { mutableStateOf(false) }
+    var showExplainer by remember { mutableStateOf(false) }
+    if (showLogin) VzAuthGateSheet(title = "Entre para se inscrever no YouTube", onDismiss = { showLogin = false }, onGoLogin = { showLogin = false; showExplainer = true })
+    if (showExplainer) VzLoginExplainerSheet(onDismiss = { showExplainer = false })
 
     Column(
         modifier = modifier
@@ -141,10 +156,10 @@ fun ArtistHeader(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (state.statsLabel.isNotBlank()) {
+                state.monthlyListeners?.let { listeners ->
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = state.statsLabel,
+                        text = listeners,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.8f),
                         maxLines = 2,
@@ -162,9 +177,15 @@ fun ArtistHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            FollowButton(
-                isFollowing = state.isFollowing,
-                onClick = onFollowClick,
+            ArtistSubscribeButton(
+                vzSubscribed = state.isFollowing,
+                ytSubscribed = channelId != null && VzAuth.isLoggedIn && VzAuth.isSubscribed(channelId),
+                hasAccount = VzAuth.isLoggedIn,
+                onVzToggle = onFollowClick,
+                onYtClick = { channelId?.let { VzAuth.openSubscribe(it) } },
+                onNeedLogin = { showLogin = true },
+                allowYouTube = channelId != null,
+                count = count,
             )
             if (hasPlayableItems) {
                 PillButton(

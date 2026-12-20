@@ -54,5 +54,8 @@ object AccountRepo {
     suspend fun addComment(id: String, text: String, ctx: Context, parentId: String? = null) = impl?.addComment(id, text, ctx, parentId) ?: AccountResult.NeedsLogin
     suspend fun likeComment(id: String, like: Boolean, ctx: Context) = impl?.likeComment(id, like, ctx) ?: AccountResult.NeedsLogin
     fun updateSettings(s: SyncSettings) { impl?.updateSettings(s) }
-    fun onSessionChanged() { scope.launch { runCatching { impl?.sync(force = true) } } }
+    fun onSessionChanged() {
+        impl?.resetAccountState()
+        if (VzAuth.isLoggedIn) scope.launch { runCatching { impl?.sync(force = true) } }
+    }
 }

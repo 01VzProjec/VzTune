@@ -51,7 +51,6 @@ initialTab = route.initialTab,
     init {
         loadContent()
         loadFoundProfiles()
-        viewModelScope.launch { runCatching { com.vztechcore.vztune.ui.components.text.AccountRepo.onEnterPage() } }
         viewModelScope.launch {
             followedStore.isFollowing(route.id).collect { following ->
                 _uiState.update { it.copy(isFollowing = following) }

@@ -18,6 +18,9 @@ package com.vztechcore.vztune.ui.components.text
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,9 +41,12 @@ class CookieAccountRepository(
     override val account: StateFlow<AccountState> = stateFlow.asStateFlow()
     private val syncMutex = Mutex()
     private val checkMutex = Mutex()
-    private val lastChannelCheck = mutableMapOf<String, Long>()
-    private val lastVideoCheck = mutableMapOf<String, Long>()
+    private data class Checked(val revision: Int, val at: Long, val value: Boolean)
+    private val lastChannelCheck = mutableMapOf<String, Checked>()
 
+    fun resetAccountState() {
+        stateFlow.value = AccountState(isLoggedIn = VzAuth.isLoggedIn, syncSettings = stateFlow.value.syncSettings)
+    }
     companion object {
         private const val YT_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
         private const val WEB_REMIX_VERSION = "1.20250616.01.00"
@@ -116,6 +122,7 @@ class CookieAccountRepository(
                 if (!cur.syncSettings.autoSyncEnabled) return@withLock AccountResult.AutoSyncDisabled
                 return@withLock AccountResult.AlreadyFresh
             }
+            val revision = VzAuth.accountRevision
             stateFlow.value = cur.copy(isSyncing = true, lastError = null)
             try {
                 val (vzLiked, vzSubs) = pullFromVzAuth()
@@ -123,24 +130,22 @@ class CookieAccountRepository(
                 var subs = (cur.subscribedChannelIds + vzSubs).toSet()
                 var likedMusic = cur.likedMusicIds
                 var playlists = cur.myPlaylists
-                var comments = cur.myComments
-                var commentedIds = cur.myCommentedVideoIds
+                val comments = cur.myComments.filterNot { it.text.isBlank() && it.commentedAt.isBlank() }
                 var published = cur.myPublishedVideos
                 var tags = cur.allTags
                 var subsFull = cur.subscribedChannels
                 var fetchedAny = false
 
                 // 1) Assinatura leve: so ids + contagem. Barato, decide o que baixar.
-                val light = runCatching { fetchLightSignature() }.getOrNull()
                 // Se a assinatura leve falhar, cai pro sync completo best-effort antigo.
                 // Se ela vier, usamos diff: so o que mudou e baixado.
 
                 // 2) Inscricoes - so substitui se voltou algo (parse vazio nao apaga cache)
-                runCatching { fetchSubscriptions() }.getOrNull()?.let { if (it.isNotEmpty()) { subs = it.map { c -> c.id }.toSet(); subsFull = it; fetchedAny = true } }
+                runCatching { fetchSubscriptions() }.getOrNull()?.let { if (it.isNotEmpty()) { subs = subs + it.map { c -> c.id }; subsFull = (subsFull + it).distinctBy { c -> c.id }; fetchedAny = true } }
                 // 3) Curtidos YouTube
-                runCatching { fetchLiked() }.getOrNull()?.let { if (it.isNotEmpty()) { liked = it; fetchedAny = true } }
+                runCatching { fetchLiked() }.getOrNull()?.let { if (it.isNotEmpty()) { liked = liked + it; fetchedAny = true } }
                 // 4) Curtidos Music - lista separada, nao mistura com YT
-                runCatching { fetchLikedMusic() }.getOrNull()?.let { if (it.isNotEmpty()) { likedMusic = it; fetchedAny = true } }
+                runCatching { fetchLikedMusic() }.getOrNull()?.let { if (it.isNotEmpty()) { likedMusic = likedMusic + it; fetchedAny = true } }
                 // 5) Playlists criadas - diff por id: so busca detalhe das novas
                 runCatching { fetchMyPlaylistsLight() }.getOrNull()?.let { lightLists ->
                     if (lightLists.isNotEmpty()) {
@@ -150,13 +155,12 @@ class CookieAccountRepository(
                             val old = oldById[item.id]
                             // Se ja tinha e a contagem nao mudou, reaproveita sem request extra.
                             if (old != null && old.videoCount == item.videoCount && old.title == item.title) newList.add(old)
-                            else newList.add(runCatching { fetchPlaylistDetail(item.id) }.getOrNull() ?: item)
+                            else newList.add(runCatching { fetchPlaylistDetail(item.id) }.getOrNull() ?: old ?: item)
                         }
-                        playlists = newList; fetchedAny = true
+                        playlists = (playlists.associateBy { it.id } + newList.associateBy { it.id }).values.toList(); fetchedAny = true
                     }
                 }
-                // 6) Comentarios meus - best-effort, pode vir paginado
-                runCatching { fetchMyComments() }.getOrNull()?.let { if (it.isNotEmpty()) { comments = it; commentedIds = it.map { c -> c.videoId }.toSet(); fetchedAny = true } }
+                // A lista de visualizacoes nao comprova autoria de comentarios.
                 // 7) Publicados + infos + tags - so busca detalhe dos videos novos / mudados
                 runCatching { fetchMyPublishedLight() }.getOrNull()?.let { lightPubs ->
                     if (lightPubs.isNotEmpty()) {
@@ -165,16 +169,23 @@ class CookieAccountRepository(
                         for (item in lightPubs) {
                             val old = oldById[item.id]
                             if (old != null && old.title == item.title && old.viewCount == item.viewCount) newPubs.add(old)
-                            else newPubs.add(runCatching { fetchVideoInfo(item.id) }.getOrNull() ?: item)
+                            else newPubs.add(runCatching { fetchVideoInfo(item.id) }.getOrNull() ?: old ?: item)
                         }
-                        published = newPubs
-                        tags = newPubs.flatMap { it.tags }.toSet()
+                        published = (published.associateBy { it.id } + newPubs.associateBy { it.id }).values.toList()
+                        tags = published.flatMap { it.tags }.toSet()
                         fetchedAny = true
                     }
                 }
                 runCatching { VzAuth.refreshAccountName(appContext) }
-                val newSync = if (fetchedAny) now else cur.lastSyncMillis
-                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = VzAuth.channelName ?: stateFlow.value.channelName, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = commentedIds, myComments = comments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)
+                if (revision != VzAuth.accountRevision || !VzAuth.isLoggedIn) return@withLock AccountResult.NeedsLogin
+                if (!fetchedAny && VzAuth.channelAvatarUrl == null) {
+                    stateFlow.value = stateFlow.value.copy(isSyncing = false, lastError = "O YouTube não retornou dados confirmados.")
+                    return@withLock AccountResult.Failure("O YouTube não retornou dados confirmados.")
+                }
+                val latest = stateFlow.value
+                val latestComments = (comments + latest.myComments.filterNot { it.text.isBlank() && it.commentedAt.isBlank() }).distinct()
+                val newSync = now
+                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = VzAuth.channelName ?: stateFlow.value.channelName, avatarUrl = VzAuth.channelAvatarUrl ?: stateFlow.value.avatarUrl, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = latestComments.map { it.videoId }.toSet(), myComments = latestComments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)
                 pushToVzAuth(liked, subs)
                 persistCurrent()
                 AccountResult.Success
@@ -190,30 +201,69 @@ class CookieAccountRepository(
     }
 
     // ---------- SINGLE CHECKS ----------
-    override suspend fun checkChannel(channelId: String): Boolean? {
-        if (channelId.isBlank() || !CHANNEL_RE.matches(channelId) || !VzAuth.isLoggedIn) return null
-        val now = System.currentTimeMillis()
-        val last = lastChannelCheck[channelId] ?: 0L
-        // Trava curtinha por id: se checou ha < 30s, devolve cache, nao spamma.
-        if (now - last < 30_000L && stateFlow.value.lastSyncMillis > 0L) return stateFlow.value.isSubscribed(channelId)
-        return checkMutex.withLock {
-            try { val r = fetchChannelSubscribed(channelId); lastChannelCheck[channelId] = now; if (r != null) applySubscribed(channelId, r); r } catch (_: Exception) { null }
+    override suspend fun checkChannel(channelId: String): Boolean? = checkMutex.withLock {
+        if (!CHANNEL_RE.matches(channelId) || !VzAuth.isLoggedIn) return@withLock null
+        val revision = VzAuth.accountRevision
+        val now = android.os.SystemClock.elapsedRealtime()
+        lastChannelCheck[channelId]?.takeIf { it.revision == revision && now - it.at < 30_000L }
+            ?.let { return@withLock VzAuth.subscriptions[channelId] ?: it.value }
+        val status = readCheck {
+            val response = postInnerTube("browse", buildBody().apply { put("browseId", channelId) })
+            val matches = mutableSetOf<Boolean>()
+            fun visit(node: Any?, depth: Int) {
+                if (depth > 40) return
+                when (node) {
+                    is JSONObject -> {
+                        val button = node.optJSONObject("subscribeButtonRenderer")
+                        if (button?.optString("channelId") == channelId) (button?.opt("subscribed") as? Boolean)?.let { matches.add(it) }
+                        val keys = node.keys()
+                        while (keys.hasNext()) visit(node.opt(keys.next()), depth + 1)
+                    }
+                    is org.json.JSONArray -> for (i in 0 until node.length()) visit(node.opt(i), depth + 1)
+                }
+            }
+            if (response.has("error") || response.optJSONObject("responseContext")?.optJSONObject("mainAppWebResponseContext")?.opt("loggedOut") == true) null
+            else { visit(response, 0); matches.singleOrNull() }
+        }
+        coroutineContext.ensureActive()
+        if (revision != VzAuth.accountRevision || !VzAuth.isLoggedIn) return@withLock null
+        status?.also {
+            if (lastChannelCheck.size >= 256 && channelId !in lastChannelCheck) lastChannelCheck.keys.firstOrNull()?.let { id -> lastChannelCheck.remove(id) }
+            lastChannelCheck[channelId] = Checked(revision, now, it)
+            VzAuth.subscriptions[channelId] = it
+            applySubscribed(channelId, it)
         }
     }
+
     override suspend fun checkVideo(videoId: String): Boolean? {
-        if (videoId.isBlank() || !VzAuth.isLoggedIn) return null
-        val now = System.currentTimeMillis()
-        val last = lastVideoCheck[videoId] ?: 0L
-        if (now - last < 30_000L && stateFlow.value.lastSyncMillis > 0L) return stateFlow.value.isLiked(videoId)
-        return checkMutex.withLock {
-            try {
-                val r = fetchVideoLiked(videoId); lastVideoCheck[videoId] = now
-                if (r != null) applyLiked(videoId, r)
-                val ch = runCatching { fetchChannelIdForVideo(videoId) }.getOrNull()
-                if (ch != null && CHANNEL_RE.matches(ch)) { val s = runCatching { fetchChannelSubscribed(ch) }.getOrNull(); if (s != null) { lastChannelCheck[ch] = now; applySubscribed(ch, s) } }
-                r
-            } catch (_: Exception) { null }
+        if (!VzAuth.isLoggedIn || !Regex("[A-Za-z0-9_-]{11}").matches(videoId)) return null
+        val revision = VzAuth.accountRevision
+        val json = readCheck { postInnerTube("player", buildBody().apply { put("videoId", videoId) }) } ?: return null
+        coroutineContext.ensureActive()
+        if (revision != VzAuth.accountRevision || !VzAuth.isLoggedIn) return null
+        if (json.has("error") || json.optJSONObject("responseContext")?.optJSONObject("mainAppWebResponseContext")?.opt("loggedOut") == true) return null
+        val details = json.optJSONObject("videoDetails") ?: return null
+        if (details.optString("videoId") != videoId) return null
+        val liked = when (json.optString("likeStatus", details.optString("likeStatus"))) {
+            "LIKE" -> true
+            "DISLIKE", "NONE", "INDIFFERENT" -> false
+            else -> null
         }
+        liked?.let { VzAuth.liked[videoId] = it; applyLiked(videoId, it) }
+        details.optString("channelId").takeIf(CHANNEL_RE::matches)?.let { channel ->
+            if (VzAuth.shortChannels.size >= 256 && videoId !in VzAuth.shortChannels) VzAuth.shortChannels.keys.firstOrNull()?.let { VzAuth.shortChannels.remove(it) }
+            VzAuth.shortChannels[videoId] = channel
+            checkChannel(channel)
+        }
+        return liked.takeIf { revision == VzAuth.accountRevision }
+    }
+
+    private suspend fun <T> readCheck(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
     override suspend fun checkPlaylist(playlistId: String): PlaylistInfo? {
         if (playlistId.isBlank() || !VzAuth.isLoggedIn) return null
@@ -306,6 +356,11 @@ class CookieAccountRepository(
             val action = if (parentId.isNullOrBlank()) VzAuth.Action("comment", videoId, text = text)
             else VzAuth.Action("reply", videoId, text = text, parentId = parentId)
             VzAuth.perform(action, context)
+            val current = stateFlow.value
+            val verified = current.myComments.filterNot { it.text.isBlank() && it.commentedAt.isBlank() }
+            stateFlow.value = current.copy(myComments = verified + MyCommentInfo(videoId = videoId, text = text),
+                myCommentedVideoIds = verified.map { it.videoId }.toSet() + videoId)
+            persistCurrent()
             AccountResult.Success
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel comentar.") }
     }

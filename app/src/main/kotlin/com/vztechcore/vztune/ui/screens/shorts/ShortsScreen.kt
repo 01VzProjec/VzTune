@@ -342,7 +342,7 @@ internal fun ShortsScreen(
                 )
                 ShortActionLabeled(
                     icon = VzIcons.Comment,
-                    label = panelTotal?.let(::vzShortCount) ?: "",
+                    label = if (VzAuth.isLoggedIn && com.vztechcore.vztune.ui.components.text.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
                 ) {
                     showComments = true
                 }
@@ -393,10 +393,10 @@ internal fun ShortsScreen(
                     Spacer(Modifier.width(10.dp))
                     VzSubscribeButton(
                         vzSubscribed = state.isFollowing,
-                        ytSubscribed = activeVideoId != null && VzAuth.isSubscribed(activeVideoId),
+                        ytSubscribed = VzAuth.isSubscribed(activeVideoId?.let { VzAuth.shortChannels[it] } ?: activeVideoId),
                         hasAccount = VzAuth.isLoggedIn,
                         onVzToggle = { onToggleFollow() },
-                        onYtClick = { VzAuth.openSubscribeFromVideo(activeVideoId) },
+                        onYtClick = { activeVideoId?.let { id -> VzAuth.shortChannels[id]?.let { VzAuth.openSubscribe(it) } ?: VzAuth.openSubscribeFromVideo(id) } },
                         onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
                     )
                 }
@@ -456,6 +456,7 @@ internal fun ShortsScreen(
                 onPostComment = onPostComment,
                 onLikeComment = onLikeComment,
                 commentPosting = commentPosting,
+                commentPostedSerial = if (state.commentPostedVideoId == currentTrack.id) state.commentPostedSerial else 0,
                 loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
                 newest = state.commentsNewest, onSort = onSortComments,
                 session = commentSession ?: if (VzAuth.isLoggedIn) ShortCommentSession(null) else null,

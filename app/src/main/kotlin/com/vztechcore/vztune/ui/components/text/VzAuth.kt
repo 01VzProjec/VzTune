@@ -54,7 +54,11 @@ object VzAuth {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/74.0.3729.157 Safari/537.36"
     private const val ORIGIN = "https://music.youtube.com"
 
-    private var generation = 0
+    @Volatile private var generation = 0
+    internal val accountRevision get() = generation
+    internal var channelAvatarUrl by mutableStateOf<String?>(null)
+        private set
+    internal val shortChannels = mutableStateMapOf<String, String>()
     private var pending by mutableStateOf(false)
 
     // Sessao atual por cookies. Null = deslogado.
@@ -188,11 +192,14 @@ internal data class Action(val type: String, val id: String, val text: String? =
         if (!isValidCookieHeader(merged)) return false
         val sapisid = sapisidFromHeader(merged) ?: return false
         generation++
+        channelAvatarUrl = null
+        shortChannels.clear()
         liked.clear()
         subscriptions.clear()
         runCatching { AccountCacheStore.clear(context) }
-        runCatching { com.vztechcore.vztune.ui.components.text.AccountRepo.onSessionChanged() }
         session = CookieSession(merged, sapisid)
+        channelName = null
+        AccountRepo.onSessionChanged()
         if (channelName.isNullOrBlank()) channelName = "Conta conectada"
         try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -207,8 +214,11 @@ internal data class Action(val type: String, val id: String, val text: String? =
 
     fun logout(context: Context) {
         generation++
+        channelAvatarUrl = null
+        shortChannels.clear()
         session = null
         channelName = null
+        AccountRepo.onSessionChanged()
         liked.clear()
         subscriptions.clear()
         action = null
@@ -337,6 +347,24 @@ internal data class Action(val type: String, val id: String, val text: String? =
         val sess = session ?: return
         try {
             val res = postInnerTube("account/account_menu", sess, buildBody())
+            if (session !== sess) return
+            val actions = res.optJSONArray("actions")
+            if (actions != null) for (i in 0 until actions.length()) {
+                val header = actions.optJSONObject(i)?.optJSONObject("openPopupAction")
+                    ?.optJSONObject("popup")?.optJSONObject("multiPageMenuRenderer")
+                    ?.optJSONObject("header")?.optJSONObject("activeAccountHeaderRenderer") ?: continue
+                val photos = header.optJSONObject("accountPhoto")?.optJSONArray("thumbnails") ?: continue
+                for (j in photos.length() - 1 downTo 0) {
+                    val url = photos.optJSONObject(j)?.optString("url").orEmpty()
+                    val uri = android.net.Uri.parse(url)
+                    val host = uri.host.orEmpty()
+                    if (uri.scheme == "https" && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com"))) {
+                        channelAvatarUrl = url
+                        break
+                    }
+                }
+                if (channelAvatarUrl != null) break
+            }
             val name = findAccountName(res)
             if (!name.isNullOrBlank()) {
                 channelName = name

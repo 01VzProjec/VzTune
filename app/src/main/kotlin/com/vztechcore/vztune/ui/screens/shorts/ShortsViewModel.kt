@@ -90,6 +90,8 @@ data class ShortsUiState(
     // Comentarios: curtidas locais (otimistas) + estado do composer.
     val commentLikedIds: Set<String> = emptySet(),
     val commentPosting: Boolean = false,
+    val commentPostedSerial: Int = 0,
+    val commentPostedVideoId: String? = null,
 )
 
 /**
@@ -497,9 +499,9 @@ class ShortsViewModel @Inject constructor(
                 .getOrElse { AccountResult.Failure(it.message ?: "Não foi possível comentar.") }
             when (result) {
                 is AccountResult.Success -> {
-                    _state.update { it.copy(commentPosting = false) }
+                    _state.update { it.copy(commentPosting = false, commentPostedSerial = it.commentPostedSerial + 1, commentPostedVideoId = vid) }
                     VzInfoCenter.showSuccess(VzInfoCenter.COMMENTS, "Comentário publicado.", VzInfoAction.COMMENT)
-                    requestFirstComments(vid, _state.value.commentsNewest)
+                    if (items.getOrNull(_state.value.index)?.id == vid) requestFirstComments(vid, _state.value.commentsNewest)
                 }
                 is AccountResult.NeedsLogin -> {
                     _state.update { it.copy(commentPosting = false) }
@@ -554,15 +556,15 @@ class ShortsViewModel @Inject constructor(
     fun onPageSettled(index: Int, forceReload: Boolean) {
         if (index !in items.indices) return
         val track = items[index]
-        // ACCOUNT - Debounce 5s: so checa like + inscricao se ficar 5s no mesmo Short.
+        // ACCOUNT - Debounce 3s: so checa like + inscricao se ficar 3s no mesmo Short.
         // Se deslizar rapido, cancela e nao faz pedido. Fura os 5 minutos de cache.
         accountCheckJob?.cancel()
         val settledTrackId = track.id
         accountCheckJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(5000)
+            kotlinx.coroutines.delay(3_000L)
             if (_state.value.index != index) return@launch
             if (items.getOrNull(index)?.id != settledTrackId) return@launch
-            runCatching { com.vztechcore.vztune.ui.components.text.AccountRepo.checkVideo(settledTrackId) }
+            com.vztechcore.vztune.ui.components.text.AccountRepo.checkVideo(settledTrackId)
         }
         if (currentVideoId != track.id) {
             recordedLibraryShort = null

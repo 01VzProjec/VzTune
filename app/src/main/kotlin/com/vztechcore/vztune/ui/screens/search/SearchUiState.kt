@@ -19,6 +19,9 @@ data class SearchUiState(
     // Tracks played from the Search screen, most recent first.
     val recentTracks: List<Track> = emptyList(),
     val suggestions: SearchSuggestions = SearchSuggestions(),
+    val suggestionSources: Map<String, Set<com.vztechcore.vztune.core.domain.music.Source>> = emptyMap(),
+    val relatedQueries: List<String> = emptyList(),
+    val profileVisits: List<SearchProfileVisit> = emptyList(),
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val isRefreshing: Boolean = false,

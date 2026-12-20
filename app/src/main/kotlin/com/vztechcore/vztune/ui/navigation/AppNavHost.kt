@@ -63,6 +63,7 @@ import com.vztechcore.vztune.ui.screens.medialist.MediaListViewModel
 import com.vztechcore.vztune.ui.screens.shorts.ShortsFeed
 import com.vztechcore.vztune.ui.screens.shorts.ShortsScreen
 import com.vztechcore.vztune.ui.screens.shorts.ShortsViewModel
+import com.vztechcore.vztune.ui.screens.search.SearchProfileVisit
 import com.vztechcore.vztune.ui.screens.search.SearchScreen
 import com.vztechcore.vztune.ui.screens.search.SearchViewModel
 import com.vztechcore.vztune.ui.screens.trackinfo.TrackInfoScreen
@@ -367,6 +368,16 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             activeDownloads = activeDownloads,
                             localPlaylists = localPlaylists,
                             resolvedAlbum = resolvedAlbum,
+                            onHome = {
+                                if (!navController.popBackStack<Routes.Home>(inclusive = false)) {
+                                    navController.navigate(Routes.Home) { launchSingleTop = true }
+                                }
+                            },
+                            searchByLyrics = vm::searchLyrics,
+                            onOpenVisit = { navController.navigate(Routes.Artist(it.id, it.name, it.avatar, it.channel)) },
+                            onVisitPlay = vm::playVisit,
+                            onVisitFollow = vm::followVisit,
+                            followsVisit = vm::followsVisit,
                             onQueryChange = vm::onQueryChange,
                             onFocusChanged = vm::onFocusChanged,
                             onFilterSelect = vm::onFilterSelect,
@@ -460,10 +471,17 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     }
                 }
 
-                composable<Routes.Artist> {
+                composable<Routes.Artist> { entry ->
                     ScreenSlideIn(fromLeft = false) {
                         val vm: ArtistViewModel = hiltViewModel()
                         val state by vm.uiState.collectAsStateWithLifecycle()
+                        val visit = entry.toRoute<Routes.Artist>()
+                        LaunchedEffect(entry, state.name, state.thumbnailUrl, state.subscribers) {
+                            menuVm.recordProfileVisit(SearchProfileVisit(
+                                visit.id, state.name.ifBlank { visit.name }, state.thumbnailUrl ?: visit.thumbnailUrl,
+                                visit.isYouTubeChannel, state.subscribers,
+                            ))
+                        }
                         ArtistScreen(
                             state = state,
                             onBackClick = { navController.popBackStack() },

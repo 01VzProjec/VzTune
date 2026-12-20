@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.sp
 import com.vztechcore.vztune.core.domain.search.SearchFilter
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
-import com.vztechcore.vztune.ui.icons.navigation.Search
+import com.vztechcore.vztune.ui.icons.actions.ArrowBack
+import com.vztechcore.vztune.ui.screens.search.SearchMicrophone
+import com.vztechcore.vztune.ui.screens.search.SearchWaveform
 
 @Composable
 fun SearchBar(
@@ -48,6 +50,9 @@ fun SearchBar(
     onFilterSelect: (SearchFilter) -> Unit,
     showFilters: Boolean,
     modifier: Modifier = Modifier,
+    onHome: () -> Unit = {},
+    onVoice: () -> Unit = {},
+    onSing: () -> Unit = {},
 ) {
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(query, selection = TextRange(query.length)))
@@ -60,24 +65,22 @@ fun SearchBar(
     }
 
     Column(modifier = modifier) {
-        Box(
-            Modifier
+        Row(
+            modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .padding(top = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             val pillShape = RoundedCornerShape(50)
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .height(52.dp)
                     .clip(pillShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), pillShape)
-                    .padding(horizontal = 16.dp),
+                    .background(Color(0xFF222225)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(VzIcons.Search, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
+                IconButton(onClick = onHome) { Icon(VzIcons.ArrowBack, "Voltar à Home", tint = Color.White) }
                 BasicTextField(
                     value = textFieldValue,
                     onValueChange = { newValue ->
@@ -103,11 +106,14 @@ fun SearchBar(
                     IconButton(onClick = {
                         textFieldValue = TextFieldValue("")
                         onQueryChange("")
-                    }, modifier = Modifier.size(24.dp)) {
+                    }) {
                         Icon(VzIcons.Close, "Limpar", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                     }
+                } else {
+                    IconButton(onClick = onVoice) { Icon(SearchMicrophone, "Pesquisar por voz", tint = Color.White) }
                 }
             }
+            IconButton(onClick = onSing) { Icon(SearchWaveform, "Encontrar música cantando", tint = Color.White) }
         }
         if (showFilters) {
             Spacer(Modifier.height(12.dp))

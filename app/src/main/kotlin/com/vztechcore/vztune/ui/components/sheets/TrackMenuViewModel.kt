@@ -51,7 +51,10 @@ class TrackMenuViewModel @Inject constructor(
     private val youTubeRepository: YouTubeRepository,
     private val musicRepository: MusicRepository,
     private val coverStorage: PlaylistCoverStorage,
+    private val searchProfileStore: com.vztechcore.vztune.ui.screens.search.SearchProfileStore,
 ) : ViewModel() {
+
+    fun recordProfileVisit(visit: com.vztechcore.vztune.ui.screens.search.SearchProfileVisit) = searchProfileStore.record(visit)
 
     sealed interface MenuNavigationEvent {
         data class OpenAlbum(val album: Album) : MenuNavigationEvent

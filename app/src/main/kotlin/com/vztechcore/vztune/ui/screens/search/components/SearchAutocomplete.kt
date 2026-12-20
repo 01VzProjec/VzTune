@@ -48,6 +48,7 @@ fun SearchAutocomplete(
     onPickQuery: (String) -> Unit,
     onPickSong: (Track) -> Unit,
     modifier: Modifier = Modifier,
+    sources: Map<String, Set<com.vztechcore.vztune.core.domain.music.Source>> = emptyMap(),
 ) {
     val topQueries = suggestions.queries.take(2)
     val restQueries = suggestions.queries.drop(2)
@@ -63,7 +64,7 @@ fun SearchAutocomplete(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(topQueries, key = { "q_$it" }) { q ->
-            SuggestQueryRow(query = q, currentInput = query, onPick = { onPickQuery(q) })
+            SuggestQueryRow(query = q, currentInput = query, origins = sources[q.lowercase()].orEmpty(), onPick = { onPickQuery(q) })
         }
 
         items(suggestions.songs.take(3), key = { "sg_${it.id}" }) { track ->
@@ -71,7 +72,7 @@ fun SearchAutocomplete(
         }
 
         items(restQueries, key = { "q_$it" }) { q ->
-            SuggestQueryRow(query = q, currentInput = query, onPick = { onPickQuery(q) })
+            SuggestQueryRow(query = q, currentInput = query, origins = sources[q.lowercase()].orEmpty(), onPick = { onPickQuery(q) })
         }
     }
 }
@@ -86,6 +87,8 @@ private fun SuggestSongRow(track: Track, onClick: () -> Unit) {
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        com.vztechcore.vztune.ui.screens.search.SearchSourceMark(track.source)
+        Spacer(Modifier.width(6.dp))
         MediaThumbnail(
             imageUrl = track.thumbnailUrl,
             shape = ThumbnailShape.SQUARE,
@@ -114,7 +117,7 @@ private fun SuggestSongRow(track: Track, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SuggestQueryRow(query: String, currentInput: String, onPick: () -> Unit) {
+private fun SuggestQueryRow(query: String, currentInput: String, origins: Set<com.vztechcore.vztune.core.domain.music.Source>, onPick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -123,7 +126,7 @@ private fun SuggestQueryRow(query: String, currentInput: String, onPick: () -> U
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
+        if (origins.isNotEmpty()) origins.forEach { com.vztechcore.vztune.ui.screens.search.SearchSourceMark(it) } else Icon(
             imageVector = Icons.Filled.Search,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.4f),

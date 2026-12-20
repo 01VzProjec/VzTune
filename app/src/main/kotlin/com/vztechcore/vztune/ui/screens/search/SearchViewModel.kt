@@ -23,6 +23,13 @@ import com.vztechcore.vztune.data.youtube.YouTubeRepository
 import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
+import com.vztechcore.vztune.data.prefs.store.FollowedArtistsStore
+import com.vztechcore.vztune.data.prefs.models.FollowedArtist
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +56,8 @@ class SearchViewModel @Inject constructor(
     private val downloadedTracksStore: DownloadedTracksStore,
     private val trackDownloader: TrackDownloader,
     private val playerController: PlayerController,
+    private val visits: SearchProfileStore,
+    private val followedArtists: FollowedArtistsStore,
 ) : ViewModel() {
 
     sealed interface NavigationEvent {
@@ -90,18 +99,34 @@ class SearchViewModel @Inject constructor(
 
     private val filterCache = mutableMapOf<SearchFilter, CachedTab>()
     private var suggestJob: Job? = null
+    private var relatedJob: Job? = null
+    private val suggestionCache = LinkedHashMap<String, Pair<SearchSuggestions, Map<String, Set<Source>>>>()
     private var searchJob: Job? = null
     private var prefetchJob: Job? = null
 
     init {
         viewModelScope.launch {
+            visits.items.collect { entries -> _uiState.update { it.copy(profileVisits = entries) } }
+        }
+        viewModelScope.launch {
             historyStore.history.collect { list ->
-                _uiState.update { it.copy(history = list) }
+                _uiState.update { it.copy(history = list, relatedQueries = emptyList()) }
+                relatedJob?.cancel()
+                relatedJob = viewModelScope.launch {
+                    delay(350)
+                    val excluded = list.map { it.lowercase() }.toSet()
+                    val related = supervisorScope {
+                        list.take(3).map { seed -> async { searchOr(emptyList<String>()) { ytMusicRepository.suggestions(seed).queries } } }
+                            .flatMap { it.await() }
+                    }.map(String::trim).filter { it.isNotEmpty() && it.lowercase() !in excluded }.distinctBy { it.lowercase() }.take(10)
+                    ensureActive()
+                    _uiState.update { it.copy(relatedQueries = related) }
+                }
             }
         }
         viewModelScope.launch {
             recentPlayedStore.tracks.collect { list ->
-                _uiState.update { it.copy(recentTracks = list) }
+                _uiState.update { it.copy(recentTracks = list.distinctBy { track -> track.source to track.id }.take(20)) }
             }
         }
     }
@@ -123,32 +148,81 @@ class SearchViewModel @Inject constructor(
                 isRefreshing = false,
             )
         }
-        if (value.isBlank() || value.trim().length < 1) {
-            _uiState.update { it.copy(suggestions = SearchSuggestions()) }
-            return
-        }
-        // FIX 6: sugestões a partir de 1 letra (antes: 2) e sem o delay de 400 ms.
-        // 1) Instantâneo (0 ms): histórico local que casa com o que foi digitado.
-        //    É local, não bate na rede — aparece na hora, igual ao SimpMusic.
-        // 2) Rede (debounce curto de 120 ms, não 400 ms): sugestões do YT Music +
-        //    faixas. O debounce só evita disparar uma request por tecla quando o
-        //    usuário está digitando rápido; 120 ms é imperceptível.
-        //    A rede em si continua levando o tempo dela — o que some é a espera
-        //    artificial antes de disparar + a espera por algo local.
         val trimmed = value.trim()
-        val localQueries = _uiState.value.history
-            .filter { it.contains(trimmed, ignoreCase = true) && !it.equals(trimmed, ignoreCase = true) }
-            .take(5)
-        if (localQueries.isNotEmpty()) {
-            _uiState.update { it.copy(suggestions = SearchSuggestions(queries = localQueries)) }
-        }
+        val k = trimmed.lowercase()
+        val local = _uiState.value.history.filter { it.startsWith(trimmed, true) && !it.equals(trimmed, true) }.take(5)
+        val saved = suggestionCache[k]
+        _uiState.update { it.copy(suggestions = saved?.first ?: SearchSuggestions(queries = if (trimmed.isEmpty()) emptyList() else local),
+            suggestionSources = saved?.second.orEmpty()) }
+        if (trimmed.isEmpty() || saved != null) return
         suggestJob = viewModelScope.launch {
             delay(120)
-            val s = musicRepository.suggestions(value)
-            // Usuário já digitou outra coisa? Não sobrescreve sugestões de outra query.
-            if (_uiState.value.query != value) return@launch
-            _uiState.update { it.copy(suggestions = s) }
+            var music = SearchSuggestions()
+            var video = emptyList<String>()
+            fun publish() {
+                if (_uiState.value.query != value) return
+                val tags = mutableMapOf<String, Set<Source>>()
+                music.queries.forEach { tags[it.lowercase()] = setOf(Source.YOUTUBE_MUSIC) }
+                video.forEach { tags[it.lowercase()] = tags[it.lowercase()].orEmpty() + Source.YOUTUBE }
+                val queries = (music.queries.take(10) + video.take(10) + local).distinctBy { it.lowercase() }
+                _uiState.update { it.copy(suggestions = SearchSuggestions(queries = queries, songs = music.songs), suggestionSources = tags) }
+            }
+            val m = launch { music = searchOr(SearchSuggestions()) { ytMusicRepository.suggestions(trimmed) }; ensureActive(); publish() }
+            val y = launch { video = searchOr(emptyList<String>()) { youTubeRepository.autocompleteQueries(trimmed) }; ensureActive(); publish() }
+            m.join(); y.join()
+            val current = _uiState.value
+            if (current.query == value && (music.queries.isNotEmpty() || video.isNotEmpty() || music.songs.isNotEmpty())) {
+                suggestionCache[k] = current.suggestions to current.suggestionSources
+                if (suggestionCache.size > 40) suggestionCache.remove(suggestionCache.keys.first())
+            }
         }
+    }
+
+    suspend fun searchLyrics(text: String): List<Track> = supervisorScope {
+        val q = text.trim().take(180)
+        if (q.length < 5) return@supervisorScope emptyList()
+        val music = async { searchOr(emptyList<Track>()) {
+            ytMusicRepository.search(q, SearchFilter.SONGS, null).items.filterIsInstance<SearchHit.SongHit>().map { it.track }
+        } }
+        val videos = async { searchOr(emptyList<Track>()) { youTubeRepository.searchVideos(q, false, 10, "lyrics:$q").tracks } }
+        val a = music.await(); val b = videos.await()
+        val candidates = (0 until maxOf(a.size, b.size)).flatMap { listOfNotNull(a.getOrNull(it), b.getOrNull(it)) }
+            .distinctBy { it.id }.take(15)
+        val top = candidates.firstOrNull() ?: return@supervisorScope emptyList()
+        if (top.channelAvatarUrl != null || top.artist.isBlank()) return@supervisorScope candidates
+        val portrait = withTimeoutOrNull(1_100) {
+            searchOr<String?>(null) { musicRepository.resolveProfileForTrack(top, top.artist)?.thumbnailUrl }
+        }
+        if (portrait == null) candidates else listOf(top.copy(channelAvatarUrl = portrait)) + candidates.drop(1)
+    }
+
+    fun playVisit(visit: SearchProfileVisit, mix: Boolean) {
+        viewModelScope.launch {
+            val tracks = searchOr(emptyList<Track>()) {
+                if (visit.channel) youTubeRepository.browseChannel(visit.id)?.videos.orEmpty()
+                else ytMusicRepository.browseArtist(visit.id).topSongs
+            }.distinctBy { it.id }.shuffled()
+            val seed = tracks.firstOrNull() ?: return@launch
+            if (mix) playRadio(seed) else {
+                playerController.playQueue(tracks, 0)
+                recentPlayedStore.add(seed)
+            }
+        }
+    }
+
+    fun followVisit(visit: SearchProfileVisit) {
+        viewModelScope.launch {
+            followedArtists.toggle(FollowedArtist(visit.id, visit.name, visit.avatar, visit.channel, subscriberLabel = visit.subscribers))
+        }
+    }
+    fun followsVisit(visit: SearchProfileVisit) = followedArtists.isFollowing(visit.id)
+
+    private suspend fun <T> searchOr(fallback: T, action: suspend () -> T): T = try {
+        action()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        fallback
     }
 
     fun onFocusChanged(focused: Boolean) {
@@ -230,7 +304,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onRemoveHistory(query: String) { viewModelScope.launch { historyStore.remove(query) } }
-    fun onClearHistory() { viewModelScope.launch { historyStore.clear() } }
+    fun onClearHistory() { viewModelScope.launch { visits.clear(); suggestionCache.clear(); historyStore.clear() } }
 
     fun onLoadMore() {
         val state = _uiState.value

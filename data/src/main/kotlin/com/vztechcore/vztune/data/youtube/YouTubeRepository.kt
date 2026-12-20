@@ -223,6 +223,11 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
 
     // ================= SEARCH =================
 
+    suspend fun autocompleteQueries(query: String): List<String> = withContext(Dispatchers.IO) {
+        if (query.isBlank() || !NewPipeInitializer.ensureInitialized(downloader)) return@withContext emptyList()
+        ServiceList.YouTube.getSuggestionExtractor().suggestionList(query).take(12)
+    }
+
     suspend fun searchVideos(
         query: String,
         loadMore: Boolean,

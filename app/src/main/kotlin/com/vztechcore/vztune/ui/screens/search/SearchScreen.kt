@@ -78,8 +78,46 @@ fun SearchScreen(
     onOpenChannelForTrack: (Track) -> Unit = {},
     onTrackInfoClick: (Track) -> Unit = {},
     modifier: Modifier = Modifier,
+    onHome: () -> Unit = {},
+    onOpenVisit: (SearchProfileVisit) -> Unit = {},
+    onVisitPlay: (SearchProfileVisit, Boolean) -> Unit = { _, _ -> },
+    onVisitFollow: (SearchProfileVisit) -> Unit = {},
+    followsVisit: (SearchProfileVisit) -> kotlinx.coroutines.flow.Flow<Boolean> = { kotlinx.coroutines.flow.flowOf(false) },
+    searchByLyrics: suspend (String) -> List<Track> = { emptyList() },
     onCreatePlaylistWithDescription: ((String, Uri?, Track, String?) -> Unit)? = null,
 ) {
+    var audioMode by remember { mutableStateOf<Boolean?>(null) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var saveFromAudio by remember { mutableStateOf<Track?>(null) }
+    var createFromAudio by remember { mutableStateOf<Track?>(null) }
+    audioMode?.let { singing ->
+        SearchAudioSheet(singing, { audioMode = null }, { text ->
+            audioMode = null
+            onQueryChange(text)
+            onSubmit()
+        }, searchByLyrics, { track ->
+            onHitClick(if (track.source == Source.YOUTUBE) SearchHit.VideoHit(track) else SearchHit.SongHit(track))
+        }, { saveFromAudio = it })
+    }
+    saveFromAudio?.let { track ->
+        com.vztechcore.vztune.ui.components.sheets.PlaylistPickerSheet(
+            playlists = localPlaylists, track = track,
+            onPick = { onAddToPlaylist(it.id, track); saveFromAudio = null },
+            onRemove = { onRemoveFromPlaylist(it.id, track); saveFromAudio = null },
+            onCreateClick = { saveFromAudio = null; createFromAudio = track },
+            onDismiss = { saveFromAudio = null },
+        )
+    }
+    createFromAudio?.let { track ->
+        com.vztechcore.vztune.ui.screens.library.PlaylistDetailsSheet(
+            onDismiss = { createFromAudio = null },
+            onSave = { name, cover, description, _ ->
+                if (onCreatePlaylistWithDescription != null) onCreatePlaylistWithDescription(name, cover, track, description)
+                else onCreatePlaylist(name, cover, track)
+                createFromAudio = null
+            },
+        )
+    }
     var playlistFilter by remember { mutableStateOf(PlaylistFilterType.ALL) }
     var selectedTrackForMenu by remember { mutableStateOf<Track?>(null) }
 
@@ -158,6 +196,9 @@ fun SearchScreen(
             selectedFilter = state.selectedFilter,
             onFilterSelect = onFilterSelect,
             showFilters = state.hasSearched,
+            onHome = { focus.clearFocus(); onHome() },
+            onVoice = { focus.clearFocus(); audioMode = false },
+            onSing = { focus.clearFocus(); audioMode = true },
         )
 
         if (state.hasSearched && !state.showHomeState && !state.showSuggestionsState && state.selectedFilter == SearchFilter.PLAYLISTS) {
@@ -171,6 +212,12 @@ fun SearchScreen(
             state.showHomeState -> SearchHome(
                 recentTracks = state.recentTracks,
                 history = state.history,
+                related = state.relatedQueries,
+                visits = state.profileVisits,
+                onOpenVisit = onOpenVisit,
+                onVisitPlay = onVisitPlay,
+                onVisitFollow = onVisitFollow,
+                followsVisit = followsVisit,
                 onPickTrack = { track ->
                     val hit = if (track.source == Source.YOUTUBE) SearchHit.VideoHit(track) else SearchHit.SongHit(track)
                     onHitClick(hit)
@@ -185,6 +232,7 @@ fun SearchScreen(
             state.showSuggestionsState -> SearchAutocomplete(
                 query = state.query,
                 suggestions = state.suggestions,
+                sources = state.suggestionSources,
                 onPickQuery = { q ->
                     onQueryChange(q)
                     onSubmit()

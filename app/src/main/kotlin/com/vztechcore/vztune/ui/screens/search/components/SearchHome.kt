@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
+import com.vztechcore.vztune.ui.screens.search.SearchProfileVisit
+import com.vztechcore.vztune.ui.screens.search.SearchVisitRow
 import com.vztechcore.vztune.ui.components.AppCredits
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
@@ -57,6 +59,12 @@ fun SearchHome(
     onRemoveHistory: (String) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
+    related: List<String> = emptyList(),
+    visits: List<SearchProfileVisit> = emptyList(),
+    onOpenVisit: (SearchProfileVisit) -> Unit = {},
+    onVisitPlay: (SearchProfileVisit, Boolean) -> Unit = { _, _ -> },
+    onVisitFollow: (SearchProfileVisit) -> Unit = {},
+    followsVisit: (SearchProfileVisit) -> kotlinx.coroutines.flow.Flow<Boolean> = { kotlinx.coroutines.flow.flowOf(false) },
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -80,7 +88,7 @@ fun SearchHome(
             }
         }
 
-        if (history.isNotEmpty()) {
+        if (history.isNotEmpty() || visits.isNotEmpty()) {
             item(key = "history_header") {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
@@ -108,9 +116,18 @@ fun SearchHome(
             }
         }
 
+        items(visits, key = { "visit:${it.key}" }) { visit ->
+            SearchVisitRow(visit, { onOpenVisit(visit) }, { onVisitPlay(visit, it) }, { onVisitFollow(visit) }, followsVisit)
+        }
+        if (related.isNotEmpty()) {
+            item(key = "related") { SectionTitle("Talvez você também goste") }
+            items(related, key = { "related:$it" }) { query ->
+                Text(query, Modifier.fillMaxWidth().clickable { onPickQuery(query) }.padding(horizontal = 16.dp, vertical = 12.dp), color = Color.White)
+            }
+        }
         item(key = "credits") { AppCredits() }
 
-        if (recentTracks.isEmpty() && history.isEmpty()) {
+        if (recentTracks.isEmpty() && history.isEmpty() && visits.isEmpty()) {
             item(key = "empty") {
                 Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
                     Text(

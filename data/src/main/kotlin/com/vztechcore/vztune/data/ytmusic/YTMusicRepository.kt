@@ -73,6 +73,7 @@ class YTMusicRepository @Inject constructor(
         val featured: List<Playlist> = emptyList(),
         val featuredMore: BrowseRef? = null,
         val monthlyListeners: String? = null,
+        val subscriptionChannelId: String? = null,
         val livePerformances: List<Track> = emptyList(),
     )
 
@@ -562,6 +563,7 @@ class YTMusicRepository @Inject constructor(
                 thumbnailUrl = parsed.thumbnailUrl,
                 subscribers = parsed.subscribers,
                 monthlyListeners = parsed.monthlyListeners,
+                subscriptionChannelId = parsed.subscriptionChannelId,
                 livePerformances = parsed.livePerformances,
                 description = parsed.description,
                 topSongs = topSongs16,

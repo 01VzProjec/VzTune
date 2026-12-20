@@ -70,6 +70,7 @@ data class ArtistUiState(
     val isLoadingMoreVideos: Boolean = false,
     val isLoadingMorePlaylists: Boolean = false,
     val monthlyListeners: String? = null,
+    val subscriptionChannelId: String? = null,
     val livePerformances: List<Track> = emptyList(),
     val libraryUsage: List<ArtistLibraryUsage> = emptyList(),
 ) {

@@ -43,15 +43,5 @@ internal fun ArtistLibraryUsageScreen(artist: String, entries: List<ArtistLibrar
             }
         }
     }
-    if (selected != null) ModalBottomSheet(onDismissRequest = { selectedId = null }, containerColor = Color(0xFF121829), contentColor = Color.White) {
-        Text(selected.track.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
-        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-            items(selected.locations, key = { it.key }) { place ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
-                    Text(place.title, color = Color.White)
-                    Text(place.origin, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
+    selected?.let { ArtistLibraryLocationsSheet(it) { selectedId = null } }
 }

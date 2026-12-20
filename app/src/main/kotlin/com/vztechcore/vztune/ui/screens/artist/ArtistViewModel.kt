@@ -67,8 +67,8 @@ initialTab = route.initialTab,
         // ACCOUNT - Check de 1 canal, fura os 5 minutos. Nao puxa lista toda.
         // Se o canal for UC... checa inscricao real no YouTube. Se nao for UC,
         // o repositorio retorna null e mantem o cache.
-        viewModelScope.launch {
-            runCatching { com.vztechcore.vztune.ui.components.text.AccountRepo.checkChannel(route.id) }
+        if (route.isYouTubeChannel) viewModelScope.launch {
+            runCatching { AccountRepo.checkChannel(route.id) }
         }
     }
 
@@ -126,6 +126,7 @@ initialTab = route.initialTab,
                         thumbnailUrl = music.thumbnailUrl ?: it.thumbnailUrl,
                         subscribers = music.subscribers, views = music.views, description = music.description,
                         monthlyListeners = music.monthlyListeners, livePerformances = music.livePerformances,
+                        subscriptionChannelId = music.subscriptionChannelId,
                         topSongs = music.topSongs, songsMore = music.songsMore,
                         albums = music.albums, albumsMore = music.albumsMore,
                         singles = music.singles, singlesMore = music.singlesMore,

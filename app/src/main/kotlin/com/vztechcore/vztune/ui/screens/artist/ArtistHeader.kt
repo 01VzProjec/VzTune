@@ -52,14 +52,12 @@ import coil.request.ImageRequest
 import com.vztechcore.vztune.ui.components.feedback.fadeOutBottom
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
-import com.vztechcore.vztune.ui.icons.actions.PersonAdd
-import com.vztechcore.vztune.ui.icons.actions.PersonCheck
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 import com.vztechcore.vztune.ui.icons.media.Artist
 import com.vztechcore.vztune.ui.icons.player.Shuffle
 import com.vztechcore.vztune.ui.screens.medialist.MediaListCircleButton
 
-private val ButtonHeight = 44.dp
+internal val ArtistActionHeight = 44.dp
 
 // Camaleão desativado - sempre preto AMOLED. Mantido pra compatibilidade.
 @Composable
@@ -85,15 +83,16 @@ fun ArtistHeader(
     onFollowClick: () -> Unit,
     onMoreClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    subscription: ArtistSubscriptionUi? = null,
 ) {
     val hasPlayableItems = state.topSongs.isNotEmpty() || state.livePerformances.isNotEmpty()
-    val channelId = state.artistId.takeIf { Regex("UC[A-Za-z0-9_-]{22}").matches(it) }
+    val channelId = subscription?.channelId
     val count = state.subscribers?.trim()
         ?.replace(Regex("(?i)\\s*(?:de\\s+)?(?:inscrit[oa]s?|subscribers?)$"), "")
         ?.takeIf { it.any(Char::isDigit) && !it.contains('•') }
     var showLogin by remember { mutableStateOf(false) }
     var showExplainer by remember { mutableStateOf(false) }
-    if (showLogin) VzAuthGateSheet(title = "Entre para se inscrever no YouTube", onDismiss = { showLogin = false }, onGoLogin = { showLogin = false; showExplainer = true })
+    if (showLogin) VzAuthGateSheet(title = "Entre para se inscrever no YT Music", onDismiss = { showLogin = false }, onGoLogin = { showLogin = false; showExplainer = true })
     if (showExplainer) VzLoginExplainerSheet(onDismiss = { showExplainer = false })
 
     Column(
@@ -179,8 +178,10 @@ fun ArtistHeader(
         ) {
             ArtistSubscribeButton(
                 vzSubscribed = state.isFollowing,
-                ytSubscribed = channelId != null && VzAuth.isLoggedIn && VzAuth.isSubscribed(channelId),
-                hasAccount = VzAuth.isLoggedIn,
+                ytSubscribed = subscription?.subscribed,
+                hasAccount = subscription?.hasAccount == true,
+                checking = subscription?.checking == true,
+                onRecheck = { subscription?.retry?.invoke() },
                 onVzToggle = onFollowClick,
                 onYtClick = { channelId?.let { VzAuth.openSubscribe(it) } },
                 onNeedLogin = { showLogin = true },
@@ -240,32 +241,6 @@ private fun ArtistPhoto(imageUrl: String?, name: String) {
     )
 }
 
-@Composable
-private fun FollowButton(
-    isFollowing: Boolean,
-    onClick: () -> Unit,
-) {
-    if (isFollowing) {
-        PillButton(
-            label = "Seguindo",
-            icon = VzIcons.PersonCheck,
-            containerColor = Color.White.copy(alpha = 0.12f),
-            contentColor = Color.White,
-            borderColor = Color.White.copy(alpha = 0.35f),
-            onClick = onClick,
-        )
-    } else {
-        PillButton(
-            label = "Seguir",
-            icon = VzIcons.PersonAdd,
-            containerColor = Color.Transparent,
-            contentColor = Color.White,
-            borderColor = Color.White.copy(alpha = 0.35f),
-            onClick = onClick,
-        )
-    }
-}
-
 /** Pill com ícone + texto. Igual era antes. */
 @Composable
 private fun PillButton(
@@ -279,12 +254,12 @@ private fun PillButton(
     val shape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
-            .height(ButtonHeight)
+            .height(ArtistActionHeight)
             .clip(shape)
             .background(containerColor)
             .then(if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier)
             .clickable { onClick() }
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

@@ -36,6 +36,7 @@ internal object YTMusicArtistParser {
         val featuredMore: BrowseRef?,
         val relatedArtists: List<Artist>,
         val monthlyListeners: String? = null,
+        val subscriptionChannelId: String? = null,
         val livePerformances: List<Track> = emptyList(),
     )
 
@@ -55,6 +56,9 @@ internal object YTMusicArtistParser {
         val name = extractHeaderTitle(header) ?: "Unknown Artist"
         val thumbnail = header?.let { YTMusicThumbnailUtils.extractHeaderCover(it) }
         val subscribers = formatSubscribers(extractSubscribers(header))
+        // Use the artist header's own subscription target, never a suggested artist's ID.
+        val subscriptionChannelId = YTMusicTextUtils.findFirst(header, "subscribeButtonRenderer")
+            ?.optString("channelId")?.takeIf { Regex("UC[A-Za-z0-9_-]{22}").matches(it) }
         // Never infer monthly listeners from subscribers or views.
         val listeners = Regex("(?i)\\b(?:ouvintes? mensa(?:l|is)|monthly listeners?)\\b")
         val monthlyListeners = listOf("subtitle", "secondSubtitle", "monthlyListenersText")
@@ -152,6 +156,7 @@ internal object YTMusicArtistParser {
             thumbnailUrl = thumbnail,
             subscribers = subscribers,
             monthlyListeners = monthlyListeners,
+            subscriptionChannelId = subscriptionChannelId,
             livePerformances = livePerformances.distinctBy { it.id },
             views = views,
             description = description,

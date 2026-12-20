@@ -156,6 +156,8 @@ fun ArtistScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    // Keep the subscription check at the destination level, outside its lazy header.
+    val artistSubscription = if (state.isYouTubeChannel) null else rememberArtistSubscription(state)
     var libraryOpen by rememberSaveable(state.artistId) { mutableStateOf(false) }
     if (!state.isYouTubeChannel && libraryOpen) {
         ArtistLibraryUsageScreen(state.name, state.libraryUsage) { libraryOpen = false }
@@ -304,6 +306,7 @@ onBannerClick = { viewerImageUrl = state.bannerUrl },
                         onRandomClick = onRandomClick,
                         onFollowClick = onFollowClick,
                         onMoreClick = { profileMenuOpen = true },
+                        subscription = artistSubscription,
                     )
                 }
             }
@@ -552,9 +555,13 @@ onMoreClick = { shortMenu = it },
                             item(key = "artist_library_header") {
                                 SectionHeaderArrow(title = "Usando em sua biblioteca", onArrowClick = { libraryOpen = true })
                             }
-                            items(state.libraryUsage.take(4), key = { "artist_library_" + it.track.id }) { entry ->
-                                TrackListRow(track = entry.track, onClick = { onSongClick(entry.track) },
-                                    onMoreClick = { onTrackInfoClick(entry.track) })
+                            item(key = "artist_library_pager") {
+                                ArtistTracksPager(
+                                    tracks = state.libraryUsage.map { it.track },
+                                    onSongClick = onSongClick,
+                                    onTrackInfoClick = onTrackInfoClick,
+                                    compactCounter = true,
+                                )
                             }
                             item(key = "artist_library_space") { Spacer(Modifier.height(SectionGap)) }
                         }
@@ -882,19 +889,33 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SongsSlide(tracks: List<Track>, onSongClick: (Track) -> Unit, onTrackInfoClick: (Track) -> Unit) {
-    val pages = remember(tracks) { tracks.take(16).chunked(4) }
+    ArtistTracksPager(tracks.take(16), onSongClick, onTrackInfoClick)
+}
+
+// Both shelves snap to groups of four; only the popular shelf imposes a limit.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArtistTracksPager(
+    tracks: List<Track>, onSongClick: (Track) -> Unit, onTrackInfoClick: (Track) -> Unit,
+    compactCounter: Boolean = false,
+) {
+    if (tracks.isEmpty()) return
+    val pages = remember(tracks) { tracks.chunked(4) }
     val pager = rememberPagerState(pageCount = { pages.size })
     HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), contentPadding = RowPadding,
         pageSpacing = 16.dp, verticalAlignment = Alignment.Top) { page ->
         Column(Modifier.fillMaxWidth()) {
-            pages[page].forEach { track ->
+            pages.getOrNull(page).orEmpty().forEach { track ->
                 TrackListRow(track = track, onClick = { onSongClick(track) }, onMoreClick = { onTrackInfoClick(track) })
             }
         }
     }
     if (pages.size > 1) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-            repeat(pages.size) { index ->
+            if (compactCounter) {
+                Text("${pager.currentPage.coerceIn(0, pages.lastIndex) + 1} / ${pages.size}",
+                    color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+            } else repeat(pages.size) { index ->
                 Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (pager.currentPage == index) 1f else 0.3f)))
             }
         }

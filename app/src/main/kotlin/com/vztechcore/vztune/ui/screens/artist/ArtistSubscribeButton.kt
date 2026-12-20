@@ -46,21 +46,27 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ArtistSubscribeButton(vzSubscribed: Boolean, ytSubscribed: Boolean, hasAccount: Boolean, onVzToggle: () -> Unit, onYtClick: () -> Unit, onNeedLogin: () -> Unit, modifier: Modifier = Modifier, count: String? = null, allowYouTube: Boolean = true) {
+internal fun ArtistSubscribeButton(vzSubscribed: Boolean, ytSubscribed: Boolean?, hasAccount: Boolean, checking: Boolean, onRecheck: () -> Unit, onVzToggle: () -> Unit, onYtClick: () -> Unit, onNeedLogin: () -> Unit, modifier: Modifier = Modifier, count: String? = null, allowYouTube: Boolean = true) {
     var showMenu by remember { mutableStateOf(false) }
-    val any = vzSubscribed || ytSubscribed
-    val label = listOfNotNull(if (any) "Inscrito" else "Inscreva-se", count).joinToString(" ")
+    val remote = ytSubscribed == true
+    val any = vzSubscribed || remote
+    val caption = when {
+        any -> "Inscrito"
+        allowYouTube && hasAccount && ytSubscribed == null -> "Inscrição"
+        else -> "Inscreva-se"
+    }
+    val label = listOfNotNull(caption, count).joinToString(" ")
     val bg = when {
-        vzSubscribed && ytSubscribed -> Brush.horizontalGradient(listOf(Color.White, Color.White))
-        vzSubscribed xor ytSubscribed -> Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0.12f)))
+        vzSubscribed && remote -> Brush.horizontalGradient(listOf(Color.White, Color.White))
+        vzSubscribed xor remote -> Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0.12f)))
         else -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
     }
-    val textColor = if (vzSubscribed && ytSubscribed) Color.Black else Color.White
-    Box(modifier.height(32.dp).clip(RoundedCornerShape(50)).background(bg).border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(50)).clickable { showMenu = true }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+    val textColor = if (vzSubscribed && remote) Color.Black else Color.White
+    Box(modifier.height(ArtistActionHeight).clip(RoundedCornerShape(50)).background(bg).border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(50)).clickable { showMenu = true }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(if (any) VzIcons.PersonCheck else VzIcons.PersonAdd, null, tint = textColor, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = textColor, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = textColor, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
     if (showMenu) {
@@ -68,18 +74,34 @@ internal fun ArtistSubscribeButton(vzSubscribed: Boolean, ytSubscribed: Boolean,
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
                 Text("Inscrição", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
-                // VzTube: tocar ja inscreve OU ja cancela. Sem segunda confirmacao.
+                // The local action remains independent of the remote subscription.
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable { onVzToggle(); showMenu = false }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlatformBadge(ArtistPlatform.VZTUBE)
+                    Spacer(Modifier.width(10.dp))
                     Text(if (vzSubscribed) "Cancelar inscrição no VzTube" else "Inscreva-se no VzTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(8.dp))
-                // YouTube: tocar ja inscreve OU ja cancela (VzYouTubeActions executa na hora, sem dialog).
-                if (allowYouTube) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (hasAccount) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.04f)).clickable { if (!hasAccount) { showMenu = false; onNeedLogin() } else { onYtClick(); showMenu = false } }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (ytSubscribed) "Cancelar inscrição no YouTube" else "Inscreva-se no YouTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (hasAccount) Color.White else Color.White.copy(alpha = 0.45f), modifier = Modifier.weight(1f))
-                    if (!hasAccount) Text("Sem conta", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.45f))
+                if (allowYouTube) {
+                    Spacer(Modifier.height(8.dp))
+                    // Do not accidentally toggle a subscription when its status is unknown.
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(enabled = !checking) {
+                            when {
+                                !hasAccount -> { showMenu = false; onNeedLogin() }
+                                ytSubscribed == null -> onRecheck()
+                                else -> { showMenu = false; onYtClick() }
+                            }
+                        }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PlatformBadge(ArtistPlatform.YT_MUSIC)
+                        Spacer(Modifier.width(10.dp))
+                        Text(when {
+                            checking && ytSubscribed == null -> "Verificando no YT Music…"
+                            remote -> "Cancelar inscrição no YT Music"
+                            hasAccount && ytSubscribed == null -> "Verificar inscrição no YT Music"
+                            else -> "Inscreva-se no YT Music"
+                        }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(if (vzSubscribed && ytSubscribed) "Inscrito no VzTube e no YouTube." else if (vzSubscribed xor ytSubscribed) "Inscrito em só um — toca para cancelar ou inscrever no outro." else "Escolhe onde quer se inscrever. Tocar já inscreve, sem confirmar.", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
             }
         }
     }

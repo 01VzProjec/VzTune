@@ -41,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,6 +73,8 @@ fun SearchHome(
     modifier: Modifier = Modifier,
     related: List<String> = emptyList(),
     visits: List<SearchProfileVisit> = emptyList(),
+    queryTimes: Map<String, Long> = emptyMap(),
+    onReuseQuery: (String) -> Unit = onPickQuery,
     onOpenVisit: (SearchProfileVisit) -> Unit = {},
     onVisitPlay: (SearchProfileVisit, Boolean) -> Unit = { _, _ -> },
     onVisitFollow: (SearchProfileVisit) -> Unit = {},
@@ -123,17 +128,12 @@ fun SearchHome(
                     }
                 }
             }
-            items(history, key = { "h_$it" }) { q ->
-                HistoryRow(
-                    query = q,
-                    onPick = { onPickQuery(q) },
-                    onRemove = { onRemoveHistory(q) },
-                )
+            val ordered = (history.map { Triple<Long, String?, SearchProfileVisit?>(queryTimes[it] ?: 0L, it, null) } +
+                visits.map { Triple<Long, String?, SearchProfileVisit?>(it.visitedAt, null, it) }).sortedByDescending { it.first }
+            items(ordered, key = { (_, q, v) -> if (v == null) "h_$q" else "visit:${v.key}" }) { (_, q, v) ->
+                if (v != null) SearchVisitRow(v, { onOpenVisit(v) }, { onVisitPlay(v, it) }, { onVisitFollow(v) }, followsVisit)
+                else if (q != null) HistoryRow(q, { onPickQuery(q) }, { onReuseQuery(q) })
             }
-        }
-
-        items(visits, key = { "visit:${it.key}" }) { visit ->
-            SearchVisitRow(visit, { onOpenVisit(visit) }, { onVisitPlay(visit, it) }, { onVisitFollow(visit) }, followsVisit)
         }
         if (related.isNotEmpty()) {
             item(key = "related") {
@@ -141,7 +141,7 @@ fun SearchHome(
                 SectionTitle("Talvez você também goste")
             }
             items(related, key = { "related:$it" }) { query ->
-                HistoryRow(query, onPick = { onPickQuery(query) }, onRemove = null)
+                HistoryRow(query, { onPickQuery(query) }, { onReuseQuery(query) }, suggestion = true)
             }
         }
         item(key = "credits") { AppCredits() }
@@ -205,40 +205,30 @@ private fun RecentTrackCard(track: Track, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HistoryRow(
-    query: String,
-    onPick: () -> Unit,
-    onRemove: (() -> Unit)?,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onPick() }
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = VzIcons.Search,
-            contentDescription = "Pesquisar novamente",
-            tint = Color.White.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = query,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (onRemove != null) IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
-            Icon(
-                imageVector = VzIcons.Close,
-                contentDescription = "Remover",
-                tint = Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.size(16.dp),
-            )
+private fun HistoryRow(query: String, onPick: () -> Unit, onReuse: () -> Unit, suggestion: Boolean = false) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onPick)
+        .padding(start = 16.dp, end = 8.dp, top = if (suggestion) 6.dp else 3.dp, bottom = if (suggestion) 6.dp else 3.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (!suggestion) {
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                Icon(HistoryGlyph, null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(query, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = if (suggestion) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+        IconButton(onClick = onReuse, modifier = Modifier.size(48.dp)) {
+            Icon(ReuseGlyph, "Colocar na busca", tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }
+
+private fun glyph(name: String, viewport: Float, data: String) =
+    ImageVector.Builder(name, 24.dp, 24.dp, viewport, viewport).apply {
+        addPath(pathData = PathParser().parsePathString(data).toNodes(), fill = SolidColor(Color.White))
+    }.build()
+
+// SVG Repo 537938, SVG Repo License.
+private val HistoryGlyph by lazy { glyph("History", 1024f, "M314.2656 444.3136H132.4032c-28.2624 0-51.2-22.9376-51.2-51.2s22.9376-51.2 51.2-51.2h181.8624c28.2624 0 51.2 22.9376 51.2 51.2s-22.9376 51.2-51.2 51.2zM132.4032 444.3136c-28.2624 0-51.2-22.9376-51.2-51.2V211.2512c0-28.2624 22.9376-51.2 51.2-51.2s51.2 22.9376 51.2 51.2v181.8624c0 28.2624-22.9376 51.2-51.2 51.2zM528.4864 940.9536c-142.0288 0-273.8176-70.656-352.5632-189.0304a51.1488 51.1488 0 1 1 85.1968-56.6272c59.6992 89.8048 159.6416 143.36 267.264 143.36 176.8448 0 320.7168-143.872 320.7168-320.7168S705.2288 197.2224 528.384 197.2224c-135.3728 0-256.8192 85.6064-302.2848 213.0944a51.21024 51.21024 0 0 1-96.4608-34.4064C189.5424 207.7696 349.696 94.72 528.384 94.72c233.2672 0 423.1168 189.8496 423.1168 423.1168S761.6512 940.9536 528.384 940.9536zM632.0128 630.8864H494.08c-28.2624 0-51.2-22.9376-51.2-51.2V364.1344c0-28.2624 22.9376-51.2 51.2-51.2s51.2 22.9376 51.2 51.2v164.352h86.7328c28.2624 0 51.2 22.9376 51.2 51.2s-22.9376 51.2-51.2 51.2z") }
+// Eva Icons (MIT), SVG Repo 305449.
+private val ReuseGlyph by lazy { glyph("DiagonalArrowLeftUp", 24f, "M17.71 16.29L9.42 8H15a1 1 0 0 0 0-2H7.05a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1H7a1 1 0 0 0 1-1V9.45l8.26 8.26a1 1 0 0 0 1.42 0 1 1 0 0 0 .03-1.42z") }

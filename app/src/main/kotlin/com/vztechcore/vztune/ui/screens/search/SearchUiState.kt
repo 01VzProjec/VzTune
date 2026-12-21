@@ -22,6 +22,7 @@ data class SearchUiState(
     val suggestionSources: Map<String, Set<com.vztechcore.vztune.core.domain.music.Source>> = emptyMap(),
     val relatedQueries: List<String> = emptyList(),
     val profileVisits: List<SearchProfileVisit> = emptyList(),
+    val historyQueryTimes: Map<String, Long> = emptyMap(),
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val isRefreshing: Boolean = false,

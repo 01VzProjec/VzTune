@@ -214,6 +214,8 @@ fun SearchScreen(
                 history = state.history,
                 related = state.relatedQueries,
                 visits = state.profileVisits,
+                queryTimes = state.historyQueryTimes,
+                onReuseQuery = { q -> onQueryChange(q) },
                 onOpenVisit = onOpenVisit,
                 onVisitPlay = onVisitPlay,
                 onVisitFollow = onVisitFollow,

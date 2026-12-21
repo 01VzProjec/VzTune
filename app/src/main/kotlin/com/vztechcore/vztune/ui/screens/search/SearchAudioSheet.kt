@@ -25,7 +25,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,14 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -124,12 +117,11 @@ private class AudioCapture(private val context: Context) {
     var elapsed by remember { mutableIntStateOf(0) }
     var phrase by remember { mutableStateOf<String?>(null) }
     var matches by remember { mutableStateOf<List<Track>>(emptyList()) }
-    var holding by remember { mutableStateOf(false) }
     val dictation by rememberUpdatedState(onDictation)
     DisposableEffect(capture, owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                capture.close(); holding = false; phrase = null
+                capture.close(); phrase = null
                 if (phase != Capture.RESULTS) phase = Capture.IDLE
             }
         }
@@ -141,23 +133,19 @@ private class AudioCapture(private val context: Context) {
         else if (singing) { phrase = text; phase = Capture.SEARCHING }
         else dictation(text)
     }
-    var pending by remember { mutableStateOf<String?>(null) }
     var grantedForAutoStart by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         phase = if (it) Capture.IDLE else Capture.ERROR
-        if (it && !singing) grantedForAutoStart = true
-        message = if (it && singing) "Microfone liberado. Segure para cantar." else if (it) "" else "Permissão negada. Você pode liberar o microfone nas configurações do app."
+        if (it) grantedForAutoStart = true
+        message = if (it) "" else "Permissão negada. Você pode liberar o microfone nas configurações do app."
     }
     fun start(): Boolean {
         if (phase in setOf(Capture.LISTENING, Capture.FINALIZING, Capture.SEARCHING)) return false
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.RECORD_AUDIO); return false
         }
-        matches = emptyList(); pending = null; message = ""; elapsed = 0; phase = Capture.LISTENING
-        capture.start({ text ->
-            if (singing && holding && text != null) { pending = text; phase = Capture.FINALIZING }
-            else accept(text)
-        }, { phase = Capture.ERROR; message = it }, { if (!holding) phase = Capture.FINALIZING })
+        matches = emptyList(); message = ""; elapsed = 0; phase = Capture.LISTENING
+        capture.start({ accept(it) }, { phase = Capture.ERROR; message = it }, { phase = Capture.FINALIZING })
         return true
     }
     LaunchedEffect(Unit) { if (!singing) start() }
@@ -165,24 +153,16 @@ private class AudioCapture(private val context: Context) {
         if (grantedForAutoStart) { grantedForAutoStart = false; start() }
     }
     fun release() {
-        holding = false
-        val text = pending
-        pending = null
-        if (text != null) accept(text)
-        else if (phase == Capture.LISTENING) {
+        if (phase == Capture.LISTENING) {
             phase = Capture.FINALIZING
             runCatching { capture.stop() }.onFailure { capture.close(); phase = Capture.ERROR; message = "Tente novamente." }
         }
     }
-    val begin by rememberUpdatedState({ holding = true; start().also { if (!it) holding = false } })
-    val end by rememberUpdatedState({ released: Boolean ->
-        if (released) release() else { holding = false; pending = null; capture.close(); phase = Capture.IDLE }
-    })
-    LaunchedEffect(phase, holding) {
+    LaunchedEffect(phase) {
         if (phase == Capture.LISTENING) {
             repeat(12) { delay(1_000); elapsed++ }
             release()
-        } else if (phase == Capture.FINALIZING && !holding) {
+        } else if (phase == Capture.FINALIZING) {
             delay(8_000); capture.close(); phase = Capture.ERROR; message = "Não recebi uma transcrição. Tente novamente."
         }
     }
@@ -195,19 +175,12 @@ private class AudioCapture(private val context: Context) {
         phrase = null
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val bottom = singing && !holding && phase in setOf(Capture.FINALIZING, Capture.SEARCHING, Capture.RESULTS)
+    val bottom = singing && phase in setOf(Capture.FINALIZING, Capture.SEARCHING, Capture.RESULTS)
     val control: @Composable () -> Unit = {
                 val color = if (phase == Capture.LISTENING) Color(0xFF60A5FA) else Color(0xFFBFDBFE)
                 Box(Modifier.fillMaxWidth().heightIn(min = 112.dp), contentAlignment = Alignment.Center) {
-                    if (!singing && phase == Capture.LISTENING) ListeningRings()
-                    if (singing) Box(Modifier.size(76.dp).clip(CircleShape).background(color)
-                        .semantics { role = Role.Button; contentDescription = "Cantar um trecho"; onClick {
-                            if (phase == Capture.LISTENING) release() else start(); true
-                        } }
-                        .pointerInput(Unit) { detectTapGestures(onPress = { if (begin()) end(tryAwaitRelease()) }) },
-                        contentAlignment = Alignment.Center) {
-                        Icon(SearchMicrophone, null, tint = Color(0xFF102347), modifier = Modifier.size(32.dp))
-                    } else IconButton(onClick = { if (phase == Capture.LISTENING) release() else start() },
+                    if (phase == Capture.LISTENING) ListeningRings()
+                    IconButton(onClick = { if (phase == Capture.LISTENING) release() else start() },
                         modifier = Modifier.size(76.dp).clip(CircleShape).background(color)) {
                         Icon(SearchMicrophone, "Microfone", tint = Color(0xFF102347), modifier = Modifier.size(32.dp))
                     }
@@ -227,7 +200,7 @@ private class AudioCapture(private val context: Context) {
                     Capture.SEARCHING -> "Procurando…"
                     Capture.RESULTS -> "Melhor candidato"
                     Capture.ERROR -> message
-                    Capture.IDLE -> message.ifBlank { if (singing) "Segure, cante um trecho com palavras e solte para buscar." else "Toque no microfone e fale o que quer pesquisar." }
+                    Capture.IDLE -> message.ifBlank { if (singing) "Toque no microfone, cante um trecho com palavras e toque de novo para buscar." else "Toque no microfone e fale o que quer pesquisar." }
                 }, color = Color.LightGray)
                 if (singing) {
                     if (bottom) {
@@ -238,7 +211,11 @@ private class AudioCapture(private val context: Context) {
                             if (matches.size > 1) item { Text("Outras possibilidades", style = MaterialTheme.typography.titleMedium) }
                             items(matches.drop(1).take(3), key = { it.id }) { track ->
                                 Column {
-                                    VzTrackRow(track = track, onClick = { onPlay(track) }, onMoreClick = { onSave(track) })
+                                    VzTrackRow(track = track, onClick = { onPlay(track) }, onMoreClick = { onSave(track) }, trailingAction = {
+                                        IconButton(onClick = { onSave(track) }, modifier = Modifier.size(40.dp)) {
+                                            Icon(VzIcons.PlaylistAdd, "Adicionar à playlist")
+                                        }
+                                    })
                                     Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                         SearchSourceMark(track.source)
                                         Text(if (track.source == Source.YOUTUBE) "YouTube" else "YT Music", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall)

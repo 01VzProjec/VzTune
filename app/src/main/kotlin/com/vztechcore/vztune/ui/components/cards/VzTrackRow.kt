@@ -77,6 +77,7 @@ fun VzTrackRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     selection: Boolean? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val playback = LocalNowPlaying.current.playbackOf(track)
     val resolvedIsPlaying = isPlaying ?: playback.isPlaying
@@ -120,6 +121,7 @@ fun VzTrackRow(
                 Text(text = durationLabel, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
             }
             if (selection != null) Spacer(Modifier.width(8.dp))
+            else if (trailingAction != null) trailingAction()
             else IconButton(onClick = onMoreClick, modifier = Modifier.size(40.dp)) {
                 Icon(imageVector = VzIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
             }

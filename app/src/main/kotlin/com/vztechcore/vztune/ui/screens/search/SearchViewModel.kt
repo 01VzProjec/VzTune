@@ -109,6 +109,9 @@ class SearchViewModel @Inject constructor(
             visits.items.collect { entries -> _uiState.update { it.copy(profileVisits = entries) } }
         }
         viewModelScope.launch {
+            visits.queryTimes.collect { times -> _uiState.update { it.copy(historyQueryTimes = times) } }
+        }
+        viewModelScope.launch {
             historyStore.history.collect { list ->
                 _uiState.update { it.copy(history = list, relatedQueries = emptyList()) }
                 relatedJob?.cancel()
@@ -251,6 +254,7 @@ class SearchViewModel @Inject constructor(
         val query = _uiState.value.query.trim()
         if (query.isEmpty()) return
         _uiState.update { it.copy(isFocused = false) }
+        visits.recordQuery(query)
         viewModelScope.launch { historyStore.add(query) }
         filterCache.clear()
         prefetchJob?.cancel()

@@ -11,7 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class SearchProfileVisit(val id: String, val name: String, val avatar: String?, val channel: Boolean,
-    val subscribers: String? = null) {
+    val subscribers: String? = null, val visitedAt: Long = 0L) {
     val key get() = "$channel:$id"
 }
 
@@ -27,22 +27,41 @@ class SearchProfileStore @Inject constructor(@ApplicationContext context: Contex
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             SearchProfileVisit(item.optString("id"), item.optString("name"),
                 item.optString("avatar").takeIf { it.isNotBlank() }, item.optBoolean("channel"),
-                item.optString("subscribers").takeIf { it.isNotBlank() })
+                item.optString("subscribers").takeIf { it.isNotBlank() }, item.optLong("visitedAt"))
         }
     }.getOrDefault(emptyList())
 
     @Synchronized fun record(visit: SearchProfileVisit) {
         if (visit.id.isBlank() || visit.name.isBlank()) return
         val previous = mutable.value.firstOrNull { it.key == visit.key }
-        val entry = visit.copy(avatar = visit.avatar ?: previous?.avatar, subscribers = visit.subscribers ?: previous?.subscribers)
+        val entry = visit.copy(visitedAt = System.currentTimeMillis(), avatar = visit.avatar ?: previous?.avatar, subscribers = visit.subscribers ?: previous?.subscribers)
         val next = listOf(entry) + mutable.value.filterNot { it.key == entry.key }
         if (next == mutable.value) return
         val array = JSONArray()
         next.forEach { array.put(JSONObject().put("id", it.id).put("name", it.name).put("avatar", it.avatar)
-            .put("channel", it.channel).put("subscribers", it.subscribers)) }
+            .put("channel", it.channel).put("subscribers", it.subscribers).put("visitedAt", it.visitedAt)) }
         mutable.value = next
         prefs.edit().putString("visits", array.toString()).apply()
     }
 
-    @Synchronized fun clear() { mutable.value = emptyList(); prefs.edit().remove("visits").apply() }
+    private val times = MutableStateFlow(readQueryTimes())
+    val queryTimes = times.asStateFlow()
+
+    private fun readQueryTimes(): Map<String, Long> = runCatching {
+        val json = JSONObject(prefs.getString("query_times", "{}") ?: "{}")
+        json.keys().asSequence().associateWith { json.optLong(it) }
+    }.getOrDefault(emptyMap())
+
+    @Synchronized fun recordQuery(query: String) {
+        val key = query.trim()
+        if (key.isEmpty()) return
+        val updated = (times.value + (key to System.currentTimeMillis())).entries
+            .sortedByDescending { it.value }.take(60).associate { it.key to it.value }
+        val json = JSONObject()
+        updated.forEach { (q, time) -> json.put(q, time) }
+        prefs.edit().putString("query_times", json.toString()).apply()
+        times.value = updated
+    }
+
+    @Synchronized fun clear() { mutable.value = emptyList(); times.value = emptyMap(); prefs.edit().remove("visits").remove("query_times").apply() }
 }

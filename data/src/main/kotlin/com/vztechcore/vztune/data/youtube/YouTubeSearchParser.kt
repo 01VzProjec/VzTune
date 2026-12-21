@@ -280,9 +280,21 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
         val lockups = mutableListOf<JSONObject>()
         collect(json, "shortsLockupViewModel", lockups)
         for (r in lockups) {
-            val videoId = r.optString("contentId").takeIf { it.isNotBlank() } ?: r.optString("videoId").takeIf { it.isNotBlank() } ?: continue
-            val title = r.optString("title").takeIf { it.isNotBlank() } ?: textOf(r.optJSONObject("headline")) ?: continue
-            val thumb = thumbnailOf(r.optJSONObject("thumbnail"))
+            val command = r.optJSONObject("onTap")?.optJSONObject("innertubeCommand")
+            val videoId = sequenceOf(
+                command?.optJSONObject("reelWatchEndpoint")?.optString("videoId"),
+                command?.optJSONObject("watchEndpoint")?.optString("videoId"),
+                r.optString("videoId"), r.optString("contentId"),
+            ).filterNotNull().firstOrNull { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: continue
+            val primary = r.optJSONObject("overlayMetadata")?.optJSONObject("primaryText")
+            val title = primary?.optString("content")?.takeIf { it.isNotBlank() }
+                ?: textOf(primary) ?: (r.opt("title") as? String)?.takeIf { it.isNotBlank() }
+                ?: textOf(r.optJSONObject("headline")) ?: continue
+            val outer = r.optJSONObject("thumbnailViewModel")
+            val image = (outer?.optJSONObject("thumbnailViewModel") ?: outer)?.optJSONObject("image")
+            val sources = image?.optJSONArray("sources") ?: r.optJSONObject("thumbnail")?.optJSONArray("sources")
+            val thumb = sources?.optJSONObject(sources.length() - 1)?.optString("url")?.takeIf { it.isNotBlank() }
+                ?: thumbnailOf(r.optJSONObject("thumbnail"))
             out += SearchHit.ShortHit(Track(id = videoId, title = title, artist = "", durationSeconds = 0L, thumbnailUrl = thumb, source = Source.YOUTUBE))
         }
         if (out.isNotEmpty()) return out.distinctBy { it.track.id }

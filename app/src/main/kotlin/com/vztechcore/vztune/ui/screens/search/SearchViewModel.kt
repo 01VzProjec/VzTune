@@ -474,7 +474,7 @@ class SearchViewModel @Inject constructor(
                 val artists = async { searchOr(emptyList()) { ytMusicRepository.searchArtists(query) } }
                 val shorts = async {
                     val found = linkedMapOf<String, SearchHit.ShortHit>()
-                    val key = "search-v2"
+                    val key = "search-v2:$query"
                     for (page in 0 until 5) {
                         val result = searchOr(null) {
                             youTubeRepository.searchShorts(query, page != 0, pageSize = 60, searchId = key)
@@ -485,7 +485,7 @@ class SearchViewModel @Inject constructor(
                     found.values.take(60)
                 }
                 val accounts = channels.await().map { SearchHit.ArtistHit(it) }
-                val candidates = (artists.await().map { SearchHit.ArtistHit(it) } + accounts)
+                val candidates = (accounts + artists.await().map { SearchHit.ArtistHit(it) })
                     .distinctBy { it.artist.source to it.artist.id }
                 val target = normalizedProfileName(query)
                 val exact = candidates.firstOrNull { target.isNotEmpty() && normalizedProfileName(it.artist.name) == target }
@@ -507,15 +507,13 @@ class SearchViewModel @Inject constructor(
         if (a.source == Source.YOUTUBE) {
             val channel = youTubeRepository.browseChannel(a.id) ?: return null
             val videos = channel.videos.distinctBy { it.id }.take(20)
-            if (videos.isEmpty()) return null
-            return SearchFeaturedProfile(hit,
+                return SearchFeaturedProfile(hit,
                 SearchProfileVisit(a.id, channel.channelName ?: a.name, channel.avatarUrl ?: a.thumbnailUrl,
                     true, channel.subscriberCount),
                 channel.channelHandle, channel.videoCountText, videos.map { SearchHit.VideoHit(it) })
         }
         val artist = ytMusicRepository.browseArtist(a.id)
         val songs = artist.topSongs.distinctBy { it.id }.take(21)
-        if (songs.isEmpty()) return null
         return SearchFeaturedProfile(hit,
             SearchProfileVisit(a.id, a.name, artist.thumbnailUrl ?: a.thumbnailUrl, false, artist.subscribers),
             null, null, songs.map { SearchHit.SongHit(it) }, artist.subscriptionChannelId)

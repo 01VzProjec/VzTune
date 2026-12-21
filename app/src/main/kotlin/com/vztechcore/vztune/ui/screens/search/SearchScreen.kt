@@ -13,6 +13,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.vztechcore.vztune.ui.components.cards.ShortCard
+import com.vztechcore.vztune.ui.components.cards.ShortsOptionsSheet
+import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.ui.components.cards.PlaylistOptionsSheet
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
@@ -312,18 +315,38 @@ fun SearchScreen(
                 val collections = displayedHits.filter { it is SearchHit.PlaylistHit || it is SearchHit.AlbumHit }
                     .distinctBy { it.stableKey }
                 val playlists = collections.filterIsInstance<SearchHit.PlaylistHit>()
-                val mosaic = playlists.filter { it.playlist.source == Source.YOUTUBE_MUSIC }.take(2) +
-                    playlists.filter { it.playlist.source == Source.YOUTUBE }.take(2)
+                val allModel: SearchViewModel = hiltViewModel()
+                val featuredCollections = androidx.compose.runtime.produceState<List<SearchHit>>(
+                    emptyList(), state.query, featured?.hit?.stableKey, state.extrasLoading, state.isRefreshing,
+                ) {
+                    value = emptyList()
+                    if (featured != null && !state.extrasLoading && !state.isRefreshing) {
+                        value = allModel.findAllCollections(state.query.trim(), 30, includeAlbums = true)
+                    }
+                }.value
+                val initialMosaic = playlists.distinctBy { it.playlist.id.removePrefix("VL") }.take(4)
+                val mosaic = androidx.compose.runtime.produceState(
+                    initialMosaic, state.query, initialMosaic, featured?.hit?.stableKey, state.extrasLoading,
+                ) {
+                    value = initialMosaic
+                    if (featured == null && !state.extrasLoading && initialMosaic.size < 4) {
+                        value = allModel.fillAllPlaylistMosaic(state.query.trim(), initialMosaic)
+                    }
+                }.value
+                val firstFeatured = featured?.recent?.firstOrNull {
+                    it is SearchHit.SongHit || it is SearchHit.VideoHit
+                }
                 val firstSongs = if (featured == null) songs.take(5) else emptyList()
                 val excluded = (firstSongs + featured?.recent.orEmpty()).map { it.stableKey }.toSet()
                 val tracks = displayedHits.filter {
                     (it is SearchHit.SongHit || it is SearchHit.VideoHit) && it.stableKey !in excluded
                 }
-                val ordered = remember(tracks, featured, profiles) {
+                val ordered = remember(tracks, featured, state.query) {
+                    if (featured != null) return@remember tracks
                     val music = tracks.filterIsInstance<SearchHit.SongHit>().iterator()
                     val videos = tracks.filterIsInstance<SearchHit.VideoHit>().iterator()
                     buildList<SearchHit> {
-                        if (featured != null) addAll(profiles.filter { it.stableKey != featured.hit.stableKey })
+
                         while (music.hasNext() || videos.hasNext()) {
                             if (videos.hasNext()) add(videos.next())
                             if (music.hasNext()) add(music.next())
@@ -331,25 +354,35 @@ fun SearchScreen(
                     }
                 }
                 val insertSeed = remember(state.query) { kotlin.random.Random.nextInt() }
+                var shortMenu by remember(state.query, featured?.hit?.stableKey) { mutableStateOf<Track?>(null) }
+                shortMenu?.let { track ->
+                    ShortsOptionsSheet(track, StoredTrack.from(track).key in favoriteKeys,
+                        onToggleFavorite, onDismiss = { shortMenu = null })
+                }
                 SearchResultsContent(
-                    ordered, state.isLoadingMore, state.isRefreshing, onRefresh, onLoadMore,
+                    ordered, state.isLoadingMore, state.isRefreshing, onRefresh,
+                    if (featured != null) allModel::loadMoreFeaturedTracks else onLoadMore,
                     onHitClick, onPlayNextClick, onAddToQueueClick,
                     onTrackMoreClick = { selectedTrackForMenu = it }, forceCompact = true,
                     header = {
                         if (featured != null) {
+                            when (val top = firstFeatured) {
+                                is SearchHit.SongHit -> SearchResultCard(top, { onHitClick(top) },
+                                    { selectedTrackForMenu = top.track }, onPlayNextClick, onAddToQueueClick)
+                                is SearchHit.VideoHit -> VideoResultCard(top, { onHitClick(top) },
+                                    { selectedTrackForMenu = top.track })
+                                else -> Unit
+                            }
                             SearchFeaturedSection(featured, onHitClick, onPlayNextClick, onAddToQueueClick,
                                 { selectedTrackForMenu = it }, onVisitFollow, followsVisit)
-                            if (collections.isNotEmpty()) {
-                                LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                    items(collections.take(30), key = { it.stableKey }) { hit ->
-                                        Box(Modifier.width(164.dp)) {
-                                            if (hit is SearchHit.PlaylistHit) {
-                                                SearchYouTubePlaylistCard(hit, { onHitClick(hit) }, square = true, typeOnly = true)
-                                            } else SearchResultCard(hit, { onHitClick(hit) }, {}, onPlayNextClick)
-                                        }
-                                    }
+                            val mixedCollections = remember(state.query, featuredCollections, collections) {
+                                (featuredCollections + collections).distinctBy {
+                                    if (it is SearchHit.PlaylistHit) "playlist:${it.playlist.id.removePrefix("VL")}"
+                                    else it.stableKey
                                 }
+                                    .shuffled(kotlin.random.Random(state.query.hashCode())).take(30)
                             }
+                            SearchFeaturedCollections(mixedCollections, onHitClick, allModel)
                         } else {
                             SearchAllProfiles(artists, onHitClick, onVisitPlay, onVisitFollow, followsVisit)
                             firstSongs.forEach { hit ->
@@ -362,14 +395,23 @@ fun SearchScreen(
                             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(shortHits.distinctBy { it.track.id }.take(30), key = { it.stableKey }) { hit ->
                                     Box(Modifier.width(128.dp)) {
-                                        ShortResultCard(hit, { onHitClick(hit) }, { selectedTrackForMenu = hit.track })
+                                        if (featured != null) ShortCard(hit.track, { onHitClick(hit) }, { shortMenu = hit.track })
+                                        else ShortResultCard(hit, { onHitClick(hit) }, { selectedTrackForMenu = hit.track })
                                     }
                                 }
                             }
                         }
+                        if (featured != null) {
+                            artists.take(3).forEach { hit ->
+                                SearchProfileResult(hit, onHitClick, onVisitPlay, onVisitFollow, followsVisit)
+                            }
+                            SearchAllProfiles(channels, onHitClick, onVisitPlay, onVisitFollow, followsVisit)
+                        }
                     },
+                    repeatNearEnd = featured != null,
+                    retryAtEnd = featured != null && !state.isLoadingMore && !state.hasMore,
                     middleIndex = if (ordered.size < 2) ordered.size else 1 + Math.floorMod(insertSeed, minOf(ordered.size - 1, 14)),
-                    middle = if (featured != null || mosaic.isEmpty()) null else {{
+                    middle = if (featured != null || mosaic.size != 4) null else {{
                         SearchPlaylistMosaic(mosaic, onHitClick)
                     }},
                     profileRow = { SearchProfileResult(it, onHitClick, onVisitPlay, onVisitFollow, followsVisit) },
@@ -405,6 +447,8 @@ fun SearchYouTubePlaylistCard(
     modifier: Modifier = Modifier,
     square: Boolean = false,
     typeOnly: Boolean = false,
+    collectionType: String = "Playlist",
+    onMore: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -427,17 +471,32 @@ fun SearchYouTubePlaylistCard(
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = hit.playlist.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (onMore == null) {
+            Text(
+                text = hit.playlist.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    modifier = Modifier.weight(1f),
+                    text = hit.playlist.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                IconButton(onClick = onMore) { Icon(VzIcons.MoreVert, "Opções de ${hit.playlist.title}", tint = Color.White) }
+            }
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = if (typeOnly) "Playlist" else "${hit.playlist.owner} • Playlist",
+            text = if (typeOnly) collectionType else "${hit.playlist.owner} • Playlist",
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.6f),
             maxLines = 1,
@@ -470,6 +529,51 @@ private fun SearchVerticalProfile(hit: SearchHit.ArtistHit, open: () -> Unit, mo
             Icon(VzIcons.MoreVert, "Opções de ${artist.name}", tint = Color.White)
         }
     }
+}
+
+@Composable
+private fun SearchFeaturedCollections(hits: List<SearchHit>, open: (SearchHit) -> Unit, model: SearchViewModel) {
+    if (hits.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var menu by remember(hits) { mutableStateOf<SearchHit?>(null) }
+    LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
+        items(hits, key = { it.stableKey }) { hit ->
+            hit.asAllCollection()?.let { collection ->
+                SearchYouTubePlaylistCard(SearchHit.PlaylistHit(collection), { open(hit) },
+                    Modifier.width(164.dp), square = true, typeOnly = true,
+                    collectionType = if (hit is SearchHit.AlbumHit) "Álbum" else "Playlist",
+                    onMore = { menu = hit })
+            }
+        }
+    }
+    val selected = menu
+    selected?.asAllCollection()?.let { collection ->
+        val albumId = (selected as? SearchHit.AlbumHit)?.album?.id
+        PlaylistOptionsSheet(collection, onDismiss = { menu = null },
+            onPlayNext = { model.runMosaicPlaylistAction(it, next = true, albumId = albumId) },
+            onAddToQueue = { model.runMosaicPlaylistAction(it, albumId = albumId) },
+            onSaveToLibrary = { model.runMosaicPlaylistAction(it, save = true, albumId = albumId) },
+            onShare = { item ->
+                val host = if (item.source == Source.YOUTUBE) "www.youtube.com" else "music.youtube.com"
+                val id = item.id.removePrefix("YT:").removePrefix("VL")
+                val builder = android.net.Uri.Builder().scheme("https").authority(host)
+                val url = if (albumId != null && !id.startsWith("PL") && !id.startsWith("OL")) {
+                    builder.appendPath("browse").appendPath(id).build()
+                } else builder.path("playlist").appendQueryParameter("list", id).build()
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, "${item.title}\n$url")
+                }
+                context.startActivity(android.content.Intent.createChooser(send, "Compartilhar"))
+            })
+    }
+}
+
+private fun SearchHit.asAllCollection(): Playlist? = when (this) {
+    is SearchHit.PlaylistHit -> playlist
+    is SearchHit.AlbumHit -> Playlist(id = album.id, title = album.title, owner = album.artist,
+        thumbnailUrl = album.thumbnailUrl, source = album.source)
+    else -> null
 }
 
 @Composable

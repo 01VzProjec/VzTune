@@ -234,6 +234,10 @@ class SearchViewModel @Inject constructor(
 
     fun onFilterSelect(filter: SearchFilter) {
         if (filter == _uiState.value.selectedFilter) return
+        if (_uiState.value.selectedFilter == SearchFilter.ALL && featuredTrackJob?.isActive == true) {
+            featuredTrackJob?.cancel()
+            _uiState.update { it.copy(isLoadingMore = false) }
+        }
         val currentQuery = _uiState.value.query
         val cached = filterCache[filter]
         if (cached != null && cached.query == currentQuery) {
@@ -466,11 +470,14 @@ class SearchViewModel @Inject constructor(
 
     private fun loadSearchExtras(query: String) {
         extrasJob?.cancel()
+        featuredTrackJob?.cancel()
+        featuredTrackPages = FeaturedTrackPages()
         _uiState.update { it.copy(extrasQuery = query, extrasLoading = true,
+            isLoadingMore = if (it.selectedFilter == SearchFilter.ALL) false else it.isLoadingMore,
             accounts = emptyList(), shorts = emptyList(), featured = null) }
         extrasJob = viewModelScope.launch {
             supervisorScope {
-                val channels = async { searchOr(emptyList()) { youTubeRepository.searchChannels(query, 30) } }
+                val channels = async { searchOr(emptyList()) { youTubeRepository.searchChannels(query, Int.MAX_VALUE) } }
                 val artists = async { searchOr(emptyList()) { ytMusicRepository.searchArtists(query) } }
                 val shorts = async {
                     val found = linkedMapOf<String, SearchHit.ShortHit>()
@@ -489,14 +496,149 @@ class SearchViewModel @Inject constructor(
                     .distinctBy { it.artist.source to it.artist.id }
                 val target = normalizedProfileName(query)
                 val exact = candidates.firstOrNull { target.isNotEmpty() && normalizedProfileName(it.artist.name) == target }
-                val near = if (exact == null && target.length >= 5) candidates.filter {
-                    oneProfileEdit(target, normalizedProfileName(it.artist.name))
-                }.singleOrNull() else null
-                val featured = (exact ?: near)?.let { hit -> searchOr(null) { loadFeaturedProfile(hit) } }
+                val byHandle = if (exact == null && query.trim().startsWith("@")) {
+                    accounts.firstNotNullOfOrNull { hit ->
+                        searchOr(null) { loadFeaturedProfile(hit) }?.takeIf {
+                            it.handle?.trim()?.equals(query.trim(), ignoreCase = true) == true
+                        }
+                    }
+                } else null
+                val featured = exact?.let { hit -> searchOr(null) { loadFeaturedProfile(hit) } } ?: byHandle
                 val shortHits = shorts.await()
                 _uiState.update {
                     if (it.query.trim() != query || it.extrasQuery != query) it else
-                        it.copy(extrasLoading = false, accounts = accounts, shorts = shortHits, featured = featured)
+                        it.copy(extrasLoading = false, accounts = if (featured != null) candidates else accounts.take(30),
+                            shorts = shortHits, featured = featured)
+                }
+            }
+        }
+    }
+
+    internal suspend fun fillAllPlaylistMosaic(query: String, initial: List<SearchHit.PlaylistHit>): List<SearchHit.PlaylistHit> {
+        val found = linkedMapOf<String, SearchHit.PlaylistHit>()
+        initial.forEach { found.putIfAbsent(it.playlist.id.removePrefix("VL"), it) }
+        for (term in listOf(query, "$query playlist", "$query músicas").distinct()) {
+            if (found.size >= 4) break
+            findAllCollections(term, 8, includeAlbums = false).filterIsInstance<SearchHit.PlaylistHit>().forEach {
+                found.putIfAbsent(it.playlist.id.removePrefix("VL"), it)
+            }
+        }
+        return found.values.take(4)
+    }
+
+    // Separate continuations and search IDs: never consume the other tabs' pages.
+    internal suspend fun findAllCollections(query: String, limit: Int, includeAlbums: Boolean): List<SearchHit> = supervisorScope {
+        if (query.isBlank()) return@supervisorScope emptyList()
+        val albums = async {
+            if (includeAlbums) collectMusicPages(query, SearchFilter.ALBUMS, limit) { it is SearchHit.AlbumHit }
+            else emptyList()
+        }
+        val musicPlaylists = async { collectMusicPages(query, SearchFilter.PLAYLISTS, limit) { it is SearchHit.PlaylistHit } }
+        val videoPlaylists = async {
+            val found = linkedMapOf<String, SearchHit.PlaylistHit>()
+            for (page in 0 until 6) {
+                val hits = searchOr(emptyList()) {
+                    youTubeRepository.searchPlaylists(query, loadMore = page > 0, pageSize = 30,
+                        searchId = "all-collections:$includeAlbums:$query")
+                }
+                val before = found.size
+                hits.forEach { found.putIfAbsent(it.playlist.id.removePrefix("VL"), it) }
+                if (found.size >= limit || (page > 0 && found.size == before && hits.isEmpty())) break
+            }
+            found.values.toList()
+        }
+        (albums.await() + musicPlaylists.await() + videoPlaylists.await()).distinctBy { hit ->
+            if (hit is SearchHit.PlaylistHit) "playlist:${hit.playlist.id.removePrefix("VL")}" else hit.stableKey
+        }.let { if (includeAlbums) it else it.take(limit) }
+    }
+
+    private suspend fun collectMusicPages(
+        query: String, filter: SearchFilter, limit: Int, accept: (SearchHit) -> Boolean,
+    ): List<SearchHit> {
+        val found = linkedMapOf<String, SearchHit>()
+        val usedTokens = mutableSetOf<String>()
+        var token: String? = null
+        repeat(6) {
+            val page = searchOr(null) { ytMusicRepository.search(query, filter, token) } ?: return found.values.toList()
+            page.items.filter(accept).forEach { found.putIfAbsent(it.stableKey, it) }
+            val next = page.continuation
+            if (found.size >= limit || next == null || !usedTokens.add(next)) return found.values.take(limit)
+            token = next
+        }
+        return found.values.take(limit)
+    }
+
+    private class FeaturedTrackPages {
+        var songToken: String? = null
+        var songSearch = 0
+        var videoSearch = 0
+        var videoMore = false
+        val songs = linkedMapOf<String, SearchHit.SongHit>()
+        val videos = linkedMapOf<String, SearchHit.VideoHit>()
+    }
+
+    private var featuredTrackPages = FeaturedTrackPages()
+    private var featuredTrackJob: kotlinx.coroutines.Job? = null
+
+    internal fun loadMoreFeaturedTracks() {
+        val state = _uiState.value
+        val featured = state.featured ?: return
+        if (state.selectedFilter != SearchFilter.ALL || state.isLoading || state.isRefreshing || state.extrasLoading ||
+            state.isLoadingMore || featuredTrackJob?.isActive == true) return
+        val query = state.query.trim()
+        if (query.isBlank() || state.extrasQuery != query) return
+        val pages = featuredTrackPages
+        val seen = (state.hits + featured.recent).mapTo(hashSetOf()) { it.stableKey }
+        val variants = listOf(query, "$query música", "$query oficial", "$query ao vivo", "$query acústico", "$query clipe")
+        _uiState.update { it.copy(isLoadingMore = true, hasMore = true) }
+        featuredTrackJob = viewModelScope.launch {
+            try {
+                supervisorScope {
+                    val songs = async {
+                        pages.songs.keys.removeAll(seen)
+                        for (attempt in 0 until 6) {
+                            if (pages.songs.size >= 10) break
+                            val term = variants[pages.songSearch % variants.size]
+                            val result = searchOr(null) { ytMusicRepository.search(term, SearchFilter.SONGS, pages.songToken) }
+                            if (result == null) break
+                            result.items.filterIsInstance<SearchHit.SongHit>().forEach {
+                                if (it.stableKey !in seen) pages.songs.putIfAbsent(it.stableKey, it)
+                            }
+                            val previous = pages.songToken
+                            pages.songToken = result.continuation?.takeUnless { it == previous }
+                            if (pages.songToken == null) pages.songSearch++
+                        }
+                    }
+                    val videos = async {
+                        pages.videos.keys.removeAll(seen)
+                        for (attempt in 0 until 6) {
+                            if (pages.videos.size >= 10) break
+                            val term = variants[pages.videoSearch % variants.size]
+                            val result = searchOr(null) { youTubeRepository.searchVideos(term, pages.videoMore, 30,
+                                "all-featured:$query:${pages.videoSearch % variants.size}") } ?: break
+                            result.items.forEach {
+                                if (it.stableKey !in seen) pages.videos.putIfAbsent(it.stableKey, it)
+                            }
+                            pages.videoMore = result.hasMore && result.items.isNotEmpty()
+                            if (!pages.videoMore) pages.videoSearch++
+                        }
+                    }
+                    songs.await()
+                    videos.await()
+                }
+                val current = _uiState.value
+                if (featuredTrackPages !== pages || current.query.trim() != query || current.selectedFilter != SearchFilter.ALL ||
+                    current.featured?.hit?.stableKey != featured.hit.stableKey) return@launch
+                val ready = pages.songs.size >= 10 && pages.videos.size >= 10
+                val batch = if (ready) (pages.songs.values.take(10) + pages.videos.values.take(10)).shuffled() else emptyList()
+                batch.forEach { pages.songs.remove(it.stableKey); pages.videos.remove(it.stableKey) }
+                val merged = (current.hits + batch).distinctBy { it.stableKey }
+                filterCache[SearchFilter.ALL] = CachedTab(current.query, merged, ready)
+                _uiState.update { it.copy(hits = merged, hasMore = ready) }
+            } finally {
+                if (featuredTrackPages === pages && _uiState.value.query.trim() == query &&
+                    _uiState.value.selectedFilter == SearchFilter.ALL) {
+                    _uiState.update { it.copy(isLoadingMore = false) }
                 }
             }
         }
@@ -519,10 +661,12 @@ class SearchViewModel @Inject constructor(
         playlist: com.vztechcore.vztune.core.domain.music.Playlist,
         next: Boolean = false,
         save: Boolean = false,
+        albumId: String? = null,
     ) {
         viewModelScope.launch {
             val tracks = searchOr(emptyList<Track>()) {
-                if (playlist.source == Source.YOUTUBE) musicRepository.getYouTubePlaylistTracks(playlist.id)
+                if (albumId != null) ytMusicRepository.browseAlbum(albumId).tracks
+                else if (playlist.source == Source.YOUTUBE) musicRepository.getYouTubePlaylistTracks(playlist.id)
                 else ytMusicRepository.browsePlaylist(playlist.id).tracks
             }
             if (tracks.isEmpty()) return@launch
@@ -557,14 +701,6 @@ class SearchViewModel @Inject constructor(
     private fun normalizedProfileName(value: String): String =
         java.text.Normalizer.normalize(value.lowercase(), java.text.Normalizer.Form.NFD)
             .filter { it.isLetterOrDigit() }
-
-    private fun oneProfileEdit(a: String, b: String): Boolean {
-        if (kotlin.math.abs(a.length - b.length) > 1) return false
-        if (a.length == b.length) return a.indices.count { a[it] != b[it] } == 1
-        val (shorter, longer) = if (a.length < b.length) a to b else b to a
-        val first = shorter.indices.firstOrNull { shorter[it] != longer[it] } ?: shorter.length
-        return shorter == longer.removeRange(first, first + 1)
-    }
 
     private fun runSearch(query: String, filter: SearchFilter, isRefresh: Boolean, loadMore: Boolean) {
         searchJob?.cancel()

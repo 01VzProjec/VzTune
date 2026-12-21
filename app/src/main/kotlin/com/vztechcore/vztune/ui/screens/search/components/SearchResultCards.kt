@@ -64,16 +64,23 @@ fun SearchResultsContent(
     middle: (@Composable () -> Unit)? = null,
     middleIndex: Int = 0,
     profileRow: (@Composable (SearchHit.ArtistHit) -> Unit)? = null,
+    repeatNearEnd: Boolean = false,
+    retryAtEnd: Boolean = false,
 ) {
     val isVideoMode = !forceCompact && hits.all { it is SearchHit.VideoHit } && hits.isNotEmpty()
     val lazyListState = rememberLazyListState()
 
-    LaunchedEffect(lazyListState) {
+    val latestLoadMore = androidx.compose.runtime.rememberUpdatedState(onLoadMore)
+    LaunchedEffect(lazyListState, repeatNearEnd, retryAtEnd, repeatNearEnd && isLoadingMore) {
         snapshotFlow {
             val last = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val total = lazyListState.layoutInfo.totalItemsCount
-            total > 0 && last >= total - 3
-        }.collect { nearEnd -> if (nearEnd) onLoadMore() }
+            when {
+                total <= 0 || last < total - 3 || retryAtEnd || (repeatNearEnd && isLoadingMore) -> 0
+                repeatNearEnd -> total
+                else -> 1
+            }
+        }.collect { trigger -> if (trigger > 0) latestLoadMore.value() }
     }
 
     PullToRefreshBox(
@@ -121,6 +128,11 @@ fun SearchResultsContent(
 
             if (middle != null && middleIndex > 0 && middleIndex >= hits.size) {
                 item(key = "search_v2_middle_end") { middle() }
+            }
+            if (retryAtEnd) item(key = "search_all_retry") {
+                androidx.compose.material3.TextButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) {
+                    Text("Tentar carregar mais")
+                }
             }
             if (isLoadingMore) {
                 item(key = "loading_more") {

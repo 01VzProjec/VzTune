@@ -5,6 +5,9 @@
 
 package com.vztechcore.vztune.ui.screens.search
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyListState
+import com.vztechcore.vztune.ui.components.cards.ChannelPlaylistCard
 import com.vztechcore.vztune.ui.components.search.SearchVisitRow
 import com.vztechcore.vztune.ui.components.sheets.SearchAudioSheet
 
@@ -162,12 +165,30 @@ fun SearchScreen(
             },
         )
     }
-    var extraTab by remember(state.query) { mutableStateOf<String?>(null) }
+    var extraTab by rememberSaveable(state.query) { mutableStateOf<String?>(null) }
     val extrasCurrent = state.extrasQuery == state.query.trim()
     val featured = state.featured.takeIf { extrasCurrent }
     val shortHits = if (extrasCurrent) state.shorts else emptyList()
     val accountHits = if (extrasCurrent) state.accounts else emptyList()
-    var playlistFilter by remember { mutableStateOf(PlaylistFilterType.ALL) }
+    var playlistFilter by rememberSaveable(state.query) { mutableStateOf(PlaylistFilterType.ALL) }
+    val playlistAllScroll = rememberSaveable(state.query, saver = LazyListState.Saver) { LazyListState() }
+    val playlistMusicScroll = rememberSaveable(state.query, saver = LazyListState.Saver) { LazyListState() }
+    val playlistYouTubeScroll = rememberSaveable(state.query, saver = LazyListState.Saver) { LazyListState() }
+    val channelsScroll = rememberSaveable(state.query, saver = LazyListState.Saver) { LazyListState() }
+    val playlistScroll = when (playlistFilter) {
+        PlaylistFilterType.ALL -> playlistAllScroll
+        PlaylistFilterType.MUSIC -> playlistMusicScroll
+        PlaylistFilterType.VIDEO -> playlistYouTubeScroll
+    }
+    var searchShortMenu by remember { mutableStateOf<Track?>(null) }
+    var searchPlaylistMenu by remember { mutableStateOf<SearchHit.PlaylistHit?>(null) }
+    searchShortMenu?.let { track ->
+        ShortsOptionsSheet(track, StoredTrack.from(track).key in favoriteKeys, onToggleFavorite,
+            onDismiss = { searchShortMenu = null })
+    }
+    searchPlaylistMenu?.let { hit ->
+        SearchPlaylistMenu(hit.playlist, onDismiss = { searchPlaylistMenu = null })
+    }
     var selectedTrackForMenu by remember { mutableStateOf<Track?>(null) }
 
     LaunchedEffect(selectedTrackForMenu) {
@@ -293,15 +314,15 @@ fun SearchScreen(
                 onPickSong = { track -> onHitClick(SearchHit.SongHit(track)) },
             )
             extraTab != null && state.extrasLoading -> SearchLoadingState(video = false)
-            extraTab == "Contas" -> {
+            extraTab == "Canais" -> {
                 if (accountHits.isEmpty()) SearchNoResultsState(query = state.query)
                 else SearchResultsContent(accountHits, false, state.isRefreshing, onRefresh, {},
-                    onHitClick, onPlayNextClick, onTrackMoreClick = { selectedTrackForMenu = it })
+                    onHitClick, onPlayNextClick, onTrackMoreClick = { selectedTrackForMenu = it }, listState = channelsScroll)
             }
             extraTab == "Shorts" -> {
                 if (shortHits.isEmpty()) SearchNoResultsState(query = state.query)
                 else ShortsGridContent(shortHits.take(60), false, state.isRefreshing, onRefresh, {},
-                    onHitClick, onTrackMoreClick = { selectedTrackForMenu = it }, columns = 3)
+                    onHitClick, onTrackMoreClick = { searchShortMenu = it }, columns = 3, channelStyle = true)
             }
             state.isLoading -> SearchLoadingState(video = state.selectedFilter == SearchFilter.VIDEOS)
             state.errorMessage != null -> SearchErrorState(
@@ -426,6 +447,10 @@ fun SearchScreen(
                     it is SearchHit.ArtistHit && it.artist.source != Source.YOUTUBE
                 }) -> SearchNoResultsState(query = state.query)
             else -> SearchResultsContent(
+                listState = playlistScroll.takeIf { state.selectedFilter == SearchFilter.PLAYLISTS },
+                playlistRow = if (state.selectedFilter == SearchFilter.PLAYLISTS && playlistFilter == PlaylistFilterType.VIDEO) {{ hit ->
+                    ChannelPlaylistCard(hit.playlist, { onHitClick(hit) }, { searchPlaylistMenu = hit })
+                }} else null,
                 hits = if (state.selectedFilter == SearchFilter.ARTISTS) displayedHits.filterNot {
                     it is SearchHit.ArtistHit && it.artist.source == Source.YOUTUBE
                 } else displayedHits,

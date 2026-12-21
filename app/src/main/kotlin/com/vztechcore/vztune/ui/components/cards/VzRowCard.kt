@@ -5,6 +5,8 @@
 
 package com.vztechcore.vztune.ui.components.cards
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,13 +58,19 @@ fun VzRowCard(
     showMoreButton: Boolean,
     mosaic: List<String> = emptyList(),
     modifier: Modifier = Modifier,
+    scrollTitle: Boolean = false,
 ) {
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onClick() }.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (mosaic.size >= 4) { Box(Modifier.size(52.dp)) { PlaylistMosaic(mosaic) } }
         else { MediaThumbnail(imageUrl = imageUrl, shape = shape, size = 52.dp, cornerRadius = 6.dp, isPlaying = isPlaying, isPaused = isPaused) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (scrollTitle) {
+                Text(text = title, modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, softWrap = false)
+            } else {
+                Text(text = title, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.height(2.dp))
             subtitle()
         }

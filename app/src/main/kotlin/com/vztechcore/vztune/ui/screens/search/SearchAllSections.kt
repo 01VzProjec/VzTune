@@ -5,6 +5,8 @@
 
 package com.vztechcore.vztune.ui.screens.search
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.vztechcore.vztune.ui.components.search.SearchVisitRow
 import com.vztechcore.vztune.ui.components.sheets.SearchAudioSheet
 
@@ -120,7 +122,17 @@ fun SearchYouTubePlaylistCard(
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        if (onMore == null) {
+        if (square) {
+            Text(
+                text = hit.playlist.title,
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        } else if (onMore == null) {
             Text(
                 text = hit.playlist.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -183,39 +195,16 @@ private fun SearchVerticalProfile(hit: SearchHit.ArtistHit, open: () -> Unit, mo
 @Composable
 internal fun SearchFeaturedCollections(hits: List<SearchHit>, open: (SearchHit) -> Unit, model: SearchViewModel) {
     if (hits.isEmpty()) return
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var menu by remember(hits) { mutableStateOf<SearchHit?>(null) }
     LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
         items(hits, key = { it.stableKey }) { hit ->
             hit.asAllCollection()?.let { collection ->
                 SearchYouTubePlaylistCard(SearchHit.PlaylistHit(collection), { open(hit) },
                     Modifier.width(164.dp), square = true, typeOnly = true,
-                    collectionType = if (hit is SearchHit.AlbumHit) "Álbum" else "Playlist",
-                    onMore = { menu = hit })
+                    collectionType = if (hit is SearchHit.AlbumHit) "Álbum" else "Playlist")
             }
         }
     }
-    val selected = menu
-    selected?.asAllCollection()?.let { collection ->
-        val albumId = (selected as? SearchHit.AlbumHit)?.album?.id
-        PlaylistOptionsSheet(collection, onDismiss = { menu = null },
-            onPlayNext = { model.runMosaicPlaylistAction(it, next = true, albumId = albumId) },
-            onAddToQueue = { model.runMosaicPlaylistAction(it, albumId = albumId) },
-            onSaveToLibrary = { model.runMosaicPlaylistAction(it, save = true, albumId = albumId) },
-            onShare = { item ->
-                val host = if (item.source == Source.YOUTUBE) "www.youtube.com" else "music.youtube.com"
-                val id = item.id.removePrefix("YT:").removePrefix("VL")
-                val builder = android.net.Uri.Builder().scheme("https").authority(host)
-                val url = if (albumId != null && !id.startsWith("PL") && !id.startsWith("OL")) {
-                    builder.appendPath("browse").appendPath(id).build()
-                } else builder.path("playlist").appendQueryParameter("list", id).build()
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(android.content.Intent.EXTRA_TEXT, "${item.title}\n$url")
-                }
-                context.startActivity(android.content.Intent.createChooser(send, "Compartilhar"))
-            })
-    }
+
 }
 
 private fun SearchHit.asAllCollection(): Playlist? = when (this) {
@@ -228,8 +217,6 @@ private fun SearchHit.asAllCollection(): Playlist? = when (this) {
 @Composable
 internal fun SearchPlaylistMosaic(hits: List<SearchHit.PlaylistHit>, onHitClick: (SearchHit) -> Unit) {
     val model: SearchViewModel = hiltViewModel()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var menu by remember(hits) { mutableStateOf<com.vztechcore.vztune.core.domain.music.Playlist?>(null) }
     if (hits.isEmpty()) return
     val visibleHits = hits.map { hit ->
         androidx.compose.runtime.key(hit.stableKey) {
@@ -264,12 +251,10 @@ internal fun SearchPlaylistMosaic(hits: List<SearchHit.PlaylistHit>, onHitClick:
                             contentScale = ContentScale.Fit)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onHitClick(hit) }) {
-                                Text(playlist.title, color = Color.White, style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(playlist.title, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    color = Color.White, style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1, softWrap = false)
                                 Text("Playlist", color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall)
-                            }
-                            IconButton(onClick = { menu = playlist }) {
-                                Icon(VzIcons.MoreVert, "Opções de ${playlist.title}", tint = Color.White)
                             }
                         }
                     }
@@ -278,23 +263,7 @@ internal fun SearchPlaylistMosaic(hits: List<SearchHit.PlaylistHit>, onHitClick:
             }
         }
     }
-    menu?.let { playlist ->
-        PlaylistOptionsSheet(playlist = playlist, onDismiss = { menu = null },
-            onPlayNext = { model.runMosaicPlaylistAction(it, next = true) },
-            onAddToQueue = { model.runMosaicPlaylistAction(it) },
-            onSaveToLibrary = { model.runMosaicPlaylistAction(it, save = true) },
-            onShare = { item ->
-                val host = if (item.source == Source.YOUTUBE) "www.youtube.com" else "music.youtube.com"
-                val id = item.id.removePrefix("YT:").removePrefix("VL")
-                val url = android.net.Uri.Builder().scheme("https").authority(host).path("playlist")
-                    .appendQueryParameter("list", id).build()
-                val action = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(android.content.Intent.EXTRA_TEXT, "${item.title}\n$url")
-                }
-                context.startActivity(android.content.Intent.createChooser(action, "Compartilhar playlist"))
-            })
-    }
+
 }
 
 @Composable
@@ -377,7 +346,6 @@ internal fun SearchFeaturedSection(
                     onVzToggle = { onFollow(profile) },
                     onYtClick = { VzAuth.openSubscribe(profile.id) },
                     onNeedLogin = { login = true },
-                    onViewProfile = { onHitClick(featured.hit) },
                 )
             } else {
                 val artistState = remember(profile.key, featured.subscriptionChannelId) {
@@ -389,7 +357,6 @@ internal fun SearchFeaturedSection(
                     vzSubscribed = following, ytSubscribed = remote.subscribed, hasAccount = remote.hasAccount,
                     checking = remote.checking, onRecheck = remote.retry, onVzToggle = { onFollow(profile) },
                     onYtClick = { remote.channelId?.let(VzAuth::openSubscribe) }, onNeedLogin = { login = true },
-                    onViewProfile = { onHitClick(featured.hit) },
                     allowYouTube = remote.channelId != null,
                 )
             }
@@ -418,4 +385,25 @@ internal fun SearchFeaturedSection(
         }
     }
     if (login) VzLoginExplainerSheet(onDismiss = { login = false })
+}
+
+@Composable
+internal fun SearchPlaylistMenu(playlist: Playlist, onDismiss: () -> Unit) {
+    val model: SearchViewModel = hiltViewModel()
+    val context = androidx.compose.ui.platform.LocalContext.current
+        PlaylistOptionsSheet(playlist = playlist, onDismiss = { onDismiss() },
+            onPlayNext = { model.runMosaicPlaylistAction(it, next = true) },
+            onAddToQueue = { model.runMosaicPlaylistAction(it) },
+            onSaveToLibrary = { model.runMosaicPlaylistAction(it, save = true) },
+            onShare = { item ->
+                val host = if (item.source == Source.YOUTUBE) "www.youtube.com" else "music.youtube.com"
+                val id = item.id.removePrefix("YT:").removePrefix("VL")
+                val url = android.net.Uri.Builder().scheme("https").authority(host).path("playlist")
+                    .appendQueryParameter("list", id).build()
+                val action = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, "${item.title}\n$url")
+                }
+                context.startActivity(android.content.Intent.createChooser(action, "Compartilhar playlist"))
+            })
 }

@@ -8,6 +8,8 @@ package com.vztechcore.vztune.ui.components.search
 // Unificacao: SwipeableRow, RowCard e VideoResultCard duplicados foram para components/rows e components/cards.
 // Aqui so ficou a lista + o mapeamento SearchHit -> card. Sem logica duplicada.
 
+import com.vztechcore.vztune.ui.components.cards.ShortCard
+import androidx.compose.foundation.lazy.LazyListState
 import com.vztechcore.vztune.core.domain.music.Source
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,9 +68,11 @@ fun SearchResultsContent(
     profileRow: (@Composable (SearchHit.ArtistHit) -> Unit)? = null,
     repeatNearEnd: Boolean = false,
     retryAtEnd: Boolean = false,
+    listState: LazyListState? = null,
+    playlistRow: (@Composable (SearchHit.PlaylistHit) -> Unit)? = null,
 ) {
     val isVideoMode = !forceCompact && hits.all { it is SearchHit.VideoHit } && hits.isNotEmpty()
-    val lazyListState = rememberLazyListState()
+    val lazyListState = listState ?: rememberLazyListState()
 
     val latestLoadMore = androidx.compose.runtime.rememberUpdatedState(onLoadMore)
     LaunchedEffect(lazyListState, repeatNearEnd, retryAtEnd, repeatNearEnd && isLoadingMore) {
@@ -99,7 +103,9 @@ fun SearchResultsContent(
             if (middle != null && middleIndex == 0) item(key = "search_v2_middle") { middle() }
             itemsIndexed(hits, key = { _, item -> item.stableKey }) { index, hit ->
                 if (middle != null && index == middleIndex && index > 0) middle()
-                if (hit is SearchHit.ArtistHit && profileRow != null) {
+                if (hit is SearchHit.PlaylistHit && playlistRow != null) {
+                    playlistRow(hit)
+                } else if (hit is SearchHit.ArtistHit && profileRow != null) {
                     profileRow(hit)
                 } else if (isVideoMode && hit is SearchHit.VideoHit) {
                     VideoResultCard(
@@ -210,6 +216,7 @@ fun SearchResultCard(
                 mosaic = hit.playlist.mosaicThumbnails,
                 shape = ThumbnailShape.SQUARE,
                 title = hit.playlist.title,
+                scrollTitle = true,
                 subtitle = {
                     Text(
                         subtitleText,
@@ -244,6 +251,7 @@ fun SearchResultCard(
                 imageUrl = hit.album.thumbnailUrl,
                 shape = ThumbnailShape.SQUARE,
                 title = hit.album.title,
+                scrollTitle = true,
                 subtitle = {
                     Text(
                         subtitleText,
@@ -291,6 +299,7 @@ fun ShortsGridContent(
     onTrackMoreClick: (Track) -> Unit,
     modifier: Modifier = Modifier,
     columns: Int = 2,
+    channelStyle: Boolean = false,
 ) {
     val gridState = rememberLazyGridState()
     LaunchedEffect(gridState) {
@@ -309,18 +318,20 @@ fun ShortsGridContent(
             columns = GridCells.Fixed(columns),
             state = gridState,
             contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp, start = 12.dp, end = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (channelStyle) 10.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (channelStyle) 10.dp else 16.dp),
         ) {
             gridItemsIndexed(hits, key = { _, item -> item.stableKey }) { _, hit ->
-                ShortResultCard(
+                if (channelStyle) {
+                    ShortCard(hit.track, { onHitClick(hit) }, { onTrackMoreClick(hit.track) })
+                } else ShortResultCard(
                     hit = hit,
                     onClick = { onHitClick(hit) },
                     onMoreClick = { onTrackMoreClick(hit.track) },
                 )
             }
             if (isLoadingMore) {
-                item(span = { GridItemSpan(2) }) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
@@ -330,7 +341,7 @@ fun ShortsGridContent(
                 }
             }
             if (!isLoadingMore) {
-                item(span = { GridItemSpan(2) }) { AppCredits() }
+                item(span = { GridItemSpan(maxLineSpan) }) { AppCredits() }
             }
         }
     }

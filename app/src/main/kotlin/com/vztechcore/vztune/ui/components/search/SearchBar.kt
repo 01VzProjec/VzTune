@@ -147,7 +147,7 @@ private fun FilterChipRow(
     val tabs = listOf(
         SearchFilter.ALL.label to SearchFilter.ALL, SearchFilter.SONGS.label to SearchFilter.SONGS,
         SearchFilter.ALBUMS.label to SearchFilter.ALBUMS, SearchFilter.ARTISTS.label to SearchFilter.ARTISTS,
-        SearchFilter.PLAYLISTS.label to SearchFilter.PLAYLISTS, "Contas" to null,
+        SearchFilter.PLAYLISTS.label to SearchFilter.PLAYLISTS, "Canais" to null,
         SearchFilter.VIDEOS.label to SearchFilter.VIDEOS, "Shorts" to null,
     )
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

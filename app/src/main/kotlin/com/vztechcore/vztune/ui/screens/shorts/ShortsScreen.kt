@@ -4,6 +4,10 @@
  */
 package com.vztechcore.vztune.ui.screens.shorts
 
+import com.vztechcore.vztune.ui.icons.actions.BookmarkFilled
+import com.vztechcore.vztune.ui.icons.actions.PictureInPicture
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -112,6 +116,13 @@ internal fun ShortsScreen(
     onToggleFavorite: () -> Unit,
     onToggleFollow: () -> Unit,
     onOpenChannel: () -> Unit,
+    activityLifecycle: Lifecycle,
+    isCurrentDestination: () -> Boolean,
+    isInPiP: Boolean,
+    isPiPActive: () -> Boolean,
+    onPauseAndRemember: () -> Unit,
+    onResumeRemembered: () -> Unit,
+    onEnterPiP: () -> Unit,
     onRetry: () -> Unit = {},
     onLoadComments: (String) -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
@@ -128,6 +139,20 @@ internal fun ShortsScreen(
     onOpenCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
+    val shouldHandleLifecycle by androidx.compose.runtime.rememberUpdatedState(isCurrentDestination)
+    val pipActive by androidx.compose.runtime.rememberUpdatedState(isPiPActive)
+    DisposableEffect(activityLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (shouldHandleLifecycle()) when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> if (!pipActive()) onPauseAndRemember()
+                Lifecycle.Event.ON_RESUME -> if (!pipActive()) onResumeRemembered()
+                else -> Unit
+            }
+            Unit
+        }
+        activityLifecycle.addObserver(observer)
+        onDispose { activityLifecycle.removeObserver(observer) }
+    }
     if (state.items.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -186,16 +211,6 @@ internal fun ShortsScreen(
     LaunchedEffect(showComments, currentTrack.id) {
         if (showComments) onLoadComments(currentTrack.id)
     }
-    var resumeAfterComments by remember { mutableStateOf(false) }
-    LaunchedEffect(showComments, player) {
-        if (showComments) {
-            resumeAfterComments = player.playWhenReady
-            if (resumeAfterComments) player.pause()
-        } else if (resumeAfterComments) {
-            resumeAfterComments = false
-            player.play()
-        }
-    }
     val gestureModifier = Modifier
         .pointerInput(Unit) {
             detectTapGestures(
@@ -235,11 +250,11 @@ internal fun ShortsScreen(
         }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.fillMaxSize().padding(bottom = bottomPad)) {
+        Box(Modifier.fillMaxSize().padding(bottom = if (isInPiP) 0.dp else bottomPad)) {
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = !showComments && !showDescription && !zoomed && state.items.size > 1,
+                userScrollEnabled = !isInPiP && !showComments && !showDescription && !zoomed && state.items.size > 1,
                 beyondViewportPageCount = 1,
             ) { page ->
                 val track = state.items[page]
@@ -247,10 +262,10 @@ internal fun ShortsScreen(
                 Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = if (isSettled) scale else 1f
-                            scaleY = if (isSettled) scale else 1f
-                            translationX = if (isSettled) offset.x else 0f
-                            translationY = if (isSettled) offset.y else 0f
+                            scaleX = if (isSettled && !isInPiP) scale else 1f
+                            scaleY = if (isSettled && !isInPiP) scale else 1f
+                            translationX = if (isSettled && !isInPiP) offset.x else 0f
+                            translationY = if (isSettled && !isInPiP) offset.y else 0f
                         }
                     ) {
                         AsyncImage(
@@ -271,203 +286,205 @@ internal fun ShortsScreen(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    if ((!isSettled || !state.firstFrame) && state.playerError == null &&
+                    if (!isInPiP && (!isSettled || !state.firstFrame) && state.playerError == null &&
                         (!isSettled || state.isLoading || state.info != null)) {
                         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                             VzLoading()
                         }
                     }
-                    if (isSettled) {
+                    if (isSettled && !isInPiP) {
                         Box(Modifier.fillMaxSize().then(gestureModifier))
                     }
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = cueVisible,
-            enter = fadeIn(tween(100)),
-            exit = fadeOut(tween(220)),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            Box(
-                Modifier.size(84.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center,
+        if (!isInPiP) {
+            AnimatedVisibility(
+                visible = cueVisible,
+                enter = fadeIn(tween(100)),
+                exit = fadeOut(tween(220)),
+                modifier = Modifier.align(Alignment.Center),
             ) {
-                Icon(
-                    imageVector = if (state.cueIsPause) VzIcons.Pause else VzIcons.Play,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(44.dp),
-                )
-            }
-        }
-
-        // Erro real do player OU sem info: mostra motivo + Tentar de novo que limpa cache e recarrega (retryCurrent).
-        if ((!state.isLoading && state.info == null && state.items.isNotEmpty()) || state.playerError != null) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(state.playerError ?: "Video nao carregou", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { onRetry() }.padding(horizontal = 18.dp, vertical = 10.dp)) { Text("Tentar de novo", color = Color.Black, fontWeight = FontWeight.Bold) }
-            }
-        }
-
-
-        if (interfaceVisible && state.firstFrame) {
-            Row(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .background(Color.Black)
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ShortsCircleButton(VzIcons.ArrowBackIos, "Voltar", onBackClick)
-                Spacer(Modifier.weight(1f))
-                ShortsCircleButton(
-                    icon = if (state.isMuted) VzIcons.VolumeMute else VzIcons.VolumeUp,
-                    contentDescription = if (state.isMuted) "Ativar áudio" else "Silenciar",
-                    onClick = onToggleMute,
-                )
-                Spacer(Modifier.width(8.dp))
-                ShortsCircleButton(VzIcons.MoreVert, "Mais opções") { showMenu = true }
-            }
-
-            Column(
-                Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 46.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                ShortActionLabeled(
-                    icon = if (activeVideoId != null && VzAuth.isLiked(activeVideoId)) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
-                    label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
-                    onClick = { VzAuth.openLike(activeVideoId) },
-                )
-                ShortActionLabeled(
-                    icon = VzIcons.Comment,
-                    label = if (VzAuth.isLoggedIn && com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
-                ) {
-                    showComments = true
-                }
-                ShortActionLabeled(VzIcons.Bookmark, "Salvar") {
-                    Toast.makeText(context, "Salvar em breve ;)", Toast.LENGTH_SHORT).show()
-                }
-                ShortActionLabeled(VzIcons.Share, "Compartilhar") {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Olha esse Short no VzTune" + ShortLineBreak + currentTrack.title + ShortLineBreak + "https://www.youtube.com/shorts/" + currentTrack.id)
-                    }
-                    context.startActivity(Intent.createChooser(send, "Compartilhar Short"))
-                }
                 Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                        .clickable { Toast.makeText(context, "Som do Short em breve ;)", Toast.LENGTH_SHORT).show() }
+                    Modifier.size(84.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    AsyncImage(model = currentTrack.thumbnailUrl, contentDescription = "Som do Short", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Icon(
+                        imageVector = if (state.cueIsPause) VzIcons.Pause else VzIcons.Play,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(44.dp),
+                    )
                 }
             }
 
-            Column(
-                Modifier.align(Alignment.BottomStart).navigationBarsPadding()
-                    .padding(start = 14.dp, end = 84.dp, bottom = 45.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))
-                            .clickable { onOpenChannel() }
-                    ) {
-                        val avatar = state.channelAvatarUrl ?: state.info?.channelAvatarUrl
-                        if (!avatar.isNullOrBlank()) {
-                            AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        }
-                    }
+            // Erro real do player OU sem info: mostra motivo + Tentar de novo que limpa cache e recarrega (retryCurrent).
+            if ((!state.isLoading && state.info == null && state.items.isNotEmpty()) || state.playerError != null) {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(state.playerError ?: "Video nao carregou", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { onRetry() }.padding(horizontal = 18.dp, vertical = 10.dp)) { Text("Tentar de novo", color = Color.Black, fontWeight = FontWeight.Bold) }
+                }
+            }
+
+
+            if (interfaceVisible && state.firstFrame) {
+                Row(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .background(Color.Black)
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ShortsCircleButton(VzIcons.ArrowBackIos, "Voltar", onBackClick)
+                    Spacer(Modifier.weight(1f))
+                    ShortsCircleButton(
+                        icon = if (state.isMuted) VzIcons.VolumeMute else VzIcons.VolumeUp,
+                        contentDescription = if (state.isMuted) "Ativar áudio" else "Silenciar",
+                        onClick = onToggleMute,
+                    )
                     Spacer(Modifier.width(8.dp))
+                    ShortsCircleButton(VzIcons.MoreVert, "Mais opções") { showMenu = true }
+                }
+
+                Column(
+                    Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 46.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    ShortActionLabeled(
+                        icon = if (activeVideoId != null && VzAuth.isLiked(activeVideoId)) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                        label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
+                        onClick = { VzAuth.openLike(activeVideoId) },
+                    )
+                    ShortActionLabeled(
+                        icon = VzIcons.Comment,
+                        label = if (VzAuth.isLoggedIn && com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
+                    ) {
+                        showComments = true
+                    }
+                    ShortActionLabeled(if (state.isFavorite) VzIcons.BookmarkFilled else VzIcons.Bookmark, "Salvar") {
+                        onToggleFavorite()
+                    }
+                    ShortActionLabeled(VzIcons.Share, "Compartilhar") {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "Olha esse Short no VzTune" + ShortLineBreak + currentTrack.title + ShortLineBreak + "https://www.youtube.com/shorts/" + currentTrack.id)
+                        }
+                        context.startActivity(Intent.createChooser(send, "Compartilhar Short"))
+                    }
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                            .clickable { Toast.makeText(context, "Som do Short em breve ;)", Toast.LENGTH_SHORT).show() }
+                    ) {
+                        AsyncImage(model = currentTrack.thumbnailUrl, contentDescription = "Som do Short", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+
+                Column(
+                    Modifier.align(Alignment.BottomStart).navigationBarsPadding()
+                        .padding(start = 14.dp, end = 84.dp, bottom = 45.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))
+                                .clickable { onOpenChannel() }
+                        ) {
+                            val avatar = state.channelAvatarUrl ?: state.info?.channelAvatarUrl
+                            if (!avatar.isNullOrBlank()) {
+                                AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = state.channelHandle?.takeIf { it.isNotBlank() } ?: state.channelName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).clickable { onOpenChannel() },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        VzSubscribeButton(
+                            vzSubscribed = state.isFollowing,
+                            ytSubscribed = VzAuth.isSubscribed(activeVideoId?.let { VzAuth.shortChannels[it] } ?: activeVideoId),
+                            hasAccount = VzAuth.isLoggedIn,
+                            onVzToggle = { onToggleFollow() },
+                            onYtClick = { activeVideoId?.let { id -> VzAuth.shortChannels[id]?.let { VzAuth.openSubscribe(it) } ?: VzAuth.openSubscribeFromVideo(id) } },
+                            onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        text = state.channelHandle?.takeIf { it.isNotBlank() } ?: state.channelName,
+                        text = currentTrack.title,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.92f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).clickable { onOpenChannel() },
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    VzSubscribeButton(
-                        vzSubscribed = state.isFollowing,
-                        ytSubscribed = VzAuth.isSubscribed(activeVideoId?.let { VzAuth.shortChannels[it] } ?: activeVideoId),
-                        hasAccount = VzAuth.isLoggedIn,
-                        onVzToggle = { onToggleFollow() },
-                        onYtClick = { activeVideoId?.let { id -> VzAuth.shortChannels[id]?.let { VzAuth.openSubscribe(it) } ?: VzAuth.openSubscribeFromVideo(id) } },
-                        onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
+                        modifier = Modifier.fillMaxWidth().clickable { showDescription = true },
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = currentTrack.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.92f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().clickable { showDescription = true },
+            }
+
+            if (!interfaceVisible && !showComments) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.7f))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                        .clickable { interfaceHidden = false; scale = 1f; offset = Offset.Zero }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(VzIcons.Visibility, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Mostrar interface", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (!showComments) ShortsProgressBar(player = player, videoId = currentTrack.id,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            AnimatedVisibility(
+                visible = showComments,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(250)) { it },
+                exit = slideOutVertically(tween(220)) { it },
+            ) {
+                val belongsToVideo = state.commentsVideoId == currentTrack.id
+                val comments = remember(state.comments, belongsToVideo) {
+                    if (belongsToVideo) state.comments.map { it.toVzShortComment(state.commentLikedIds) } else emptyList()
+                }
+                ShortsCommentsPanel(
+                    modifier = Modifier.height(commentsHeight), videoId = currentTrack.id,
+                    total = panelTotal?.let(::vzShortCount).orEmpty(), comments = comments,
+                    loading = state.isCommentsLoading || !belongsToVideo,
+                    hasMore = belongsToVideo && state.hasMoreComments,
+                    error = state.commentsError.takeIf { belongsToVideo }, onMore = onLoadMoreComments,
+                    onRetry = onRetryComments, onClose = { showComments = false },
+                    // ANTES abria o Short no navegador quando logado. Agora o composer
+                    // fica dentro do app; onAccount so abre a tela de login quando deslogado.
+                    onAccount = {
+                        loginGateTitle = "Entre para interagir com os comentários"
+                        showLoginGate = true
+                    },
+                    onPostComment = onPostComment,
+                    onLikeComment = onLikeComment,
+                    commentPosting = commentPosting,
+                    commentPostedSerial = if (state.commentPostedVideoId == currentTrack.id) state.commentPostedSerial else 0,
+                    loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
+                    newest = state.commentsNewest, onSort = onSortComments,
+                    session = commentSession ?: if (VzAuth.isLoggedIn) ShortCommentSession(null) else null,
+                    onYouTubeSubscribe = { id -> VzAuth.openSubscribe(id) },
+                    isFollowing = isFollowingCommentAuthor, onFollow = onFollowCommentAuthor,
+                    onOpenChannel = onOpenCommentAuthor,
                 )
             }
-        }
-
-        if (!interfaceVisible && !showComments) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 46.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.7f))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
-                    .clickable { interfaceHidden = false; scale = 1f; offset = Offset.Zero }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(VzIcons.Visibility, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Mostrar interface", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        if (!showComments) ShortsProgressBar(player = player, videoId = currentTrack.id,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
-        AnimatedVisibility(
-            visible = showComments,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(tween(250)) { it },
-            exit = slideOutVertically(tween(220)) { it },
-        ) {
-            val belongsToVideo = state.commentsVideoId == currentTrack.id
-            val comments = remember(state.comments, belongsToVideo) {
-                if (belongsToVideo) state.comments.map { it.toVzShortComment(state.commentLikedIds) } else emptyList()
-            }
-            ShortsCommentsPanel(
-                modifier = Modifier.height(commentsHeight), videoId = currentTrack.id,
-                total = panelTotal?.let(::vzShortCount).orEmpty(), comments = comments,
-                loading = state.isCommentsLoading || !belongsToVideo,
-                hasMore = belongsToVideo && state.hasMoreComments,
-                error = state.commentsError.takeIf { belongsToVideo }, onMore = onLoadMoreComments,
-                onRetry = onRetryComments, onClose = { showComments = false },
-                // ANTES abria o Short no navegador quando logado. Agora o composer
-                // fica dentro do app; onAccount so abre a tela de login quando deslogado.
-                onAccount = {
-                    loginGateTitle = "Entre para interagir com os comentários"
-                    showLoginGate = true
-                },
-                onPostComment = onPostComment,
-                onLikeComment = onLikeComment,
-                commentPosting = commentPosting,
-                commentPostedSerial = if (state.commentPostedVideoId == currentTrack.id) state.commentPostedSerial else 0,
-                loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
-                newest = state.commentsNewest, onSort = onSortComments,
-                session = commentSession ?: if (VzAuth.isLoggedIn) ShortCommentSession(null) else null,
-                onYouTubeSubscribe = { id -> VzAuth.openSubscribe(id) },
-                isFollowing = isFollowingCommentAuthor, onFollow = onFollowCommentAuthor,
-                onOpenChannel = onOpenCommentAuthor,
-            )
         }
     }
 
@@ -476,10 +493,10 @@ internal fun ShortsScreen(
     // Dentro do painel ela sumia atras do conteudo / passava despercebida.
     VzInfoBarHost(VzInfoCenter.COMMENTS)
 
-    if (showLoginGate && !VzAuth.isLoggedIn) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
-    if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
+    if (!isInPiP && (showLoginGate && !VzAuth.isLoggedIn)) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (!isInPiP && (showLoginExplainer)) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 
-    if (showMenu) {
+    if (!isInPiP && showMenu) {
         ModalBottomSheet(
             onDismissRequest = { showMenu = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -490,12 +507,22 @@ internal fun ShortsScreen(
                 SheetOptionRow(icon = VzIcons.Info, label = "Descrição", onClick = { showMenu = false; showDescription = true })
                 SheetOptionRow(icon = VzIcons.Visibility, label = "Ocultar interface", onClick = { showMenu = false; interfaceHidden = true })
                 SheetOptionRow(icon = VzIcons.Tune, label = "Qualidade", subtitle = state.selectedQuality ?: "Automática", onClick = { showMenu = false; showQuality = true })
+                SheetOptionRow(icon = VzIcons.PictureInPicture, label = "Janela", onClick = {
+                    showMenu = false
+                    showDescription = false
+                    showComments = false
+                    showQuality = false
+                    showSpeed = false
+                    showLoginGate = false
+                    showLoginExplainer = false
+                    onEnterPiP()
+                })
                 SheetOptionRow(icon = VzIcons.Speed, label = "Velocidade de reprodução", subtitle = String.format("%.2fx", state.speed), onClick = { showMenu = false; showSpeed = true })
             }
         }
     }
 
-    if (showQuality) {
+    if (!isInPiP && showQuality) {
         ModalBottomSheet(
             onDismissRequest = { showQuality = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -512,7 +539,7 @@ internal fun ShortsScreen(
         }
     }
 
-    if (showSpeed) {
+    if (!isInPiP && showSpeed) {
         ModalBottomSheet(
             onDismissRequest = { showSpeed = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -564,7 +591,7 @@ internal fun ShortsScreen(
         }
     }
 
-    if (showDescription) {
+    if (!isInPiP && (showDescription)) {
         ModalBottomSheet(
             onDismissRequest = { showDescription = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

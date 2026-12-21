@@ -5,6 +5,11 @@
 
 package com.vztechcore.vztune
 
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.util.Rational
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -28,6 +33,55 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    internal var isInShortsPiP by mutableStateOf(false)
+        private set
+    private var pipRequested = false
+    private var onShortsPiPStopped: (() -> Unit)? = null
+
+    internal fun isShortsPiPActive(): Boolean = pipRequested || isInShortsPiP ||
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode)
+
+    internal fun requestShortsPiP(onStopped: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        onShortsPiPStopped = onStopped
+        pipRequested = true
+        enterRequestedShortsPiP()
+    }
+
+    private fun enterRequestedShortsPiP() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !pipRequested) return
+        if (isInPictureInPictureMode) return
+        val accepted = try {
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build())
+        } catch (_: IllegalStateException) { false }
+        if (!accepted) {
+            pipRequested = false
+            onShortsPiPStopped = null
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipRequested) enterRequestedShortsPiP()
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPip, newConfig)
+        isInShortsPiP = inPip
+        pipRequested = false
+        if (!inPip && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            onShortsPiPStopped = null
+        }
+    }
+
+    override fun onStop() {
+        onShortsPiPStopped?.invoke()
+        onShortsPiPStopped = null
+        pipRequested = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

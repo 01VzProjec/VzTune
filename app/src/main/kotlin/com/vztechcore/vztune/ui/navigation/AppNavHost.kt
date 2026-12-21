@@ -573,11 +573,29 @@ onShortClick = { t ->
                     }
                 }
 
-composable<Routes.Shorts> {
+composable<Routes.Shorts> { shortsEntry ->
     ScreenSlideIn(fromLeft = false) {
         val vm: ShortsViewModel = hiltViewModel()
         val state by vm.uiState.collectAsStateWithLifecycle()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val activity = remember(context) {
+            generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<com.vztechcore.vztune.MainActivity>().first()
+        }
+        LaunchedEffect(backStackEntry, activity.isInShortsPiP) {
+            if (backStackEntry == shortsEntry && !activity.isShortsPiPActive() &&
+                activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                vm.resumeFromRemembered()
+            }
+        }
         ShortsScreen(
+            activityLifecycle = activity.lifecycle,
+            isCurrentDestination = { navController.currentBackStackEntry == shortsEntry },
+            isInPiP = activity.isInShortsPiP,
+            isPiPActive = activity::isShortsPiPActive,
+            onPauseAndRemember = vm::pauseAndRememberPosition,
+            onResumeRemembered = vm::resumeFromRemembered,
+            onEnterPiP = { if (vm.player.isPlaying) activity.requestShortsPiP(vm::pauseAndRememberPosition) },
             state = state,
             player = vm.player,
             onBackClick = { navController.popBackStack() },
@@ -598,10 +616,13 @@ onQualityModeSelect = vm::selectQualityMode,
             isFollowingCommentAuthor = vm::isFollowingCommentAuthor,
             onFollowCommentAuthor = vm::toggleCommentAuthor,
             onOpenCommentAuthor = { id, name, avatar ->
+                vm.pauseAndRememberPosition()
                 navController.navigate(Routes.Artist(id = id, name = name, thumbnailUrl = avatar, isYouTubeChannel = true))
             },
             onOpenChannel = {
-                if (state.channelId.isNotBlank()) navController.navigate(
+                if (state.channelId.isNotBlank()) {
+                    vm.pauseAndRememberPosition()
+                    navController.navigate(
                     Routes.Artist(
                         id = state.channelId,
                         name = state.channelName,
@@ -609,7 +630,8 @@ onQualityModeSelect = vm::selectQualityMode,
                         isYouTubeChannel = true,
                         initialTab = 3,
                     )
-                )
+                    )
+                }
             },
             onPostComment = vm::postShortComment,
             onLikeComment = vm::toggleShortCommentLike,

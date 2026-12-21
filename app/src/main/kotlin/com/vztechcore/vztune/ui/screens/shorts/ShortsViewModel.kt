@@ -555,11 +555,51 @@ class ShortsViewModel @Inject constructor(
     }
 
         /** Chamado quando o pager assenta numa pagina: carrega info + troca o video. */
+    private data class RememberedPosition(val videoId: String, val index: Int, val positionMs: Long, val wasPlaying: Boolean)
+    private var rememberedPosition: RememberedPosition? = null
+    private var playbackSuspended = false
+
+    fun pauseAndRememberPosition() {
+        playbackSuspended = true
+        val index = _state.value.index
+        val id = items.getOrNull(index)?.id
+        if (id != null && id == currentVideoId && player.currentMediaItem != null &&
+            rememberedPosition?.videoId != id) {
+            rememberedPosition = RememberedPosition(id, index, player.currentPosition, player.isPlaying)
+        }
+        player.pause()
+    }
+
+    fun resumeFromRemembered() {
+        val wasSuspended = playbackSuspended
+        playbackSuspended = false
+        val saved = rememberedPosition ?: return
+        if (saved.videoId != currentVideoId || saved.index != _state.value.index) {
+            rememberedPosition = null
+            return
+        }
+        if (player.currentMediaItem == null) {
+            playbackSuspended = wasSuspended
+            return
+        }
+        rememberedPosition = null
+        player.seekTo(saved.positionMs)
+        if (saved.wasPlaying) player.play()
+    }
+
     fun onPageSettled(index: Int) { onPageSettled(index, forceReload = false) }
 
     fun onPageSettled(index: Int, forceReload: Boolean) {
         if (index !in items.indices) return
         val track = items[index]
+        if (rememberedPosition?.let { it.videoId != track.id || it.index != index } == true) {
+            rememberedPosition = null
+        }
+        if (!forceReload && track.id == currentVideoId && player.currentMediaItem != null) {
+            if (index != _state.value.index) _state.update { it.copy(index = index) }
+            if (!playbackSuspended) resumeFromRemembered()
+            return
+        }
         // ACCOUNT - Debounce 3s: so checa like + inscricao se ficar 3s no mesmo Short.
         // Se deslizar rapido, cancela e nao faz pedido. Fura os 5 minutos de cache.
         accountCheckJob?.cancel()
@@ -679,7 +719,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
             player.setMediaItem(MediaItem.fromUri(stream.url), startPosMs)
         }
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = !playbackSuspended
         _state.update { it.copy(selectedQuality = stream.qualityLabel, isLoading = true) }
     }
     fun selectQuality(label: String) {

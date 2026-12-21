@@ -5,6 +5,17 @@
 
 package com.vztechcore.vztune.ui.components.comments
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import coil.request.ImageRequest
+import com.vztechcore.vztune.data.auth.AccountCacheStore
 import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.ui.components.auth.VzAuth
 import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
@@ -104,7 +115,16 @@ internal fun ShortsCommentsPanel(
     // e pedia pra conectar de novo em loop.
     val loggedIn = VzAuth.isLoggedIn
     val account by AccountRepo.account.collectAsState()
-    val avatar = VzAuth.channelAvatarUrl ?: account.avatarUrl
+    val composerContext = androidx.compose.ui.platform.LocalContext.current
+    val cachedAvatar = remember(loggedIn, VzAuth.accountRevision, account.channelId) {
+        if (loggedIn) AccountCacheStore.load(composerContext).let {
+            it.avatarUrl.takeIf { _ -> account.channelId == null || it.channelId == account.channelId }
+        } else null
+    }
+    val avatar = listOf(VzAuth.channelAvatarUrl, account.avatarUrl, cachedAvatar).firstOrNull { !it.isNullOrBlank() }
+    LaunchedEffect(loggedIn, VzAuth.accountRevision) {
+        if (loggedIn && avatar == null) VzAuth.refreshAccountName(composerContext)
+    }
     val ownName = VzAuth.channelName ?: "Sua conta"
     val focus = remember(videoId) { FocusRequester() }
     var seenPosted by remember(videoId) { mutableStateOf(commentPostedSerial) }
@@ -173,46 +193,25 @@ internal fun ShortsCommentsPanel(
                         TextButton(onClick = { replyTo = null }) { Text("Cancelar resposta", color = Color.White.copy(alpha = 0.7f)) }
                     }
                 }
-                if (!loggedIn) {
-                    Surface(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAccount),
-                        shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
-                        Text("Adicione um comentário…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                val keyboard = LocalSoftwareKeyboardController.current
+                LaunchedEffect(composerOpen, replyTo?.id, loggedIn) {
+                    if (composerOpen && loggedIn) {
+                        focus.requestFocus()
+                        keyboard?.show()
                     }
-                } else if (!composerOpen) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShortCommentAvatar(avatar, ownName, 34.dp, null)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (loggedIn) {
+                        ShortCommentAvatar(avatar, ownName, 34.dp, null, crossfade = true)
                         Spacer(Modifier.width(8.dp))
-                        Surface(Modifier.weight(1f).clickable(role = Role.Button, onClick = { composerOpen = true }),
-                            shape = RoundedCornerShape(24.dp), color = Color.White.copy(alpha = 0.09f)) {
-                            Text("Adicione um comentário…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                        }
                     }
-                } else {
-                    LaunchedEffect(focus, replyTo?.id) { focus.requestFocus() }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShortCommentAvatar(avatar, ownName, 34.dp, null)
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedTextField(
-                            value = composerText, onValueChange = { composerText = it },
-                            placeholder = { Text(if (replyTo != null) "Responda…" else "Adicione um comentário…") },
-                            modifier = Modifier.weight(1f).focusRequester(focus),
-                            enabled = !commentPosting,
-                            maxLines = 4,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                focusedPlaceholderColor = Color.White.copy(alpha = 0.5f),
-                                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.5f),
-                                focusedBorderColor = ReplyCyan, unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                            ),
-                        )
-                        IconButton(
-                            onClick = { if (!commentPosting && composerText.isNotBlank()) onPostComment(composerText.trim(), replyTo?.id) },
-                            enabled = composerText.isNotBlank() && !commentPosting,
-                        ) {
-                            if (commentPosting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else Icon(VzIcons.SendAlt1, "Enviar comentário", tint = if (composerText.isBlank()) Color.White.copy(alpha = 0.38f) else ReplyCyan)
-                        }
-                    }
+                    ShortCommentComposer(
+                        modifier = Modifier.weight(1f), value = composerText,
+                        onValueChange = { composerText = it }, loggedIn = loggedIn,
+                        placeholder = if (replyTo != null) "Responda…" else "Adicione um comentário…",
+                        posting = commentPosting, focus = focus, onAccount = onAccount,
+                        onSend = { if (!commentPosting && composerText.isNotBlank()) onPostComment(composerText.trim(), replyTo?.id) },
+                    )
                 }
             }
         }
@@ -385,11 +384,64 @@ private fun replyRows(root: String, input: List<VzComment>, limit: Int): List<Sh
 }
 
 @Composable
-private fun ShortCommentAvatar(avatar: String?, name: String, size: Dp, click: (() -> Unit)?) {
+private fun ShortCommentComposer(
+    modifier: Modifier, value: String, onValueChange: (String) -> Unit, loggedIn: Boolean,
+    placeholder: String, posting: Boolean, focus: FocusRequester, onAccount: () -> Unit,
+    onSend: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val showSend = loggedIn && focused
+    val alphaAnimatedVisibility by animateFloatAsState(if (showSend) 1f else 0f, label = "commentSendAlpha")
+    val canSend = value.isNotBlank() && !posting
+    val shape = RoundedCornerShape(24.dp)
+    Surface(modifier.height(48.dp), shape = shape, color = Color.White.copy(alpha = 0.09f)) {
+        Row(
+            Modifier.fillMaxSize().clickable(role = Role.Button) {
+                if (loggedIn) { focus.requestFocus(); keyboard?.show() } else onAccount()
+            }.padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = if (loggedIn) value else "", onValueChange = onValueChange,
+                modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused },
+                enabled = loggedIn, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                decorationBox = { input ->
+                    Box {
+                        if (value.isEmpty() || !loggedIn) Text(placeholder, color = Color.White.copy(alpha = 0.5f), maxLines = 1)
+                        input()
+                    }
+                },
+            )
+            Box(Modifier.size(40.dp).alpha(alphaAnimatedVisibility), contentAlignment = Alignment.Center) {
+                if (showSend || alphaAnimatedVisibility > 0f) {
+                    IconButton(onClick = onSend, enabled = showSend && canSend, modifier = Modifier.fillMaxSize()) {
+                        if (posting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(VzIcons.SendAlt1, "Enviar comentário", tint = if (canSend) ReplyCyan else Color.White.copy(alpha = 0.38f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortCommentAvatar(avatar: String?, name: String, size: Dp, click: (() -> Unit)?) = ShortCommentAvatar(avatar, name, size, click, crossfade = false)
+
+@Composable
+private fun ShortCommentAvatar(avatar: String?, name: String, size: Dp, click: (() -> Unit)?, crossfade: Boolean) {
     val modifier = Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
     Box(if (click != null) modifier.clickable(role = Role.Button, onClickLabel = "Ver perfil", onClick = click) else modifier,
         contentAlignment = Alignment.Center) {
-        if (!avatar.isNullOrBlank()) AsyncImage(avatar, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (!avatar.isNullOrBlank()) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val model = remember(avatar, context, crossfade) { ImageRequest.Builder(context).data(avatar).crossfade(crossfade).build() }
+            AsyncImage(model, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
         else Text(name.trimStart('@').take(2).uppercase())
     }
 }

@@ -323,7 +323,8 @@ fun ShortsGridContent(
         ) {
             gridItemsIndexed(hits, key = { _, item -> item.stableKey }) { _, hit ->
                 if (channelStyle) {
-                    ShortCard(hit.track, { onHitClick(hit) }, { onTrackMoreClick(hit.track) })
+                    ShortCard(hit.track, { onHitClick(hit) }, { onTrackMoreClick(hit.track) },
+                        thumbnailPlaceholderRes = com.vztechcore.vztune.R.drawable.holder_short)
                 } else ShortResultCard(
                     hit = hit,
                     onClick = { onHitClick(hit) },

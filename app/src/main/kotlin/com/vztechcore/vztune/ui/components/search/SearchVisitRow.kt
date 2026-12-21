@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.painterResource
+import com.vztechcore.vztune.R
 import coil.compose.AsyncImage
 import kotlinx.coroutines.flow.Flow
 
@@ -55,8 +57,11 @@ import kotlinx.coroutines.flow.Flow
     else Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF303037)), contentAlignment = Alignment.Center) {
-            if (visit.avatar != null) AsyncImage(visit.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Text(visit.name.take(1).uppercase(), color = Color.White)
+            val holder = painterResource(R.drawable.holder)
+            AsyncImage(
+                visit.avatar?.takeIf { it.isNotBlank() }, null, Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop, placeholder = holder, error = holder, fallback = holder,
+            )
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(visit.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)

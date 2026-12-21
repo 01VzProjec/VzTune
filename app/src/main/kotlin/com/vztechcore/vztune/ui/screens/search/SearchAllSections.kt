@@ -69,6 +69,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vztechcore.vztune.R
 import coil.compose.AsyncImage
 import android.net.Uri
 import com.vztechcore.vztune.core.domain.music.Album
@@ -171,8 +172,11 @@ private fun SearchVerticalProfile(hit: SearchHit.ArtistHit, open: () -> Unit, mo
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center) {
-                if (artist.thumbnailUrl.isNullOrBlank()) Text(artist.name.take(1).uppercase(), color = Color.White)
-                else AsyncImage(artist.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                val holder = painterResource(R.drawable.holder)
+                AsyncImage(
+                    artist.thumbnailUrl?.takeIf { it.isNotBlank() }, null, Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop, placeholder = holder, error = holder, fallback = holder,
+                )
             }
             Spacer(Modifier.height(8.dp))
             Text(artist.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
@@ -318,7 +322,11 @@ internal fun SearchFeaturedSection(
     Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp))
         .background(lerp(accent, Color.Black, 0.65f)).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AsyncImage(profile.avatar, null, Modifier.size(56.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            val holder = painterResource(R.drawable.holder)
+            AsyncImage(
+                profile.avatar?.takeIf { it.isNotBlank() }, null, Modifier.size(56.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop, placeholder = holder, error = holder, fallback = holder,
+            )
             Column(Modifier.weight(1f)) {
                 Text(profile.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 featured.handle?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall) }

@@ -49,7 +49,6 @@ import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
 import com.vztechcore.vztune.ui.screens.artist.ArtistUiState
 import com.vztechcore.vztune.ui.screens.artist.rememberArtistSubscription
 import com.vztechcore.vztune.ui.components.search.SearchResultCard
-import com.vztechcore.vztune.ui.components.search.ShortResultCard
 import com.vztechcore.vztune.ui.components.search.ShortsGridContent
 import com.vztechcore.vztune.ui.components.search.VideoResultCard
 import androidx.compose.foundation.background
@@ -420,8 +419,8 @@ fun SearchScreen(
                             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(shortHits.distinctBy { it.track.id }.take(30), key = { it.stableKey }) { hit ->
                                     Box(Modifier.width(128.dp)) {
-                                        if (featured != null) ShortCard(hit.track, { onHitClick(hit) }, { shortMenu = hit.track })
-                                        else ShortResultCard(hit, { onHitClick(hit) }, { selectedTrackForMenu = hit.track })
+                                        ShortCard(hit.track, { onHitClick(hit) }, { shortMenu = hit.track },
+                                            thumbnailPlaceholderRes = com.vztechcore.vztune.R.drawable.holder_short)
                                     }
                                 }
                             }
@@ -436,8 +435,15 @@ fun SearchScreen(
                     repeatNearEnd = featured != null,
                     retryAtEnd = featured != null && !state.isLoadingMore && !state.hasMore,
                     middleIndex = if (ordered.size < 2) ordered.size else 1 + Math.floorMod(insertSeed, minOf(ordered.size - 1, 14)),
-                    middle = if (featured != null || mosaic.size != 4) null else {{
-                        SearchPlaylistMosaic(mosaic, onHitClick)
+                    middle = if (featured != null || (mosaic.size != 4 && collections.isEmpty())) null else {{
+                        val mosaicIds = if (mosaic.size == 4) {
+                            SearchPlaylistMosaic(mosaic, onHitClick)
+                            mosaic.map { it.playlist.id.removePrefix("VL") }.toSet()
+                        } else emptySet()
+                        SearchFeaturedCollections(
+                            collections.filterNot { it is SearchHit.PlaylistHit && it.playlist.id.removePrefix("VL") in mosaicIds },
+                            onHitClick, allModel,
+                        )
                     }},
                     profileRow = { SearchProfileResult(it, onHitClick, onVisitPlay, onVisitFollow, followsVisit) },
                 )

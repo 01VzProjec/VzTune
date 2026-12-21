@@ -64,8 +64,8 @@ import com.vztechcore.vztune.ui.icons.player.Play
 import com.vztechcore.vztune.ui.icons.player.SkipNext
 import com.vztechcore.vztune.ui.icons.player.SkipPrevious
 
-private val GlassFill = Color.Black.copy(alpha = 0.75f)
-private val GlassBorder = Color.White.copy(alpha = 0.15f)
+private val GlassFill: Color = Color.Black.copy(alpha = 0.75f)
+private val GlassBorder: Color = Color.White.copy(alpha = 0.15f)
 
 @Composable
 fun MiniPlayerBar(
@@ -283,9 +283,6 @@ private fun DiscThumbWithProgress(
     }
 }
 
-
-private val GlassFill = Color.Black.copy(alpha = 0.75f)
-private val GlassBorder = Color.White.copy(alpha = 0.15f)
 
 @Composable
 private fun CompactMiniPlayerContent(

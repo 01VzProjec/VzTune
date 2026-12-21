@@ -30,8 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Person
 
-private val SheetContainerColor = Color(0xFF121829)
-
 /** Separa o campo owner ("Artista A, Artista B") em nomes individuais. */
 fun parseMediaListArtists(owner: String): List<String> {
     if (owner.isBlank()) return emptyList()

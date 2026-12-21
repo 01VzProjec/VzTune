@@ -58,7 +58,6 @@ import com.vztechcore.vztune.ui.icons.media.Download
 import com.vztechcore.vztune.ui.icons.media.DownloadDone
 import com.vztechcore.vztune.ui.screens.medialist.MediaListUiState
 
-private val SheetContainerColor = Color(0xFF121829)
 private val DownloadGreen = Color(0xFF22C55E)
 
 /**

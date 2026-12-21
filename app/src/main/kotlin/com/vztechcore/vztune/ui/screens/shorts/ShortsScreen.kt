@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.vztechcore.vztune.ui.screens.shorts
 
 import android.content.Intent
@@ -53,21 +57,21 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.auth.VzAuth
 import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
 import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
-import com.vztechcore.vztune.ui.components.text.VzAuthGateSheet
-import com.vztechcore.vztune.ui.components.text.ShortsCommentsPanel
-import com.vztechcore.vztune.ui.components.text.ShortReplyBatch
-import com.vztechcore.vztune.ui.components.text.ShortCommentSession
-import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
-import com.vztechcore.vztune.ui.components.text.VzComment
-import com.vztechcore.vztune.ui.components.text.vzShortCount
+import com.vztechcore.vztune.ui.components.auth.VzAuthGateSheet
+import com.vztechcore.vztune.ui.components.comments.ShortsCommentsPanel
+import com.vztechcore.vztune.ui.components.comments.ShortReplyBatch
+import com.vztechcore.vztune.ui.components.comments.ShortCommentSession
+import com.vztechcore.vztune.ui.components.comments.ShortAuthorProfile
+import com.vztechcore.vztune.ui.components.comments.VzComment
+import com.vztechcore.vztune.ui.components.comments.vzShortCount
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
-import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
-import com.vztechcore.vztune.ui.components.text.sampleCommentsFor
+import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.comments.sampleCommentsFor
 import com.vztechcore.vztune.ui.components.text.VzDescriptionText
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
@@ -91,7 +95,7 @@ import com.vztechcore.vztune.ui.icons.settings.Tune
 import kotlinx.coroutines.delay
 
 private val SheetColor = Color(0xFF121829)
-private val HashtagBlue = Color(0xFF5AB0FF)
+internal val HashtagBlue = Color(0xFF5AB0FF)
 private val ShortLineBreak = Char(10)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -342,7 +346,7 @@ internal fun ShortsScreen(
                 )
                 ShortActionLabeled(
                     icon = VzIcons.Comment,
-                    label = if (VzAuth.isLoggedIn && com.vztechcore.vztune.ui.components.text.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
+                    label = if (VzAuth.isLoggedIn && com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
                 ) {
                     showComments = true
                 }
@@ -626,174 +630,5 @@ internal fun ShortsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ShortsProgressBar(player: ExoPlayer, videoId: String, modifier: Modifier = Modifier) {
-    var progress by remember(videoId) { mutableFloatStateOf(0f) }
-    var preview by remember(videoId) { mutableStateOf<Float?>(null) }
-    var duration by remember(videoId) { mutableLongStateOf(0L) }
-    var canSeek by remember(videoId) { mutableStateOf(false) }
-    LaunchedEffect(player, videoId) {
-        while (true) {
-            duration = player.duration.coerceAtLeast(0L)
-            canSeek = duration > 0L && player.isCurrentMediaItemSeekable &&
-                player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-            if (preview == null) progress = if (duration > 0L)
-                (player.currentPosition.toDouble() / duration).toFloat().coerceIn(0f, 1f) else 0f
-            delay(100)
-        }
-    }
-    val height by animateDpAsState(if (preview != null) 7.dp else 3.dp, tween(120), label = "shortSeekHeight")
-    val shown = preview ?: progress
-    Box(modifier.fillMaxWidth().height(42.dp)
-        .pointerInput(player, videoId, canSeek) {
-            if (!canSeek) return@pointerInput
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                if (size.width <= 0) return@awaitEachGesture
-                val media = player.currentMediaItem
-                fun fraction(x: Float) = (x / size.width.toFloat()).coerceIn(0f, 1f)
-                down.consume()
-                preview = fraction(down.position.x)
-                try {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.isConsumed || event.changes.count { it.pressed } > 1) break
-                        val target = fraction(change.position.x)
-                        change.consume()
-                        preview = target
-                        if (!change.pressed) {
-                            val d = player.duration
-                            if (d > 0L && player.currentMediaItem == media && player.isCurrentMediaItemSeekable &&
-                                player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
-                                player.seekTo((target.toDouble() * d).toLong().coerceIn(0L, (d - 1).coerceAtLeast(0L)))
-                                progress = target
-                            }
-                            break
-                        }
-                    }
-                } finally { preview = null }
-            }
-        }, contentAlignment = Alignment.BottomStart) {
-        Box(Modifier.fillMaxWidth().height(height).background(Color.White.copy(alpha = if (canSeek) .30f else .15f)))
-        if (shown > 0f) Box(Modifier.fillMaxWidth(shown).height(height).background(Color.White))
-        if (preview != null) {
-            val seconds = (shown.toDouble() * duration / 1000).toLong()
-            Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}",
-                Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = .72f)).padding(horizontal = 10.dp, vertical = 3.dp),
-                color = Color.White, style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
-@Composable
-private fun ShortActionLabeled(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable { onClick() }.padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, label, tint = Color.White, modifier = Modifier.size(28.dp))
-        if (label.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun QualityModeRow(mode: String, title: String, subtitle: String, current: String, onSelect: (String) -> Unit, onDone: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onSelect(mode); onDone() }.padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(
-            selected = current == mode,
-            onClick = { onSelect(mode); onDone() },
-            colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF60A5FA), unselectedColor = Color.White.copy(alpha = 0.5f)),
-        )
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
-        }
-    }
-}
-
-@Composable
-private fun DescStatColumn(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
-    }
-}
-
-private fun shortAgo(text: String?): String {
-    val t = text?.trim().orEmpty()
-    if (t.isBlank()) return "—"
-    return t.removePrefix("há ")
-        .replace(" horas", " h").replace(" hora", " h")
-        .replace(" minutos", " min").replace(" minuto", " min")
-        .replace(" dias", " d").replace(" dia", " d")
-        .replace(" semanas", " sem").replace(" semana", " sem")
-        .replace(" meses", " mês").replace(" mês", " mês")
-        .replace(" anos", " a").replace(" ano", " a")
-}
-
-@Composable
-private fun ShortDescriptionText(text: String) {
-    // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
-    // URL marinho + sheet, email/nick azul claro copia, telefone verde copia WhatsApp.
-    VzDescriptionText(text = text)
-}
-
-
-@Composable
-private fun ShortsCircleButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(40.dp).clip(CircleShape).clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(21.dp))
-    }
-}
-
-@Composable
-private fun ShortAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(46.dp).clip(CircleShape).clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, label, tint = Color.White, modifier = Modifier.size(28.dp))
-    }
-}
-
-@Composable
-private fun DescStatRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.width(180.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = Color.White, fontWeight = FontWeight.Medium)
-    }
-}
-
-private fun formatPlainCount(n: Long?): String {
-    if (n == null || n <= 0L) return "—"
-    return String.format("%,d", n).replace(',', '.')
-}
-
-@Composable
-private fun rememberHashtagText(text: String): AnnotatedString = remember(text) {
-    buildAnnotatedString {
-        var last = 0
-        Regex("#[A-Za-z0-9_À-ÿ]+").findAll(text).forEach { m ->
-            if (m.range.first > last) append(text.substring(last, m.range.first))
-            withStyle(SpanStyle(color = HashtagBlue)) { append(m.value) }
-            last = m.range.last + 1
-        }
-        if (last < text.length) append(text.substring(last))
     }
 }

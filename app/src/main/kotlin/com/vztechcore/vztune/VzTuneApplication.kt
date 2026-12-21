@@ -7,7 +7,7 @@ package com.vztechcore.vztune
 
 import android.app.Application
 import com.vztechcore.vztune.data.player.PlaybackRecorder
-import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.auth.VzAuth
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -20,6 +20,6 @@ class VzTuneApplication : Application() {
         super.onCreate()
         playbackRecorder.start()
         VzAuth.init(this)
-        com.vztechcore.vztune.ui.components.text.AccountRepo.init(this)
+        com.vztechcore.vztune.data.auth.AccountRepo.init(this)
     }
 }

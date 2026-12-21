@@ -78,7 +78,7 @@ private data class ActiveTrackMenu(
 
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
-    com.vztechcore.vztune.ui.components.text.VzYouTubeActions()
+    com.vztechcore.vztune.ui.components.auth.VzYouTubeActions()
     val navController = rememberNavController()
     fun openLibraryShort(track: Track, items: List<Track>) {
         val feed = (items.ifEmpty { listOf(track) }).distinctBy { it.id }

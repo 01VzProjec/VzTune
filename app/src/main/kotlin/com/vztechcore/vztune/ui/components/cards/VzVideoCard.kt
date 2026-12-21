@@ -39,7 +39,7 @@ import com.vztechcore.vztune.ui.components.player.MediaThumbnail
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
-import com.vztechcore.vztune.ui.icons.media.Artist
+import com.vztechcore.vztune.ui.icons.media.ArtistIcon
 import com.vztechcore.vztune.ui.icons.player.PlayArrow
 
 /**
@@ -107,7 +107,7 @@ fun VzVideoCard(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = VzIcons.Artist,
+                                    imageVector = VzIcons.ArtistIcon,
                                     contentDescription = null,
                                     tint = Color.White.copy(alpha = 0.5f),
                                     modifier = Modifier.size(11.dp),

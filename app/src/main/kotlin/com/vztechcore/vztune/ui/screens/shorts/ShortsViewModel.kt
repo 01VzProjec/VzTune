@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.vztechcore.vztune.ui.screens.shorts
 
 import android.content.Context
@@ -6,11 +10,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vztechcore.vztune.data.youtube.YouTubeRepository
-import com.vztechcore.vztune.ui.components.text.ShortReplyBatch
-import com.vztechcore.vztune.ui.components.text.ShortAuthorProfile
-import com.vztechcore.vztune.ui.components.text.VzComment
-import com.vztechcore.vztune.ui.components.text.AccountRepo
-import com.vztechcore.vztune.ui.components.text.AccountResult
+import com.vztechcore.vztune.ui.components.comments.ShortReplyBatch
+import com.vztechcore.vztune.ui.components.comments.ShortAuthorProfile
+import com.vztechcore.vztune.ui.components.comments.VzComment
+import com.vztechcore.vztune.data.auth.AccountRepo
+import com.vztechcore.vztune.data.auth.AccountResult
 import com.vztechcore.vztune.ui.components.feedback.VzInfoAction
 import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
 import com.vztechcore.vztune.ui.components.feedback.vzExtractHttpCode
@@ -564,7 +568,7 @@ class ShortsViewModel @Inject constructor(
             kotlinx.coroutines.delay(3_000L)
             if (_state.value.index != index) return@launch
             if (items.getOrNull(index)?.id != settledTrackId) return@launch
-            com.vztechcore.vztune.ui.components.text.AccountRepo.checkVideo(settledTrackId)
+            com.vztechcore.vztune.data.auth.AccountRepo.checkVideo(settledTrackId)
         }
         if (currentVideoId != track.id) {
             recordedLibraryShort = null

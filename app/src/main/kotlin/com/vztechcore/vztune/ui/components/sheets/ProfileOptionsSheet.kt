@@ -45,7 +45,7 @@ import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Share
 import com.vztechcore.vztune.ui.icons.actions.Person
-import com.vztechcore.vztune.ui.icons.media.Artist
+import com.vztechcore.vztune.ui.icons.media.ArtistIcon
 import com.vztechcore.vztune.ui.icons.media.Groups
 
 private val ProfileSheetColor = Color(0xFF121829)
@@ -228,7 +228,7 @@ private fun FoundProfileRow(profile: Artist, onClick: () -> Unit) {
                 )
             } else {
                 Icon(
-                    imageVector = if (profile.source == Source.YOUTUBE) VzIcons.Person else VzIcons.Artist,
+                    imageVector = if (profile.source == Source.YOUTUBE) VzIcons.Person else VzIcons.ArtistIcon,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.size(24.dp),

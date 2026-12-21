@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.vztechcore.vztune.ui.components.sheets
 
 import android.content.Intent
@@ -49,7 +53,7 @@ import com.vztechcore.vztune.ui.icons.actions.FavoriteOutline
 import com.vztechcore.vztune.ui.icons.actions.Person
 import com.vztechcore.vztune.ui.icons.actions.PlayNext
 import com.vztechcore.vztune.ui.icons.actions.Share
-import com.vztechcore.vztune.ui.icons.media.Artist
+import com.vztechcore.vztune.ui.icons.media.ArtistIcon
 import com.vztechcore.vztune.ui.icons.media.Download
 import com.vztechcore.vztune.ui.icons.media.DownloadDone
 import com.vztechcore.vztune.ui.screens.medialist.MediaListUiState
@@ -240,7 +244,7 @@ fun MediaListOptionsSheet(
             // 5. Ir para a pagina do canal / artista
             if (!state.isLocal && (!ownerName.isNullOrBlank() || !state.artistId.isNullOrBlank())) {
                 MediaListSheetRow(
-                    icon = if (isYouTubePlaylist) VzIcons.Person else VzIcons.Artist,
+                    icon = if (isYouTubePlaylist) VzIcons.Person else VzIcons.ArtistIcon,
                     label = if (isYouTubePlaylist) "Ir para a página do canal" else "Ir para a página do artista",
                     subtitle = ownerName ?: state.subtitle,
                     onClick = { onDismiss(); onOpenChannel() },

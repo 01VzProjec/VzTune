@@ -6,9 +6,11 @@
 // Joins artist catalog tracks with exact video-ID matches in local and active-account playlists.
 package com.vztechcore.vztune.ui.screens.artist
 
+import com.vztechcore.vztune.ui.components.badges.ArtistPlatform
+
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.prefs.models.LocalPlaylist
-import com.vztechcore.vztune.ui.components.text.AccountState
+import com.vztechcore.vztune.data.auth.AccountState
 
 data class ArtistLibraryUsage(val track: Track, val locations: List<ArtistLibraryLocation>)
 data class ArtistLibraryLocation(

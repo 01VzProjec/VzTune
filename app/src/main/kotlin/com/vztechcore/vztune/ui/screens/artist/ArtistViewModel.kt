@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 // Loads artist data, builds the shuffle queue, and observes saved track memberships.
 package com.vztechcore.vztune.ui.screens.artist
 
@@ -18,7 +22,7 @@ import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
 import com.vztechcore.vztune.data.music.MusicRepository
 import com.vztechcore.vztune.ui.navigation.Routes
 import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
-import com.vztechcore.vztune.ui.components.text.AccountRepo
+import com.vztechcore.vztune.data.auth.AccountRepo
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map

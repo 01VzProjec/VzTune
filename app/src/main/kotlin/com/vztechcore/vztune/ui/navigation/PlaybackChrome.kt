@@ -39,7 +39,6 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.player.PlaybackState
 import com.vztechcore.vztune.ui.components.feedback.DownloadStartedBanner
 import com.vztechcore.vztune.ui.components.layout.AppBottomBar
-import com.vztechcore.vztune.ui.components.player.CompactMiniPlayerBar
 import com.vztechcore.vztune.ui.components.player.MiniPlayerBar
 import com.vztechcore.vztune.ui.screens.main.MiniPlayerViewModel
 
@@ -120,7 +119,8 @@ fun BoxScope.PlaybackChrome(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            CompactMiniPlayerBar(
+                            MiniPlayerBar(
+                                compact = true,
                                 track = track,
                                 isPlaying = playback.isPlaying,
                                 isLoading = playback.isLoading,

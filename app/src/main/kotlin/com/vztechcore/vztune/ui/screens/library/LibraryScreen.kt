@@ -5,6 +5,8 @@
 
 package com.vztechcore.vztune.ui.screens.library
 
+import com.vztechcore.vztune.ui.components.sheets.PlaylistDetailsSheet
+
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

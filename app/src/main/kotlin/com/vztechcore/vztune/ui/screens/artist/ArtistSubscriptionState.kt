@@ -8,8 +8,8 @@ package com.vztechcore.vztune.ui.screens.artist
 
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.vztechcore.vztune.ui.components.text.AccountRepo
-import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.data.auth.AccountRepo
+import com.vztechcore.vztune.ui.components.auth.VzAuth
 import kotlinx.coroutines.CancellationException
 
 /** State exposed to the header; null is distinct from a confirmed unsubscribe. */

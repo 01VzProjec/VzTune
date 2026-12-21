@@ -6,6 +6,9 @@
 // Shows verified likes and playlist memberships in a read-only, scrolling bottom sheet.
 package com.vztechcore.vztune.ui.screens.artist
 
+import com.vztechcore.vztune.ui.components.badges.ArtistPlatform
+import com.vztechcore.vztune.ui.components.badges.PlatformBadge
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn

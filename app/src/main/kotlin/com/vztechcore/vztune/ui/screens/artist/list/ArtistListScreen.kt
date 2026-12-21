@@ -46,7 +46,7 @@ import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
 import com.vztechcore.vztune.ui.components.feedback.VzLoading
 import com.vztechcore.vztune.ui.components.player.playbackOf
-import com.vztechcore.vztune.ui.screens.medialist.MediaListVideoCard
+import com.vztechcore.vztune.ui.components.medialist.MediaListVideoCard
 
 /** How many items before the end the next page starts loading. */
 private const val LOAD_MORE_THRESHOLD = 5

@@ -5,6 +5,12 @@
 
 package com.vztechcore.vztune.ui.components.text
 
+import com.vztechcore.vztune.ui.components.auth.CommonCountryCodes
+import com.vztechcore.vztune.ui.components.auth.CountryCallingCode
+import com.vztechcore.vztune.ui.components.auth.fullInternationalNumber
+import com.vztechcore.vztune.ui.components.auth.guessCountryForPhone
+import com.vztechcore.vztune.ui.components.auth.whatsappDigits
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager

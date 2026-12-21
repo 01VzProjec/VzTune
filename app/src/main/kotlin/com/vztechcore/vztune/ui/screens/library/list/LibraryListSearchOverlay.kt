@@ -40,7 +40,7 @@ import com.vztechcore.vztune.ui.components.AppCredits
 import com.vztechcore.vztune.ui.components.cards.ArtistCircleCard
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
 import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
-import com.vztechcore.vztune.ui.components.layout.VzSearchInputBar
+import com.vztechcore.vztune.ui.components.search.SearchBar
 
 @Composable
 internal fun LibraryListSearchOverlay(
@@ -73,7 +73,7 @@ internal fun LibraryListSearchOverlay(
     Box(Modifier.fillMaxSize().background(Color(0xFF0A0F1E))) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
 
-            VzSearchInputBar(
+            SearchBar(
                 query = query,
                 onQueryChange = { query = it },
                 onClose = onClose,

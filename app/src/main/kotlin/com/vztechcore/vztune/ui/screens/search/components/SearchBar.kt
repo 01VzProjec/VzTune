@@ -72,12 +72,13 @@ fun SearchBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val pillShape = RoundedCornerShape(50)
+            val inputColor = Color(0xFF222225)
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
                     .clip(pillShape)
-                    .background(Color(0xFF222225)),
+                    .background(inputColor),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onHome) { Icon(VzIcons.ArrowBack, "Voltar à Home", tint = Color.White) }
@@ -113,7 +114,7 @@ fun SearchBar(
                     IconButton(onClick = onVoice) { Icon(SearchMicrophone, "Pesquisar por voz", tint = Color.White) }
                 }
             }
-            IconButton(onClick = onSing) { Icon(SearchWaveform, "Encontrar música cantando", tint = Color.White) }
+            IconButton(onClick = onSing, modifier = Modifier.padding(start = 8.dp).background(inputColor, pillShape)) { Icon(SearchWaveform, "Encontrar música cantando", tint = Color.White) }
         }
         if (showFilters) {
             Spacer(Modifier.height(12.dp))

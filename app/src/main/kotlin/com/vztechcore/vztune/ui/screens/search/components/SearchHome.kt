@@ -3,8 +3,17 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.vztechcore.vztune.ui.screens.search.components
 
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.vztechcore.vztune.ui.icons.actions.Delete
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +75,20 @@ fun SearchHome(
     onVisitFollow: (SearchProfileVisit) -> Unit = {},
     followsVisit: (SearchProfileVisit) -> kotlinx.coroutines.flow.Flow<Boolean> = { kotlinx.coroutines.flow.flowOf(false) },
 ) {
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        ModalBottomSheet(onDismissRequest = { confirmClear = false }, containerColor = Color(0xFF121829), contentColor = Color.White) {
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text("Apagar histórico de pesquisa?", style = MaterialTheme.typography.titleLarge)
+                Text("Isso remove as pesquisas e os perfis visitados do histórico.")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { confirmClear = false }) { Text("Cancelar", color = Color.White) }
+                    TextButton(onClick = { confirmClear = false; onClearHistory() }) { Text("Apagar", color = Color(0xFF93C5FD)) }
+                }
+            }
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 200.dp),
@@ -95,16 +118,9 @@ fun SearchHome(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) { SectionTitle("Histórico de pesquisa", horizontalPadding = 0) }
-                    Text(
-                        text = "Limpar tudo",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFFFBBF24),
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onClearHistory() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
+                    IconButton(onClick = { confirmClear = true }) {
+                        Icon(VzIcons.Delete, "Apagar histórico de pesquisa", tint = Color.White.copy(alpha = 0.85f))
+                    }
                 }
             }
             items(history, key = { "h_$it" }) { q ->
@@ -120,9 +136,12 @@ fun SearchHome(
             SearchVisitRow(visit, { onOpenVisit(visit) }, { onVisitPlay(visit, it) }, { onVisitFollow(visit) }, followsVisit)
         }
         if (related.isNotEmpty()) {
-            item(key = "related") { SectionTitle("Talvez você também goste") }
+            item(key = "related") {
+                Spacer(Modifier.height(20.dp))
+                SectionTitle("Talvez você também goste")
+            }
             items(related, key = { "related:$it" }) { query ->
-                Text(query, Modifier.fillMaxWidth().clickable { onPickQuery(query) }.padding(horizontal = 16.dp, vertical = 12.dp), color = Color.White)
+                HistoryRow(query, onPick = { onPickQuery(query) }, onRemove = null)
             }
         }
         item(key = "credits") { AppCredits() }
@@ -189,7 +208,7 @@ private fun RecentTrackCard(track: Track, onClick: () -> Unit) {
 private fun HistoryRow(
     query: String,
     onPick: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
 ) {
     Row(
         Modifier
@@ -213,7 +232,7 @@ private fun HistoryRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+        if (onRemove != null) IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
             Icon(
                 imageVector = VzIcons.Close,
                 contentDescription = "Remover",

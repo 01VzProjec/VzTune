@@ -1,6 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.vztechcore.vztune.ui.screens.search
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.vztechcore.vztune.ui.icons.actions.Close
+import com.vztechcore.vztune.ui.components.cards.VzTrackRow
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -36,8 +48,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -132,9 +142,11 @@ private class AudioCapture(private val context: Context) {
         else dictation(text)
     }
     var pending by remember { mutableStateOf<String?>(null) }
+    var grantedForAutoStart by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         phase = if (it) Capture.IDLE else Capture.ERROR
-        message = if (it) "Microfone liberado. Toque novamente." else "Permissão negada. Você pode liberar o microfone nas configurações do app."
+        if (it && !singing) grantedForAutoStart = true
+        message = if (it && singing) "Microfone liberado. Segure para cantar." else if (it) "" else "Permissão negada. Você pode liberar o microfone nas configurações do app."
     }
     fun start(): Boolean {
         if (phase in setOf(Capture.LISTENING, Capture.FINALIZING, Capture.SEARCHING)) return false
@@ -147,6 +159,10 @@ private class AudioCapture(private val context: Context) {
             else accept(text)
         }, { phase = Capture.ERROR; message = it }, { if (!holding) phase = Capture.FINALIZING })
         return true
+    }
+    LaunchedEffect(Unit) { if (!singing) start() }
+    LaunchedEffect(grantedForAutoStart) {
+        if (grantedForAutoStart) { grantedForAutoStart = false; start() }
     }
     fun release() {
         holding = false
@@ -178,26 +194,12 @@ private class AudioCapture(private val context: Context) {
         message = if (result.isEmpty()) "Não achei uma faixa. Tente cantar outro trecho com palavras." else ""
         phrase = null
     }
-    val body: @Composable () -> Unit = {
-        LazyColumn(Modifier.fillMaxWidth().then(if (singing) Modifier.fillMaxHeight() else Modifier.heightIn(max = 380.dp)),
-            contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (singing) "Encontrar música" else "Pesquisar por voz", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onDismiss) { Text("Fechar") }
-                }
-                Text(when (phase) {
-                    Capture.LISTENING -> if (elapsed >= 3 && singing) "Mais um pouco…" else "Escutando…"
-                    Capture.FINALIZING -> "Quase lá…"
-                    Capture.SEARCHING -> "Procurando…"
-                    Capture.RESULTS -> "Melhor candidato"
-                    Capture.ERROR -> message
-                    Capture.IDLE -> message.ifBlank { if (singing) "Segure, cante um trecho com palavras e solte para buscar." else "Toque no microfone e fale o que quer pesquisar." }
-                }, color = Color.LightGray)
-            }
-            item {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val bottom = singing && !holding && phase in setOf(Capture.FINALIZING, Capture.SEARCHING, Capture.RESULTS)
+    val control: @Composable () -> Unit = {
                 val color = if (phase == Capture.LISTENING) Color(0xFF60A5FA) else Color(0xFFBFDBFE)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 112.dp), contentAlignment = Alignment.Center) {
+                    if (!singing && phase == Capture.LISTENING) ListeningRings()
                     if (singing) Box(Modifier.size(76.dp).clip(CircleShape).background(color)
                         .semantics { role = Role.Button; contentDescription = "Cantar um trecho"; onClick {
                             if (phase == Capture.LISTENING) release() else start(); true
@@ -210,36 +212,86 @@ private class AudioCapture(private val context: Context) {
                         Icon(SearchMicrophone, "Microfone", tint = Color(0xFF102347), modifier = Modifier.size(32.dp))
                     }
                 }
-            }
-            matches.firstOrNull()?.let { track -> item(key = "top") { AudioCandidate(track, onPlay, onSave) } }
-            if (matches.size > 1) item { Text("Outras possibilidades", style = MaterialTheme.typography.titleMedium) }
-            items(matches.drop(1), key = { it.id }) { track ->
-                Row(Modifier.fillMaxWidth().clickable { onPlay(track) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SearchSourceMark(track.source)
-                    Text("${track.title} · ${track.artist}", Modifier.padding(start = 10.dp))
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState,
+        containerColor = Color(0xFF121829), contentColor = Color.White) {
+        BoxWithConstraints(Modifier.fillMaxWidth().then(if (singing) Modifier.fillMaxHeight(0.86f) else Modifier)) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (singing) "Encontrar música" else "Pesquisar por voz", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    if (singing) IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar") }
                 }
+                Text(when (phase) {
+                    Capture.LISTENING -> if (elapsed >= 3 && singing) "Mais um pouco…" else "Escutando…"
+                    Capture.FINALIZING -> "Quase lá…"
+                    Capture.SEARCHING -> "Procurando…"
+                    Capture.RESULTS -> "Melhor candidato"
+                    Capture.ERROR -> message
+                    Capture.IDLE -> message.ifBlank { if (singing) "Segure, cante um trecho com palavras e solte para buscar." else "Toque no microfone e fale o que quer pesquisar." }
+                }, color = Color.LightGray)
+                if (singing) {
+                    if (bottom) {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            matches.firstOrNull()?.let { track -> item(key = "top") { AudioCandidate(track, onPlay, onSave) } }
+                            if (matches.size > 1) item { Text("Outras possibilidades", style = MaterialTheme.typography.titleMedium) }
+                            items(matches.drop(1).take(3), key = { it.id }) { track ->
+                                Column {
+                                    VzTrackRow(track = track, onClick = { onPlay(track) }, onMoreClick = { onSave(track) })
+                                    Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        SearchSourceMark(track.source)
+                                        Text(if (track.source == Source.YOUTUBE) "YouTube" else "YT Music", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                        control()
+                    } else {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { control() }
+                    }
+                } else control()
             }
         }
     }
-    if (singing) Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFF101014), contentColor = Color.White) { body() }
-    } else ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF17171D), contentColor = Color.White) { body() }
+}
+
+@Composable private fun ListeningRings() {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(durationMillis = 1400, easing = LinearEasing))
+        }
+    }
+    Canvas(Modifier.size(112.dp)) {
+        for (offset in listOf(0f, 0.5f)) {
+            val fraction = (progress.value + offset) % 1f
+            drawCircle(Color(0xFF93C5FD).copy(alpha = (1f - fraction) * 0.8f),
+                radius = (39f + fraction * 15f).dp.toPx(), style = Stroke(width = 2.dp.toPx()))
+        }
+    }
 }
 
 @Composable private fun AudioCandidate(track: Track, onPlay: (Track) -> Unit, onSave: (Track) -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF28282D)).padding(14.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF1E2640)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (track.channelAvatarUrl != null) AsyncImage(track.channelAvatarUrl, null, Modifier.size(38.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             else SearchSourceMark(track.source)
             Text(track.artist, style = MaterialTheme.typography.titleSmall)
         }
-        AsyncImage(track.thumbnailUrl, null, Modifier.fillMaxWidth().aspectRatio(if (track.source == Source.YOUTUBE) 16f/9f else 1f)
-            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF34343A)), contentScale = ContentScale.Crop)
-        Text(track.title, style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AsyncImage(track.thumbnailUrl, null, Modifier.size(64.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0xFF121829)), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f)) {
+                Text(track.title, style = MaterialTheme.typography.titleMedium)
+                track.album?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onPlay(track) }) { Icon(Icons.Filled.PlayArrow, null); Text("Tocar") }
-            OutlinedButton(onClick = { onSave(track) }) { Icon(VzIcons.PlaylistAdd, null); Text("Salvar") }
+            Button(onClick = { onSave(track) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1E40AF))) { Icon(VzIcons.PlaylistAdd, null); Text("Salvar") }
         }
     }
 }

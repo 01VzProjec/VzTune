@@ -348,6 +348,18 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                             isYouTubeChannel = event.isYouTubeChannel,
                                         )
                                     )
+                                    is SearchViewModel.NavigationEvent.OpenShort -> {
+                                        if (navController.currentDestination?.hasRoute<Routes.Search>() == true) {
+                                            navController.navigate(Routes.Shorts(
+                                                feedKey = ShortsFeed.put(listOf(event.track)),
+                                                startIndex = 0,
+                                                channelId = event.channelId,
+                                                channelName = event.channelName,
+                                                channelAvatarUrl = event.avatarUrl,
+                                                channelHandle = event.handle,
+                                            )) { launchSingleTop = true }
+                                        }
+                                    }
                                     is SearchViewModel.NavigationEvent.OpenAlbum -> navController.navigate(
                                         Routes.MediaList(
                                             id = event.id,

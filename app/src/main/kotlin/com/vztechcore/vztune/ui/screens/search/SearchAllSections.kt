@@ -5,8 +5,7 @@
 
 package com.vztechcore.vztune.ui.screens.search
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import com.vztechcore.vztune.ui.components.text.MarqueeText
 import com.vztechcore.vztune.ui.components.search.SearchVisitRow
 import com.vztechcore.vztune.ui.components.sheets.SearchAudioSheet
 
@@ -123,14 +122,11 @@ fun SearchYouTubePlaylistCard(
         }
         Spacer(modifier = Modifier.height(8.dp))
         if (square) {
-            Text(
+            MarqueeText(
                 text = hit.playlist.title,
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
             )
         } else if (onMore == null) {
             Text(
@@ -251,9 +247,8 @@ internal fun SearchPlaylistMosaic(hits: List<SearchHit.PlaylistHit>, onHitClick:
                             contentScale = ContentScale.Fit)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onHitClick(hit) }) {
-                                Text(playlist.title, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    color = Color.White, style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1, softWrap = false)
+                                MarqueeText(playlist.title, Modifier.fillMaxWidth(),
+                                    color = Color.White, style = MaterialTheme.typography.titleSmall)
                                 Text("Playlist", color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall)
                             }
                         }

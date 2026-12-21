@@ -61,6 +61,13 @@ class SearchViewModel @Inject constructor(
 ) : ViewModel() {
 
     sealed interface NavigationEvent {
+        data class OpenShort(
+            val track: Track,
+            val channelId: String,
+            val channelName: String,
+            val avatarUrl: String?,
+            val handle: String?,
+        ) : NavigationEvent
         data class OpenPlaylist(
             val id: String, val title: String, val owner: String?,
             val thumbnailUrl: String?, val mosaic: List<String>,
@@ -340,7 +347,22 @@ class SearchViewModel @Inject constructor(
         when (hit) {
             is SearchHit.SongHit -> playRadio(hit.track)
             is SearchHit.VideoHit -> playRadio(hit.track)
-            is SearchHit.ShortHit -> playRadio(hit.track)
+            is SearchHit.ShortHit -> {
+                val track = hit.track
+                val queryAtClick = _uiState.value.query
+                viewModelScope.launch {
+                    val channel = musicRepository.getChannelForVideo(track.id)
+                    if (_uiState.value.query != queryAtClick) return@launch
+                    _navigationEvent.emit(NavigationEvent.OpenShort(
+                        track = track,
+                        channelId = channel?.channelId.orEmpty(),
+                        channelName = channel?.channelName?.takeIf { it.isNotBlank() } ?: track.artist,
+                        avatarUrl = channel?.avatarUrl ?: track.channelAvatarUrl,
+                        handle = channel?.channelUrl?.substringBefore('?')?.trimEnd('/')
+                            ?.substringAfterLast('/')?.takeIf { it.startsWith("@") },
+                    ))
+                }
+            }
             is SearchHit.PlaylistHit -> {
                 viewModelScope.launch {
                     _navigationEvent.emit(

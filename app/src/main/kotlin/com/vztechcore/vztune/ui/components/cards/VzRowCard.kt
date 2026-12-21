@@ -5,8 +5,7 @@
 
 package com.vztechcore.vztune.ui.components.cards
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import com.vztechcore.vztune.ui.components.text.MarqueeText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,8 +65,8 @@ fun VzRowCard(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             if (scrollTitle) {
-                Text(text = title, modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, softWrap = false)
+                MarqueeText(text = title, modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleSmall, color = Color.White)
             } else {
                 Text(text = title, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

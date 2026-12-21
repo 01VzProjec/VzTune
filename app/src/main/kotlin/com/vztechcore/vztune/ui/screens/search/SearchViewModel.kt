@@ -255,6 +255,7 @@ class SearchViewModel @Inject constructor(
         if (query.isEmpty()) return
         _uiState.update { it.copy(isFocused = false) }
         visits.recordQuery(query)
+        loadSearchExtras(query)
         viewModelScope.launch { historyStore.add(query) }
         filterCache.clear()
         prefetchJob?.cancel()
@@ -265,6 +266,7 @@ class SearchViewModel @Inject constructor(
 
     fun onRefresh() {
         if (_uiState.value.query.isBlank()) return
+        loadSearchExtras(_uiState.value.query.trim())
         filterCache.clear()
         prefetchJob?.cancel()
         val selected = _uiState.value.selectedFilter
@@ -458,6 +460,77 @@ class SearchViewModel @Inject constructor(
             // Rádio infinito: startRadio() faz a fila crescer sozinha quando está acabando.
             playerController.startRadio(seed, queue)
         }
+    }
+
+    private var extrasJob: Job? = null
+
+    private fun loadSearchExtras(query: String) {
+        extrasJob?.cancel()
+        _uiState.update { it.copy(extrasQuery = query, extrasLoading = true,
+            accounts = emptyList(), shorts = emptyList(), featured = null) }
+        extrasJob = viewModelScope.launch {
+            supervisorScope {
+                val channels = async { searchOr(emptyList()) { youTubeRepository.searchChannels(query, 30) } }
+                val artists = async { searchOr(emptyList()) { ytMusicRepository.searchArtists(query) } }
+                val shorts = async {
+                    val found = linkedMapOf<String, SearchHit.ShortHit>()
+                    val key = "search-v2"
+                    for (page in 0 until 5) {
+                        val result = searchOr(null) {
+                            youTubeRepository.searchShorts(query, page != 0, pageSize = 60, searchId = key)
+                        } ?: break
+                        result.items.forEach { found.putIfAbsent(it.track.id, it) }
+                        if (!result.hasMore || found.size >= 60) break
+                    }
+                    found.values.take(60)
+                }
+                val accounts = channels.await().map { SearchHit.ArtistHit(it) }
+                val candidates = (artists.await().map { SearchHit.ArtistHit(it) } + accounts)
+                    .distinctBy { it.artist.source to it.artist.id }
+                val target = normalizedProfileName(query)
+                val exact = candidates.firstOrNull { target.isNotEmpty() && normalizedProfileName(it.artist.name) == target }
+                val near = if (exact == null && target.length >= 5) candidates.filter {
+                    oneProfileEdit(target, normalizedProfileName(it.artist.name))
+                }.singleOrNull() else null
+                val featured = (exact ?: near)?.let { hit -> searchOr(null) { loadFeaturedProfile(hit) } }
+                val shortHits = shorts.await()
+                _uiState.update {
+                    if (it.query.trim() != query || it.extrasQuery != query) it else
+                        it.copy(extrasLoading = false, accounts = accounts, shorts = shortHits, featured = featured)
+                }
+            }
+        }
+    }
+
+    private suspend fun loadFeaturedProfile(hit: SearchHit.ArtistHit): SearchFeaturedProfile? {
+        val a = hit.artist
+        if (a.source == Source.YOUTUBE) {
+            val channel = youTubeRepository.browseChannel(a.id) ?: return null
+            val videos = channel.videos.distinctBy { it.id }.take(20)
+            if (videos.isEmpty()) return null
+            return SearchFeaturedProfile(hit,
+                SearchProfileVisit(a.id, channel.channelName ?: a.name, channel.avatarUrl ?: a.thumbnailUrl,
+                    true, channel.subscriberCount),
+                channel.channelHandle, channel.videoCountText, videos.map { SearchHit.VideoHit(it) })
+        }
+        val artist = ytMusicRepository.browseArtist(a.id)
+        val songs = artist.topSongs.distinctBy { it.id }.take(21)
+        if (songs.isEmpty()) return null
+        return SearchFeaturedProfile(hit,
+            SearchProfileVisit(a.id, a.name, artist.thumbnailUrl ?: a.thumbnailUrl, false, artist.subscribers),
+            null, null, songs.map { SearchHit.SongHit(it) }, artist.subscriptionChannelId)
+    }
+
+    private fun normalizedProfileName(value: String): String =
+        java.text.Normalizer.normalize(value.lowercase(), java.text.Normalizer.Form.NFD)
+            .filter { it.isLetterOrDigit() }
+
+    private fun oneProfileEdit(a: String, b: String): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        if (a.length == b.length) return a.indices.count { a[it] != b[it] } == 1
+        val (shorter, longer) = if (a.length < b.length) a to b else b to a
+        val first = shorter.indices.firstOrNull { shorter[it] != longer[it] } ?: shorter.length
+        return shorter == longer.removeRange(first, first + 1)
     }
 
     private fun runSearch(query: String, filter: SearchFilter, isRefresh: Boolean, loadMore: Boolean) {

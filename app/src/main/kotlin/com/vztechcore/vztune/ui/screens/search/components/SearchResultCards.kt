@@ -8,6 +8,7 @@ package com.vztechcore.vztune.ui.screens.search.components
 // Unificacao: SwipeableRow, RowCard e VideoResultCard duplicados foram para components/rows e components/cards.
 // Aqui so ficou a lista + o mapeamento SearchHit -> card. Sem logica duplicada.
 
+import com.vztechcore.vztune.core.domain.music.Source
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -58,8 +59,13 @@ fun SearchResultsContent(
     onAddToQueueClick: (Track) -> Unit = {},
     onTrackMoreClick: (Track) -> Unit,
     modifier: Modifier = Modifier,
+    forceCompact: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
+    middle: (@Composable () -> Unit)? = null,
+    middleIndex: Int = 0,
+    profileRow: (@Composable (SearchHit.ArtistHit) -> Unit)? = null,
 ) {
-    val isVideoMode = hits.all { it is SearchHit.VideoHit } && hits.isNotEmpty()
+    val isVideoMode = !forceCompact && hits.all { it is SearchHit.VideoHit } && hits.isNotEmpty()
     val lazyListState = rememberLazyListState()
 
     LaunchedEffect(lazyListState) {
@@ -82,8 +88,13 @@ fun SearchResultsContent(
             contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp, start = if (isVideoMode) 12.dp else 0.dp, end = if (isVideoMode) 12.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(if (isVideoMode) 20.dp else 0.dp),
         ) {
-            itemsIndexed(hits, key = { _, item -> item.stableKey }) { _, hit ->
-                if (isVideoMode && hit is SearchHit.VideoHit) {
+            if (header != null) item(key = "search_v2_header") { header() }
+            if (middle != null && middleIndex == 0) item(key = "search_v2_middle") { middle() }
+            itemsIndexed(hits, key = { _, item -> item.stableKey }) { index, hit ->
+                if (middle != null && index == middleIndex && index > 0) middle()
+                if (hit is SearchHit.ArtistHit && profileRow != null) {
+                    profileRow(hit)
+                } else if (isVideoMode && hit is SearchHit.VideoHit) {
                     VideoResultCard(
                         hit = hit,
                         onClick = { onHitClick(hit) },
@@ -108,6 +119,9 @@ fun SearchResultsContent(
                 }
             }
 
+            if (middle != null && middleIndex > 0 && middleIndex >= hits.size) {
+                item(key = "search_v2_middle_end") { middle() }
+            }
             if (isLoadingMore) {
                 item(key = "loading_more") {
                     Box(
@@ -132,6 +146,7 @@ fun SearchResultCard(
     onMoreClick: () -> Unit,
     onPlayNextClick: (Track) -> Unit,
     onAddToQueueClick: (Track) -> Unit = {},
+    showArtistMenu: Boolean = false,
 ) {
     val nowPlaying = LocalNowPlaying.current
 
@@ -202,8 +217,9 @@ fun SearchResultCard(
         }
         is SearchHit.ArtistHit -> VzRowCard(
             imageUrl = hit.artist.thumbnailUrl, shape = ThumbnailShape.CIRCLE, title = hit.artist.name,
-            subtitle = { Text("Artista", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f)) },
-            durationLabel = null, isPlaying = false, isPaused = false, onClick = onClick, onMoreClick = onMoreClick, showMoreButton = false,
+            subtitle = { Text(if (hit.artist.source == Source.YOUTUBE) "Canal" else "Artista", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f)) },
+            durationLabel = null, isPlaying = false, isPaused = false, onClick = onClick, onMoreClick = onMoreClick,
+            showMoreButton = showArtistMenu && hit.artist.source != Source.YOUTUBE,
         )
         is SearchHit.AlbumHit -> {
             val artist = hit.album.artist.takeIf { it.isNotBlank() }
@@ -262,6 +278,7 @@ fun ShortsGridContent(
     onHitClick: (SearchHit) -> Unit,
     onTrackMoreClick: (Track) -> Unit,
     modifier: Modifier = Modifier,
+    columns: Int = 2,
 ) {
     val gridState = rememberLazyGridState()
     LaunchedEffect(gridState) {
@@ -277,7 +294,7 @@ fun ShortsGridContent(
         modifier = modifier.fillMaxWidth(),
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(columns),
             state = gridState,
             contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp, start = 12.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -53,6 +53,8 @@ fun SearchBar(
     onHome: () -> Unit = {},
     onVoice: () -> Unit = {},
     onSing: () -> Unit = {},
+    extraTab: String? = null,
+    onExtraTab: (String) -> Unit = {},
 ) {
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(query, selection = TextRange(query.length)))
@@ -118,20 +120,29 @@ fun SearchBar(
         }
         if (showFilters) {
             Spacer(Modifier.height(12.dp))
-            FilterChipRow(selected = selectedFilter, onSelect = onFilterSelect)
+            FilterChipRow(selectedFilter, onFilterSelect, extraTab, onExtraTab)
         }
     }
 }
 
 @Composable
-private fun FilterChipRow(selected: SearchFilter, onSelect: (SearchFilter) -> Unit) {
+private fun FilterChipRow(
+    selected: SearchFilter, onSelect: (SearchFilter) -> Unit,
+    extraTab: String?, onExtraTab: (String) -> Unit,
+) {
+    val tabs = listOf(
+        SearchFilter.ALL.label to SearchFilter.ALL, SearchFilter.SONGS.label to SearchFilter.SONGS,
+        SearchFilter.ALBUMS.label to SearchFilter.ALBUMS, SearchFilter.ARTISTS.label to SearchFilter.ARTISTS,
+        SearchFilter.PLAYLISTS.label to SearchFilter.PLAYLISTS, "Contas" to null,
+        SearchFilter.VIDEOS.label to SearchFilter.VIDEOS, "Shorts" to null,
+    )
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(SearchFilter.entries.toList(), key = { it.name }) { filter ->
-            val isSelected = filter == selected
+        items(tabs, key = { it.first }) { (label, filter) ->
+            val isSelected = if (extraTab != null) label == extraTab else filter == selected
             val bg = if (isSelected) Color.White else Color.White.copy(alpha = 0.08f)
             val fg = if (isSelected) Color.Black else Color.White.copy(alpha = 0.75f)
-            Box(Modifier.clip(RoundedCornerShape(50)).background(bg).clickable { onSelect(filter) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(filter.label, style = MaterialTheme.typography.labelMedium, color = fg, fontWeight = FontWeight.Bold)
+            Box(Modifier.clip(RoundedCornerShape(50)).background(bg).clickable { if (filter != null) onSelect(filter) else onExtraTab(label) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = fg, fontWeight = FontWeight.Bold)
             }
         }
     }

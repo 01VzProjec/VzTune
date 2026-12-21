@@ -30,6 +30,11 @@ data class SearchUiState(
     val hasMore: Boolean = false,
     val isBuildingQueue: Boolean = false,
     val errorMessage: String? = null,
+    val extrasQuery: String = "",
+    val extrasLoading: Boolean = false,
+    val accounts: List<SearchHit.ArtistHit> = emptyList(),
+    val shorts: List<SearchHit.ShortHit> = emptyList(),
+    val featured: SearchFeaturedProfile? = null,
 ) {
     val isEmptyResult: Boolean
         get() = hasSearched && !isLoading && errorMessage == null &&
@@ -42,3 +47,12 @@ data class SearchUiState(
     val showSuggestionsState: Boolean
         get() = !hasSearched && query.isNotBlank() && !isLoading
 }
+
+data class SearchFeaturedProfile(
+    val hit: SearchHit.ArtistHit,
+    val visit: SearchProfileVisit,
+    val handle: String?,
+    val total: String?,
+    val recent: List<SearchHit>,
+    val subscriptionChannelId: String? = null,
+)

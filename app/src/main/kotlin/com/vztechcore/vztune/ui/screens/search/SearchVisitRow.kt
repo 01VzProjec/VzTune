@@ -38,12 +38,15 @@ import kotlinx.coroutines.flow.Flow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun SearchVisitRow(visit: SearchProfileVisit, onOpen: () -> Unit, onPlay: (Boolean) -> Unit,
-    onFollow: () -> Unit, follows: (SearchProfileVisit) -> Flow<Boolean>) {
+    onFollow: () -> Unit, follows: (SearchProfileVisit) -> Flow<Boolean>,
+    renderRow: (@Composable (openMenu: () -> Unit) -> Unit)? = null,
+) {
     val context = LocalContext.current
     var menu by remember(visit.key) { mutableStateOf(false) }
     var confirm by remember(visit.key) { mutableStateOf(false) }
     var showLogin by remember(visit.key) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+    if (renderRow != null) renderRow { menu = true }
+    else Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF303037)), contentAlignment = Alignment.Center) {
             if (visit.avatar != null) AsyncImage(visit.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

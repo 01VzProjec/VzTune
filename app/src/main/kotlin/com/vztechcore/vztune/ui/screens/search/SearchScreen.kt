@@ -5,6 +5,35 @@
 
 package com.vztechcore.vztune.ui.screens.search
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.lerp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vztechcore.vztune.ui.components.feedback.rememberDominantColor
+import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.actions.ChevronRight
+import com.vztechcore.vztune.ui.screens.artist.ArtistSubscribeButton
+import com.vztechcore.vztune.ui.screens.artist.ArtistUiState
+import com.vztechcore.vztune.ui.screens.artist.rememberArtistSubscription
+import com.vztechcore.vztune.ui.screens.search.components.SearchResultCard
+import com.vztechcore.vztune.ui.screens.search.components.ShortResultCard
+import com.vztechcore.vztune.ui.screens.search.components.ShortsGridContent
+import com.vztechcore.vztune.ui.screens.search.components.VideoResultCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -118,6 +147,11 @@ fun SearchScreen(
             },
         )
     }
+    var extraTab by remember(state.query) { mutableStateOf<String?>(null) }
+    val extrasCurrent = state.extrasQuery == state.query.trim()
+    val featured = state.featured.takeIf { extrasCurrent }
+    val shortHits = if (extrasCurrent) state.shorts else emptyList()
+    val accountHits = if (extrasCurrent) state.accounts else emptyList()
     var playlistFilter by remember { mutableStateOf(PlaylistFilterType.ALL) }
     var selectedTrackForMenu by remember { mutableStateOf<Track?>(null) }
 
@@ -194,14 +228,16 @@ fun SearchScreen(
             onFocusChanged = onFocusChanged,
             onSubmit = onSubmit,
             selectedFilter = state.selectedFilter,
-            onFilterSelect = onFilterSelect,
+            onFilterSelect = { extraTab = null; onFilterSelect(it) },
+            extraTab = extraTab,
+            onExtraTab = { extraTab = it },
             showFilters = state.hasSearched,
             onHome = { focus.clearFocus(); onHome() },
             onVoice = { focus.clearFocus(); audioMode = false },
             onSing = { focus.clearFocus(); audioMode = true },
         )
 
-        if (state.hasSearched && !state.showHomeState && !state.showSuggestionsState && state.selectedFilter == SearchFilter.PLAYLISTS) {
+        if (state.hasSearched && !state.showHomeState && !state.showSuggestionsState && extraTab == null && state.selectedFilter == SearchFilter.PLAYLISTS) {
             SearchPlaylistFilterTab(
                 selected = playlistFilter,
                 onSelect = { playlistFilter = it }
@@ -241,14 +277,90 @@ fun SearchScreen(
                 },
                 onPickSong = { track -> onHitClick(SearchHit.SongHit(track)) },
             )
+            extraTab != null && state.extrasLoading -> SearchLoadingState(video = false)
+            extraTab == "Contas" -> {
+                if (accountHits.isEmpty()) SearchNoResultsState(query = state.query)
+                else SearchResultsContent(accountHits, false, state.isRefreshing, onRefresh, {},
+                    onHitClick, onPlayNextClick, onTrackMoreClick = { selectedTrackForMenu = it })
+            }
+            extraTab == "Shorts" -> {
+                if (shortHits.isEmpty()) SearchNoResultsState(query = state.query)
+                else ShortsGridContent(shortHits.take(60), false, state.isRefreshing, onRefresh, {},
+                    onHitClick, onTrackMoreClick = { selectedTrackForMenu = it }, columns = 3)
+            }
             state.isLoading -> SearchLoadingState(video = state.selectedFilter == SearchFilter.VIDEOS)
             state.errorMessage != null -> SearchErrorState(
                 message = state.errorMessage,
                 onRetry = onSubmit,
             )
-            state.isEmptyResult || (state.selectedFilter == SearchFilter.PLAYLISTS && displayedHits.isEmpty()) -> SearchNoResultsState(query = state.query)
+            state.selectedFilter == SearchFilter.ALL && featured != null -> {
+                val playlists = displayedHits.filterIsInstance<SearchHit.PlaylistHit>().take(20)
+                val ordered = remember(displayedHits, featured) {
+                    val seed = featured.recent.first().stableKey
+                    val remaining = displayedHits.filter { it.stableKey != seed && it !is SearchHit.ShortHit }
+                    val songs = remaining.filterIsInstance<SearchHit.SongHit>().iterator()
+                    val videos = remaining.filterIsInstance<SearchHit.VideoHit>().iterator()
+                    val tracks = buildList<SearchHit> {
+                        while (songs.hasNext() || videos.hasNext()) {
+                            if (songs.hasNext()) add(songs.next())
+                            if (videos.hasNext()) add(videos.next())
+                        }
+                    }
+                    val other = remaining.filterNot { it is SearchHit.SongHit || it is SearchHit.VideoHit }
+                    val tail = tracks.drop(10).chunked(3)
+                    tracks.take(10) + buildList {
+                        for (i in 0 until maxOf(tail.size, other.size)) {
+                            tail.getOrNull(i)?.let { addAll(it) }
+                            other.getOrNull(i)?.let { add(it) }
+                        }
+                    }
+                }
+                SearchResultsContent(
+                    ordered, state.isLoadingMore, state.isRefreshing, onRefresh, onLoadMore,
+                    onHitClick, onPlayNextClick, onAddToQueueClick,
+                    onTrackMoreClick = { selectedTrackForMenu = it }, forceCompact = true,
+                    header = {
+                        SearchFeaturedSection(featured, onHitClick, onPlayNextClick, onAddToQueueClick,
+                            { selectedTrackForMenu = it }, onVisitFollow, followsVisit)
+                        if (playlists.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Playlists", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                IconButton(onClick = { onFilterSelect(SearchFilter.PLAYLISTS) }) {
+                                    Icon(VzIcons.ChevronRight, "Ver todas as playlists")
+                                }
+                            }
+                            LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                items(playlists, key = { it.stableKey }) { hit ->
+                                    SearchYouTubePlaylistCard(hit, { onHitClick(hit) }, Modifier.width(164.dp), square = true)
+                                }
+                            }
+                        }
+                    },
+                    middleIndex = minOf(10, ordered.count { it is SearchHit.SongHit || it is SearchHit.VideoHit }),
+                    middle = if (shortHits.isEmpty()) null else {{
+                        Text("Shorts", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(shortHits.take(30), key = { it.stableKey }) { hit ->
+                                androidx.compose.foundation.layout.Box(Modifier.width(128.dp)) {
+                                    ShortResultCard(hit, { onHitClick(hit) }, { selectedTrackForMenu = hit.track })
+                                }
+                            }
+                        }
+                    }},
+                    profileRow = { SearchProfileResult(it, onHitClick, onVisitPlay, onVisitFollow, followsVisit) },
+                )
+            }
+            state.isEmptyResult || (state.selectedFilter == SearchFilter.PLAYLISTS && displayedHits.isEmpty()) ||
+                (state.selectedFilter == SearchFilter.ARTISTS && displayedHits.none {
+                    it is SearchHit.ArtistHit && it.artist.source != Source.YOUTUBE
+                }) -> SearchNoResultsState(query = state.query)
             else -> SearchResultsContent(
-                hits = displayedHits,
+                hits = if (state.selectedFilter == SearchFilter.ARTISTS) displayedHits.filterNot {
+                    it is SearchHit.ArtistHit && it.artist.source == Source.YOUTUBE
+                } else displayedHits,
+                profileRow = if (state.selectedFilter == SearchFilter.ALL || state.selectedFilter == SearchFilter.ARTISTS) {{ hit ->
+                    SearchProfileResult(hit, onHitClick, onVisitPlay, onVisitFollow, followsVisit)
+                }} else null,
                 isLoadingMore = state.isLoadingMore,
                 isRefreshing = state.isRefreshing,
                 onRefresh = onRefresh,
@@ -265,7 +377,8 @@ fun SearchScreen(
 fun SearchYouTubePlaylistCard(
     hit: SearchHit.PlaylistHit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    square: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -276,7 +389,7 @@ fun SearchYouTubePlaylistCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .aspectRatio(if (square) 1f else 16f / 9f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color.White.copy(alpha = 0.08f))
         ) {
@@ -305,4 +418,73 @@ fun SearchYouTubePlaylistCard(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+@Composable
+private fun SearchProfileResult(
+    hit: SearchHit.ArtistHit, onHitClick: (SearchHit) -> Unit,
+    onPlay: (SearchProfileVisit, Boolean) -> Unit, onFollow: (SearchProfileVisit) -> Unit,
+    follows: (SearchProfileVisit) -> kotlinx.coroutines.flow.Flow<Boolean>,
+) {
+    val a = hit.artist
+    val profile = SearchProfileVisit(a.id, a.name, a.thumbnailUrl, a.source == Source.YOUTUBE)
+    if (profile.channel) SearchResultCard(hit, { onHitClick(hit) }, {}, {})
+    else SearchVisitRow(profile, { onHitClick(hit) }, { onPlay(profile, it) }, { onFollow(profile) }, follows) { menu ->
+        SearchResultCard(hit, { onHitClick(hit) }, menu, {}, showArtistMenu = true)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SearchFeaturedSection(
+    featured: SearchFeaturedProfile, onHitClick: (SearchHit) -> Unit,
+    onNext: (Track) -> Unit, onQueue: (Track) -> Unit, onMore: (Track) -> Unit,
+    onFollow: (SearchProfileVisit) -> Unit,
+    follows: (SearchProfileVisit) -> kotlinx.coroutines.flow.Flow<Boolean>,
+) {
+    val profile = featured.visit
+    val following by remember(profile.key, follows) { follows(profile) }.collectAsStateWithLifecycle(initialValue = false)
+    val artistState = remember(profile.key, featured.subscriptionChannelId) {
+        ArtistUiState(artistId = profile.id, name = profile.name, subscriptionChannelId = featured.subscriptionChannelId)
+    }
+    val remote = rememberArtistSubscription(artistState)
+    var login by remember(profile.key) { mutableStateOf(false) }
+    val render: @Composable (SearchHit) -> Unit = { hit ->
+        when (hit) {
+            is SearchHit.VideoHit -> VideoResultCard(hit, { onHitClick(hit) }, { onMore(hit.track) })
+            is SearchHit.SongHit -> SearchResultCard(hit, { onHitClick(hit) }, { onMore(hit.track) }, onNext, onQueue)
+            else -> Unit
+        }
+    }
+    render(featured.recent.first())
+    val accent = rememberDominantColor(profile.avatar)
+    Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp))
+        .background(lerp(accent, Color.Black, 0.65f)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AsyncImage(profile.avatar, null, Modifier.size(56.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f)) {
+                Text(profile.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                featured.handle?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White) }
+                profile.subscribers?.let { Text(it, color = Color.White) }
+                featured.total?.let { Text(it, color = Color.White) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ArtistSubscribeButton(
+                vzSubscribed = following, ytSubscribed = remote.subscribed, hasAccount = remote.hasAccount,
+                checking = remote.checking, onRecheck = remote.retry, onVzToggle = { onFollow(profile) },
+                onYtClick = { remote.channelId?.let(VzAuth::openSubscribe) }, onNeedLogin = { login = true },
+                allowYouTube = remote.channelId != null,
+            )
+            OutlinedButton(onClick = { onHitClick(featured.hit) }) { Text("Ver canal", color = Color.White) }
+        }
+        Text(if (profile.channel) "Vídeos mais recentes" else "Músicas do artista",
+            color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+        val pages = featured.recent.chunked(if (profile.channel) 1 else 3)
+        val pager = rememberPagerState { pages.size }
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { page ->
+            Column(Modifier.fillMaxWidth()) { pages[page].forEach { render(it) } }
+        }
+    }
+    if (login) VzLoginExplainerSheet(onDismiss = { login = false })
 }

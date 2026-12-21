@@ -70,37 +70,51 @@ internal fun ArtistSubscribeButton(vzSubscribed: Boolean, ytSubscribed: Boolean?
         }
     }
     if (showMenu) {
-        ModalBottomSheet(onDismissRequest = { showMenu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-                Text("Inscrição", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                // The local action remains independent of the remote subscription.
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable { onVzToggle(); showMenu = false }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PlatformBadge(ArtistPlatform.VZTUBE)
+        ArtistSubscriptionSheet(
+            vzSubscribed, ytSubscribed, hasAccount, checking, onRecheck, onVzToggle,
+            onYtClick, onNeedLogin, onDismiss = { showMenu = false }, allowYouTube = allowYouTube,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ArtistSubscriptionSheet(
+    vzSubscribed: Boolean, ytSubscribed: Boolean?, hasAccount: Boolean, checking: Boolean,
+    onRecheck: () -> Unit, onVzToggle: () -> Unit, onYtClick: () -> Unit, onNeedLogin: () -> Unit,
+    onDismiss: () -> Unit, allowYouTube: Boolean = true, vzActionEnabled: Boolean = true,
+) {
+    val remote = ytSubscribed == true
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+            Text("Inscrição", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            // The local action remains independent of the remote subscription.
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).clickable(enabled = vzActionEnabled) { onVzToggle(); onDismiss() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                PlatformBadge(ArtistPlatform.VZTUBE)
+                Spacer(Modifier.width(10.dp))
+                Text(if (vzSubscribed) "Cancelar inscrição no VzTube" else "Inscreva-se no VzTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
+            if (allowYouTube) {
+                Spacer(Modifier.height(8.dp))
+                // Do not accidentally toggle a subscription when its status is unknown.
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable(enabled = !checking) {
+                        when {
+                            !hasAccount -> { onDismiss(); onNeedLogin() }
+                            ytSubscribed == null -> onRecheck()
+                            else -> { onDismiss(); onYtClick() }
+                        }
+                    }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlatformBadge(ArtistPlatform.YT_MUSIC)
                     Spacer(Modifier.width(10.dp))
-                    Text(if (vzSubscribed) "Cancelar inscrição no VzTube" else "Inscreva-se no VzTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                }
-                if (allowYouTube) {
-                    Spacer(Modifier.height(8.dp))
-                    // Do not accidentally toggle a subscription when its status is unknown.
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable(enabled = !checking) {
-                            when {
-                                !hasAccount -> { showMenu = false; onNeedLogin() }
-                                ytSubscribed == null -> onRecheck()
-                                else -> { showMenu = false; onYtClick() }
-                            }
-                        }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PlatformBadge(ArtistPlatform.YT_MUSIC)
-                        Spacer(Modifier.width(10.dp))
-                        Text(when {
-                            checking && ytSubscribed == null -> "Verificando no YT Music…"
-                            remote -> "Cancelar inscrição no YT Music"
-                            hasAccount && ytSubscribed == null -> "Verificar inscrição no YT Music"
-                            else -> "Inscreva-se no YT Music"
-                        }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    }
+                    Text(when {
+                        checking && ytSubscribed == null -> "Verificando no YT Music…"
+                        remote -> "Cancelar inscrição no YT Music"
+                        hasAccount && ytSubscribed == null -> "Verificar inscrição no YT Music"
+                        else -> "Inscreva-se no YT Music"
+                    }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

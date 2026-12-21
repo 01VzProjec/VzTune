@@ -1,27 +1,33 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.vztechcore.vztune.ui.screens.search
 
+import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
+import com.vztechcore.vztune.ui.components.sheets.StandardTrackOptionsLayout
+import com.vztechcore.vztune.ui.components.sheets.TopActionCard
+import com.vztechcore.vztune.ui.components.sheets.TrackSheetHeader
+import com.vztechcore.vztune.ui.components.text.VzAuth
+import com.vztechcore.vztune.ui.components.text.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.screens.artist.ArtistUiState
+import com.vztechcore.vztune.ui.screens.artist.ArtistSubscriptionSheet
+import com.vztechcore.vztune.ui.screens.artist.rememberArtistSubscription
+import com.vztechcore.vztune.ui.icons.actions.Share
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.media.Radio
-import com.vztechcore.vztune.ui.components.cards.ArtistCircleCard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +42,7 @@ import kotlinx.coroutines.flow.Flow
     val context = LocalContext.current
     var menu by remember(visit.key) { mutableStateOf(false) }
     var confirm by remember(visit.key) { mutableStateOf(false) }
+    var showLogin by remember(visit.key) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF303037)), contentAlignment = Alignment.Center) {
@@ -50,53 +57,62 @@ import kotlinx.coroutines.flow.Flow
         else IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.MoreVert, "Opções de ${visit.name}", tint = Color.White) }
     }
     if (menu || confirm) {
-        val following by remember(visit.key, follows) { follows(visit) }.collectAsStateWithLifecycle(initialValue = null as Boolean?)
-        val current = following
-        if (menu) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = Color(0xFF121829), contentColor = Color.White) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ArtistCircleCard(name = visit.name, imageUrl = visit.avatar, size = 104.dp, onClick = { menu = false; onOpen() })
-            }
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VisitAction("Aleatório", Icons.Filled.Shuffle, Modifier.weight(1f)) { menu = false; onPlay(false) }
-                VisitAction("Criar Mix", VzIcons.Radio, Modifier.weight(1f)) { menu = false; onPlay(true) }
-                VisitAction("Compartilhar", Icons.Filled.Share, Modifier.weight(1f)) {
-                    val host = if (visit.channel) "www.youtube.com" else "music.youtube.com"
-                    val path = if (visit.channel) "channel" else "browse"
-                    val link = Uri.Builder().scheme("https").authority(host).appendPath(path).appendPath(visit.id).build()
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${visit.name}\n$link")
-                    }, "Compartilhar perfil"))
+        val following by remember(visit.key, follows) { follows(visit) }
+            .collectAsStateWithLifecycle(initialValue = null as Boolean?)
+        val profileUrl = remember(visit.key) {
+            Uri.Builder().scheme("https").authority("music.youtube.com")
+                .appendPath("browse").appendPath(visit.id).build()
+        }
+        if (menu) StandardTrackOptionsLayout(onDismiss = { menu = false }) {
+            TrackSheetHeader(visit.name, visit.subscribers ?: "Artista", visit.avatar, CircleShape)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.White.copy(alpha = 0.08f))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TopActionCard(Icons.Filled.Shuffle, "Aleatório") { menu = false; onPlay(false) }
+                TopActionCard(VzIcons.Radio, "Criar Mix") { menu = false; onPlay(true) }
+                TopActionCard(VzIcons.Share, "Compartilhar") {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "${visit.name}\n$profileUrl")
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Compartilhar perfil"))
                     menu = false
                 }
             }
-            TextButton(onClick = { menu = false; confirm = true }, enabled = current != null, modifier = Modifier.padding(start = 12.dp)) {
-                Icon(if (current == true) SearchUnsubscribe else SearchSubscribe, null, tint = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Text(if (current == true) "Remover inscrição" else "Inscreva-se", color = Color.White)
-            }
-            Spacer(Modifier.navigationBarsPadding())
+            SheetOptionRow(
+                icon = if (following == true) SearchUnsubscribe else SearchSubscribe,
+                label = if (following == true) "Gerenciar inscrição" else "Inscreva-se",
+                subtitle = "VzTube ou YT Music",
+                onClick = { menu = false; confirm = true },
+            )
         }
-        if (confirm) ModalBottomSheet(onDismissRequest = { confirm = false }, containerColor = Color(0xFF121829), contentColor = Color.White) {
-            Column(Modifier.padding(20.dp).navigationBarsPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF303037)), contentAlignment = Alignment.Center) {
-                        if (visit.avatar != null) AsyncImage(visit.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Text(visit.name.take(1).uppercase(), color = Color.White)
+        if (confirm) {
+            val state = remember(visit.key, visit.name) { ArtistUiState(artistId = visit.id, name = visit.name) }
+            val remote = rememberArtistSubscription(state)
+            val channelId = remote.channelId
+            ArtistSubscriptionSheet(
+                vzSubscribed = following == true,
+                ytSubscribed = remote.subscribed,
+                hasAccount = remote.hasAccount && channelId != null,
+                checking = remote.checking,
+                onRecheck = remote.retry,
+                onVzToggle = onFollow,
+                onYtClick = { if (channelId != null) VzAuth.openSubscribe(channelId) },
+                onNeedLogin = {
+                    if (channelId != null) showLogin = true
+                    else try {
+                        // The history may only know the artist's browse ID, not a channel ID.
+                        context.startActivity(Intent(Intent.ACTION_VIEW, profileUrl))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        android.widget.Toast.makeText(context, "Não foi possível abrir o YT Music.", android.widget.Toast.LENGTH_SHORT).show()
                     }
-                    Text(visit.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text("Esta alteração vale no VzTune, não na sua conta do YouTube.", Modifier.padding(vertical = 12.dp))
-                Button(enabled = current != null, onClick = { confirm = false; onFollow() }) {
-                    Text(if (current == true) "Remover inscrição" else "Inscrever-se")
-                }
-            }
+                },
+                onDismiss = { confirm = false },
+                vzActionEnabled = following != null,
+            )
         }
     }
-}
-
-@Composable private fun VisitAction(label: String, icon: ImageVector, modifier: Modifier, action: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF33333C)).clickable(onClick = action).padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null); Spacer(Modifier.height(6.dp)); Text(label, style = MaterialTheme.typography.labelSmall)
-    }
+    if (showLogin) VzLoginExplainerSheet(onDismiss = { showLogin = false })
 }

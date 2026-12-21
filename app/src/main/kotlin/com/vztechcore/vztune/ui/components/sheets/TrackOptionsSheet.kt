@@ -190,29 +190,7 @@ fun TrackOptionsSheet(
         TrackCreditsSheet(track = track, onDismiss = { showCredits = false })
         return
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = SheetContainerColor,
-        contentColor = Color.White,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(vertical = 12.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.25f))
-            )
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-        ) {
+    StandardTrackOptionsLayout(onDismiss = onDismiss, sheetState = sheetState) {
             TrackSheetHeader(track = track)
 
             HorizontalDivider(
@@ -325,6 +303,40 @@ fun TrackOptionsSheet(
                     onTrackInfo(track)
                 },
             )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StandardTrackOptionsLayout(
+    onDismiss: () -> Unit,
+    sheetState: androidx.compose.material3.SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SheetContainerColor,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(vertical = 12.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.25f))
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
+            content()
         }
     }
 }
@@ -449,7 +461,13 @@ fun RemoveDownloadSheet(
 }
 
 @Composable
-private fun TrackSheetHeader(track: Track) {
+private fun TrackSheetHeader(track: Track) = TrackSheetHeader(track.title, track.artist, track.thumbnailUrl)
+
+@Composable
+internal fun TrackSheetHeader(
+    title: String, subtitle: String, imageUrl: String?,
+    imageShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp),
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -459,13 +477,13 @@ private fun TrackSheetHeader(track: Track) {
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(imageShape)
                 .background(Color.White.copy(alpha = 0.08f)),
         ) {
-            if (track.thumbnailUrl != null) {
+            if (imageUrl != null) {
                 AsyncImage(
-                    model = track.thumbnailUrl,
-                    contentDescription = track.title,
+                    model = imageUrl,
+                    contentDescription = title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -474,7 +492,7 @@ private fun TrackSheetHeader(track: Track) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = track.title,
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
@@ -483,7 +501,7 @@ private fun TrackSheetHeader(track: Track) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = track.artist,
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.6f),
                 maxLines = 1,
@@ -762,7 +780,7 @@ private fun shareTrack(context: Context, track: Track) {
 }
 
 @Composable
-private fun RowScope.TopActionCard(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, iconTint: Color = Color.White, onClick: () -> Unit) {
+internal fun RowScope.TopActionCard(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, iconTint: Color = Color.White, onClick: () -> Unit) {
     Column(Modifier.weight(1f).clickable { onClick() }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
             Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(26.dp))

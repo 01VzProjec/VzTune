@@ -502,6 +502,41 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    internal suspend fun completeMosaicPlaylist(hit: SearchHit.PlaylistHit): SearchHit.PlaylistHit {
+        val playlist = hit.playlist
+        if (playlist.source != Source.YOUTUBE) return hit
+        val details = searchOr(null as YouTubeRepository.YouTubePlaylistPage?) {
+            youTubeRepository.browseYouTubePlaylist(playlist.id)
+        } ?: return hit
+        return SearchHit.PlaylistHit(playlist.copy(
+            title = details.title?.takeIf { it.isNotBlank() } ?: playlist.title,
+            owner = details.owner?.takeIf { it.isNotBlank() } ?: playlist.owner,
+            thumbnailUrl = details.coverUrl?.takeIf { it.isNotBlank() } ?: playlist.thumbnailUrl,
+        ))
+    }
+
+    internal fun runMosaicPlaylistAction(
+        playlist: com.vztechcore.vztune.core.domain.music.Playlist,
+        next: Boolean = false,
+        save: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            val tracks = searchOr(emptyList<Track>()) {
+                if (playlist.source == Source.YOUTUBE) musicRepository.getYouTubePlaylistTracks(playlist.id)
+                else ytMusicRepository.browsePlaylist(playlist.id).tracks
+            }
+            if (tracks.isEmpty()) return@launch
+            when {
+                save -> localPlaylistsStore.addFirst(LocalPlaylist(
+                    id = playlist.id, name = playlist.title, coverPath = playlist.thumbnailUrl,
+                    tracks = tracks.map { StoredTrack.from(it) },
+                ))
+                next -> tracks.asReversed().forEach { playerController.addToQueueNext(it) }
+                else -> tracks.forEach { playerController.addToQueueEnd(it) }
+            }
+        }
+    }
+
     private suspend fun loadFeaturedProfile(hit: SearchHit.ArtistHit): SearchFeaturedProfile? {
         val a = hit.artist
         if (a.source == Source.YOUTUBE) {

@@ -58,8 +58,14 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
             val owner = textOf(r.optJSONObject("shortBylineText"))
                 ?: textOf(r.optJSONObject("longBylineText"))
                 ?: textOf(r.optJSONObject("ownerText")) ?: ""
-            val thumb = thumbnailOf(r.optJSONObject("thumbnail"))
+            val cover = r.optJSONObject("thumbnail")
+            val candidates = cover?.optJSONArray("thumbnails")
+            val thumb = (0 until (candidates?.length() ?: 0)).mapNotNull { candidates?.optJSONObject(it) }
+                .filter { it.optString("url").isNotBlank() }
+                .maxByOrNull { it.optInt("width").toLong() * it.optInt("height").coerceAtLeast(1) }
+                ?.optString("url") ?: thumbnailOf(cover)
             val countText = r.optString("videoCount").takeIf { it.isNotBlank() } ?: textOf(r.optJSONObject("videoCountText"))
+                ?: textOf(r.optJSONObject("videoCountShortText"))
             val count = countText?.filter { it.isDigit() }?.toIntOrNull()
             out += SearchHit.PlaylistHit(Playlist(id = pid, title = title, owner = owner.ifBlank { null }, thumbnailUrl = thumb, trackCount = count, source = Source.YOUTUBE))
         }

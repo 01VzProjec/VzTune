@@ -8,6 +8,14 @@ package com.vztechcore.vztune.ui.screens.search
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.Image
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextAlign
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.vztechcore.vztune.ui.components.cards.PlaylistOptionsSheet
+import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.actions.MoreVert
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.ui.res.painterResource
 import com.vztechcore.vztune.ui.components.text.VzSubscribeButton
@@ -362,17 +370,7 @@ fun SearchScreen(
                     },
                     middleIndex = if (ordered.size < 2) ordered.size else 1 + Math.floorMod(insertSeed, minOf(ordered.size - 1, 14)),
                     middle = if (featured != null || mosaic.isEmpty()) null else {{
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                            Text("Playlists para ${state.query}", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
-                            mosaic.chunked(2).forEach { row ->
-                                Row {
-                                    row.forEach { hit ->
-                                        SearchYouTubePlaylistCard(hit, { onHitClick(hit) }, Modifier.weight(1f), square = true, typeOnly = true)
-                                    }
-                                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
+                        SearchPlaylistMosaic(mosaic, onHitClick)
                     }},
                     profileRow = { SearchProfileResult(it, onHitClick, onVisitPlay, onVisitFollow, followsVisit) },
                 )
@@ -449,6 +447,104 @@ fun SearchYouTubePlaylistCard(
 }
 
 @Composable
+private fun SearchVerticalProfile(hit: SearchHit.ArtistHit, open: () -> Unit, more: (() -> Unit)?) {
+    val artist = hit.artist
+    val type = if (artist.source == Source.YOUTUBE) "Canal" else "Artista"
+    Box(Modifier.width(152.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(104.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center) {
+                if (artist.thumbnailUrl.isNullOrBlank()) Text(artist.name.take(1).uppercase(), color = Color.White)
+                else AsyncImage(artist.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(artist.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            listOfNotNull(type, artist.subscribers?.takeIf { it.isNotBlank() }).forEach { value ->
+                Text(value, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.68f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+        }
+        if (more != null) IconButton(onClick = more, modifier = Modifier.align(Alignment.TopEnd)) {
+            Icon(VzIcons.MoreVert, "Opções de ${artist.name}", tint = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun SearchPlaylistMosaic(hits: List<SearchHit.PlaylistHit>, onHitClick: (SearchHit) -> Unit) {
+    val model: SearchViewModel = hiltViewModel()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var menu by remember(hits) { mutableStateOf<com.vztechcore.vztune.core.domain.music.Playlist?>(null) }
+    if (hits.isEmpty()) return
+    val visibleHits = hits.map { hit ->
+        androidx.compose.runtime.key(hit.stableKey) {
+            val resolved by androidx.compose.runtime.produceState(hit, hit) {
+                value = model.completeMosaicPlaylist(hit)
+            }
+            resolved
+        }
+    }
+    val colors = mutableListOf<Color>()
+    for (hit in visibleHits) {
+        val cover = hit.playlist.thumbnailUrl ?: hit.playlist.mosaicThumbnails.firstOrNull()
+        colors += lerp(rememberDominantColor(cover), Color.Black, 0.55f)
+    }
+    if (colors.size == 1) colors += lerp(colors.first(), Color.Black, 0.25f)
+    Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(16.dp))
+        .background(Brush.linearGradient(colors)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Playlists", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Image(painterResource(com.vztechcore.vztune.R.drawable.app_icon), null,
+                Modifier.size(30.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+        }
+        visibleHits.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { hit ->
+                    val playlist = hit.playlist
+                    Column(Modifier.weight(1f)) {
+                        AsyncImage(playlist.thumbnailUrl ?: playlist.mosaicThumbnails.firstOrNull(), null,
+                            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                                .background(Color.Black.copy(alpha = 0.22f)).clickable { onHitClick(hit) },
+                            contentScale = ContentScale.Fit)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).clickable { onHitClick(hit) }) {
+                                Text(playlist.title, color = Color.White, style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("Playlist", color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall)
+                            }
+                            IconButton(onClick = { menu = playlist }) {
+                                Icon(VzIcons.MoreVert, "Opções de ${playlist.title}", tint = Color.White)
+                            }
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+    menu?.let { playlist ->
+        PlaylistOptionsSheet(playlist = playlist, onDismiss = { menu = null },
+            onPlayNext = { model.runMosaicPlaylistAction(it, next = true) },
+            onAddToQueue = { model.runMosaicPlaylistAction(it) },
+            onSaveToLibrary = { model.runMosaicPlaylistAction(it, save = true) },
+            onShare = { item ->
+                val host = if (item.source == Source.YOUTUBE) "www.youtube.com" else "music.youtube.com"
+                val id = item.id.removePrefix("YT:").removePrefix("VL")
+                val url = android.net.Uri.Builder().scheme("https").authority(host).path("playlist")
+                    .appendQueryParameter("list", id).build()
+                val action = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, "${item.title}\n$url")
+                }
+                context.startActivity(android.content.Intent.createChooser(action, "Compartilhar playlist"))
+            })
+    }
+}
+
+@Composable
 private fun SearchAllProfiles(
     profiles: List<SearchHit.ArtistHit>, onHitClick: (SearchHit) -> Unit,
     onPlay: (SearchProfileVisit, Boolean) -> Unit, onFollow: (SearchProfileVisit) -> Unit,
@@ -457,7 +553,14 @@ private fun SearchAllProfiles(
     if (profiles.isEmpty()) return
     LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
         items(profiles, key = { it.stableKey }) { hit ->
-            Box(Modifier.width(204.dp)) { SearchProfileResult(hit, onHitClick, onPlay, onFollow, follows) }
+            val artist = hit.artist
+            val isChannel = artist.source == Source.YOUTUBE
+            val visit = SearchProfileVisit(artist.id, artist.name, artist.thumbnailUrl, isChannel, artist.subscribers)
+            val open = { onHitClick(hit) }
+            if (isChannel) SearchVerticalProfile(hit, open, null)
+            else SearchVisitRow(visit, open, { onPlay(visit, it) }, { onFollow(visit) }, follows) { more ->
+                SearchVerticalProfile(hit, open, more)
+            }
         }
     }
 }

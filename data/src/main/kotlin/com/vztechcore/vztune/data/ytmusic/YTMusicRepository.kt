@@ -1,6 +1,8 @@
 // Exposes artist browse data and forwards optional audience and live-show fields.
 package com.vztechcore.vztune.data.ytmusic
 
+import com.vztechcore.vztune.data.youtube.resolveChannelVerifiedKind
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.ArtistListKind
@@ -75,6 +77,7 @@ class YTMusicRepository @Inject constructor(
         val monthlyListeners: String? = null,
         val subscriptionChannelId: String? = null,
         val livePerformances: List<Track> = emptyList(),
+        val verifiedKind: VerifiedKind = VerifiedKind.NONE,
     )
 
     /** One page of an artist "see all" list. Only the list matching the requested kind is filled. */
@@ -564,6 +567,8 @@ class YTMusicRepository @Inject constructor(
                 subscribers = parsed.subscribers,
                 monthlyListeners = parsed.monthlyListeners,
                 subscriptionChannelId = parsed.subscriptionChannelId,
+                verifiedKind = if (parsed.verifiedKind != VerifiedKind.NONE) parsed.verifiedKind
+                    else resolveChannelVerifiedKind(parsed.subscriptionChannelId ?: browseId),
                 livePerformances = parsed.livePerformances,
                 description = parsed.description,
                 topSongs = topSongs16,

@@ -4,6 +4,7 @@
  */
 package com.vztechcore.vztune.ui.screens.shorts
 
+import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
 import com.vztechcore.vztune.ui.icons.actions.BookmarkFilled
 import com.vztechcore.vztune.ui.icons.actions.PictureInPicture
 import androidx.lifecycle.Lifecycle
@@ -401,15 +402,18 @@ internal fun ShortsScreen(
                             }
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = state.channelHandle?.takeIf { it.isNotBlank() } ?: state.channelName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).clickable { onOpenChannel() },
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f, fill = false)) {
+                            Text(
+                                text = state.channelHandle?.takeIf { it.isNotBlank() } ?: state.channelName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).clickable { onOpenChannel() },
+                            )
+                            VerifiedBadge(state.verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
+                        }
                         Spacer(Modifier.width(10.dp))
                         VzSubscribeButton(
                             vzSubscribed = state.isFollowing,
@@ -632,7 +636,10 @@ internal fun ShortsScreen(
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(state.channelName, style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(state.channelName, style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            VerifiedBadge(state.verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
+                        }
                         val handle = state.channelHandle?.takeIf { it.isNotBlank() }
                         if (handle != null) {
                             Text(handle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1)

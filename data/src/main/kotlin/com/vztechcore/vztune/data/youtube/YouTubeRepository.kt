@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.data.youtube
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.net.Uri
 import android.util.Log
 import com.vztechcore.vztune.core.domain.music.Artist
@@ -214,6 +215,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val videoCountText: String? = null,
         val playlistsLabel: String? = null,
         val about: ChannelAboutInfo? = null,
+        val verifiedKind: VerifiedKind = VerifiedKind.NONE,
     )
 
     data class VideoPage(
@@ -1372,6 +1374,8 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
             YouTubePlaylistPage(title, ownerName, ownerId, cover, desc, collected.distinctBy { it.id })
         }.getOrNull()
     }
+suspend fun browseChannelVerifiedKind(channelId: String): VerifiedKind = resolveChannelVerifiedKind(channelId)
+
 suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext(Dispatchers.IO) {
 
 
@@ -1389,6 +1393,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
             if (uc != null) {
                 val homeJson = InnerTubeYouTube.browse(uc)
                 val homeParsed = YouTubeChannelParser.parseChannelPage(homeJson)
+                channelVerifiedKinds[uc] = homeParsed.verifiedKind
                 val channelName = homeParsed.channelName
                 var uulfCountText: String? = null
                 // ---- VIDEOS via UULF loop ----
@@ -1705,6 +1710,7 @@ if (channelName.isNotBlank()) {
                         playlists = playlists.distinctBy { it.id },
                         channelName = channelName.ifBlank { null },
                         channelHandle = YouTubeChannelParser.extractChannelHandle(homeJson),
+                        verifiedKind = homeParsed.verifiedKind,
                         avatarUrl = homeParsed.avatarUrl,
                         bannerUrl = (about.banners.lastOrNull()?.url ?: homeParsed.bannerUrl)?.let { YouTubeChannelParser.upscaleBanner(it) },
                         description = homeParsed.description,
@@ -2608,5 +2614,25 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
     private companion object {
         const val TAG = "VzTuneYT"
         const val MIN_SCORE = 60
+    }
+}
+
+private val channelVerifiedKinds = java.util.concurrent.ConcurrentHashMap<String, VerifiedKind>()
+private val channelVerificationMutex = kotlinx.coroutines.sync.Mutex()
+
+internal suspend fun resolveChannelVerifiedKind(channelId: String): VerifiedKind {
+    if (!Regex("UC[A-Za-z0-9_-]{22}").matches(channelId)) return VerifiedKind.NONE
+    channelVerifiedKinds[channelId]?.let { return it }
+    return channelVerificationMutex.withLock {
+        channelVerifiedKinds[channelId] ?: try {
+            withContext(Dispatchers.IO) {
+                YouTubeChannelParser.parseHeaderVerifiedKind(InnerTubeYouTube.browse(channelId))
+            }
+                .also { channelVerifiedKinds[channelId] = it }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            VerifiedKind.NONE
+        }
     }
 }

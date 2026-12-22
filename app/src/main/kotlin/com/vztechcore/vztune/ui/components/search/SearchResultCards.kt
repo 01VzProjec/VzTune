@@ -236,6 +236,7 @@ fun SearchResultCard(
         }
         is SearchHit.ArtistHit -> VzRowCard(
             imageUrl = hit.artist.thumbnailUrl, shape = ThumbnailShape.CIRCLE, title = hit.artist.name,
+            verifiedKind = hit.artist.verifiedKind,
             subtitle = { Text(if (hit.artist.source == Source.YOUTUBE) "Canal" else "Artista", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f)) },
             durationLabel = null, isPlaying = false, isPaused = false, onClick = onClick, onMoreClick = onMoreClick,
             showMoreButton = showArtistMenu && hit.artist.source != Source.YOUTUBE,

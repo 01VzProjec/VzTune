@@ -6,6 +6,7 @@
 // Holds screen state for artist and channel profiles; the new fields are artist-only.
 package com.vztechcore.vztune.ui.screens.artist
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.BrowseRef
@@ -73,6 +74,7 @@ data class ArtistUiState(
     val subscriptionChannelId: String? = null,
     val livePerformances: List<Track> = emptyList(),
     val libraryUsage: List<ArtistLibraryUsage> = emptyList(),
+    val verifiedKind: VerifiedKind = VerifiedKind.NONE,
 ) {
     /** Artistas do YT Music com o mesmo nome (mundo artista). */
     val foundArtists: List<Artist>

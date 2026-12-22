@@ -6,6 +6,7 @@
 // Renders artist shelves, the popular-tracks pager, and the saved-tracks destination.
 package com.vztechcore.vztune.ui.screens.artist
 
+import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
 import com.vztechcore.vztune.ui.components.headers.ArtistHeader
 import com.vztechcore.vztune.ui.components.headers.ChannelAboutSection
 
@@ -291,7 +292,10 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(text = state.name, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = state.name, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    VerifiedBadge(state.verifiedKind, 20.dp, Modifier.padding(start = 4.dp))
+                }
                 Spacer(Modifier.height(4.dp))
                 if (!handle.isNullOrBlank()) {
                     Text(text = handle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -431,15 +435,17 @@ internal fun RelatedArtistCard(
             placeholderRes = R.drawable.holder,
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = artist.name,
-            style = MaterialTheme.typography.titleSmall,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = artist.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+            VerifiedBadge(artist.verifiedKind, 14.dp, Modifier.padding(start = 4.dp))
+        }
         val listeners = artist.subscribers?.takeIf { it.isNotBlank() }
         if (!listeners.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))

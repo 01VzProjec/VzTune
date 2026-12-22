@@ -5,6 +5,8 @@
 
 package com.vztechcore.vztune.ui.components.cards
 
+import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.ui.components.text.MarqueeText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -58,13 +60,19 @@ fun VzRowCard(
     mosaic: List<String> = emptyList(),
     modifier: Modifier = Modifier,
     scrollTitle: Boolean = false,
+    verifiedKind: VerifiedKind = VerifiedKind.NONE,
 ) {
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onClick() }.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (mosaic.size >= 4) { Box(Modifier.size(52.dp)) { PlaylistMosaic(mosaic) } }
         else { MediaThumbnail(imageUrl = imageUrl, shape = shape, size = 52.dp, cornerRadius = 6.dp, isPlaying = isPlaying, isPaused = isPaused) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            if (scrollTitle) {
+            if (verifiedKind != VerifiedKind.NONE) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = title, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    VerifiedBadge(verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
+                }
+            } else if (scrollTitle) {
                 MarqueeText(text = title, modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleSmall, color = Color.White)
             } else {

@@ -295,7 +295,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             onOpenSettings = { navController.navigate(route.copy(settings = true)) },
                             onTrackInfoClick = { t -> openTrackMenu(t, context = TrackMenuContext.DEFAULT) },
                             onArtistClick = { artist ->
-                                navController.navigate(Routes.Artist(artist.id, artist.name, artist.thumbnailUrl, isYouTubeChannel = artist.isYouTubeChannel))
+                                navController.navigate(Routes.Artist(artist.id, artist.name, artist.thumbnailUrl, isYouTubeChannel = artist.isYouTubeChannel, verifiedKind = artist.verifiedKind))
                             },
                             onDownloadsHistoryClick = { navController.navigate(Routes.Downloads) },
                         )
@@ -346,6 +346,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                             name = event.name,
                                             thumbnailUrl = event.thumbnailUrl,
                                             isYouTubeChannel = event.isYouTubeChannel,
+                                            verifiedKind = event.verifiedKind,
                                         )
                                     )
                                     is SearchViewModel.NavigationEvent.OpenShort -> {
@@ -386,7 +387,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                 }
                             },
                             searchByLyrics = vm::searchLyrics,
-                            onOpenVisit = { navController.navigate(Routes.Artist(it.id, it.name, it.avatar, it.channel)) },
+                            onOpenVisit = { navController.navigate(Routes.Artist(it.id, it.name, it.avatar, it.channel, verifiedKind = it.verifiedKind)) },
                             onVisitPlay = vm::playVisit,
                             onVisitFollow = vm::followVisit,
                             followsVisit = vm::followsVisit,
@@ -488,10 +489,11 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         val vm: ArtistViewModel = hiltViewModel()
                         val state by vm.uiState.collectAsStateWithLifecycle()
                         val visit = entry.toRoute<Routes.Artist>()
-                        LaunchedEffect(entry, state.name, state.thumbnailUrl, state.subscribers) {
+                        LaunchedEffect(entry, state.name, state.thumbnailUrl, state.subscribers, state.verifiedKind) {
                             menuVm.recordProfileVisit(SearchProfileVisit(
                                 visit.id, state.name.ifBlank { visit.name }, state.thumbnailUrl ?: visit.thumbnailUrl,
                                 visit.isYouTubeChannel, state.subscribers,
+                                verifiedKind = if (visit.verifiedKind != com.vztechcore.vztune.core.domain.music.VerifiedKind.NONE) visit.verifiedKind else state.verifiedKind,
                             ))
                         }
                         ArtistScreen(
@@ -550,7 +552,7 @@ onShortClick = { t ->
                             onChannelScrollSaved = vm::onChannelScrollSaved,
                             onProfileClick = { profile ->
                                 navController.navigate(
-                                    Routes.Artist(profile.id, profile.name, profile.thumbnailUrl, isYouTubeChannel = profile.source == Source.YOUTUBE)
+                                    Routes.Artist(profile.id, profile.name, profile.thumbnailUrl, isYouTubeChannel = profile.source == Source.YOUTUBE, verifiedKind = profile.verifiedKind)
                                 ) { popUpTo<Routes.Artist> { inclusive = true } }
                             },
                         )

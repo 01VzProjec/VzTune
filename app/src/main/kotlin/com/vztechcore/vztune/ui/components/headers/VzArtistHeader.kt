@@ -6,6 +6,7 @@
 // Renders the artist hero, verified audience stats, subscriptions, and shuffle.
 package com.vztechcore.vztune.ui.components.headers
 
+import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
 import com.vztechcore.vztune.ui.screens.artist.ArtistSubscriptionUi
 import com.vztechcore.vztune.ui.screens.artist.ArtistUiState
 
@@ -146,21 +147,23 @@ fun ArtistHeader(
                     .align(Alignment.BottomStart)
                     .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
             ) {
-                Text(
-                    text = state.name,
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        letterSpacing = (-0.5).sp,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.45f),
-                            offset = Offset(0f, 3f),
-                            blurRadius = 12f,
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = state.name,
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            letterSpacing = (-0.5).sp,
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.45f),
+                                offset = Offset(0f, 3f),
+                                blurRadius = 12f,
+                            ),
                         ),
-                    ),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    VerifiedBadge(state.verifiedKind, 20.dp, Modifier.padding(start = 4.dp))
+                }
                 state.monthlyListeners?.let { listeners ->
                     Spacer(Modifier.height(6.dp))
                     Text(

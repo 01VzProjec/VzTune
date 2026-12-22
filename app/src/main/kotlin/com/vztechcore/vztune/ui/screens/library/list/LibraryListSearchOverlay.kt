@@ -105,6 +105,7 @@ internal fun LibraryListSearchOverlay(
                     items(filteredArtists, key = { it.id }) { artist ->
                         ArtistCircleCard(
                             name = artist.name,
+                            verifiedKind = artist.verifiedKind,
                             imageUrl = artist.thumbnailUrl,
                             onClick = { onArtistClick(artist) },
                             size = 150.dp,

@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.ui.navigation
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import kotlinx.serialization.Serializable
 
 object Routes {
@@ -28,6 +29,7 @@ object Routes {
         val isYouTubeChannel: Boolean = false,
         // Aba inicial do canal (0 Inicio, 1 Videos, 2 Playlists, 3 Shorts, 4 Sobre).
         val initialTab: Int = 0,
+        val verifiedKind: VerifiedKind = VerifiedKind.NONE,
     )
 
     /** "See all" list of an artist. [kind] is an ArtistListKind name. */

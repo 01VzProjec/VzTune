@@ -193,6 +193,7 @@ fun FoundProfilesSheet(
                                 items(relatedArtists, key = { it.source.name + "_" + it.id }) { related ->
                                     ArtistCircleCard(
                                         name = related.name,
+                                        verifiedKind = related.verifiedKind,
                                         imageUrl = related.thumbnailUrl,
                                         onClick = { onRelatedClick(related) },
                                         size = 96.dp,

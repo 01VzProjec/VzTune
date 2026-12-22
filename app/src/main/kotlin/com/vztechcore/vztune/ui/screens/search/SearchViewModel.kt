@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.ui.screens.search
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vztechcore.vztune.core.domain.music.Source
@@ -80,6 +81,7 @@ class SearchViewModel @Inject constructor(
         data class OpenArtist(
             val id: String, val name: String, val thumbnailUrl: String?,
             val isYouTubeChannel: Boolean = false,
+            val verifiedKind: VerifiedKind = VerifiedKind.NONE,
         ) : NavigationEvent
     }
 
@@ -222,7 +224,7 @@ class SearchViewModel @Inject constructor(
 
     fun followVisit(visit: SearchProfileVisit) {
         viewModelScope.launch {
-            followedArtists.toggle(FollowedArtist(visit.id, visit.name, visit.avatar, visit.channel, subscriberLabel = visit.subscribers))
+            followedArtists.toggle(FollowedArtist(visit.id, visit.name, visit.avatar, visit.channel, subscriberLabel = visit.subscribers, verifiedKind = visit.verifiedKind))
         }
     }
     fun followsVisit(visit: SearchProfileVisit) = followedArtists.isFollowing(visit.id)
@@ -397,6 +399,7 @@ class SearchViewModel @Inject constructor(
                             hit.artist.name,
                             hit.artist.thumbnailUrl,
                             isYouTubeChannel = hit.artist.source == Source.YOUTUBE,
+                            verifiedKind = hit.artist.verifiedKind,
                         )
                     )
                 }
@@ -710,13 +713,13 @@ class SearchViewModel @Inject constructor(
             val videos = channel.videos.distinctBy { it.id }.take(20)
                 return SearchFeaturedProfile(hit,
                 SearchProfileVisit(a.id, channel.channelName ?: a.name, channel.avatarUrl ?: a.thumbnailUrl,
-                    true, channel.subscriberCount),
+                    true, channel.subscriberCount, verifiedKind = a.verifiedKind),
                 channel.channelHandle, channel.videoCountText, videos.map { SearchHit.VideoHit(it) })
         }
         val artist = ytMusicRepository.browseArtist(a.id)
         val songs = artist.topSongs.distinctBy { it.id }.take(21)
         return SearchFeaturedProfile(hit,
-            SearchProfileVisit(a.id, a.name, artist.thumbnailUrl ?: a.thumbnailUrl, false, artist.subscribers),
+            SearchProfileVisit(a.id, a.name, artist.thumbnailUrl ?: a.thumbnailUrl, false, artist.subscribers, verifiedKind = a.verifiedKind),
             null, null, songs.map { SearchHit.SongHit(it) }, artist.subscriptionChannelId)
     }
 

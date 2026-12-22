@@ -5,6 +5,7 @@
 
 package com.vztechcore.vztune.ui.screens.search
 
+import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
 import com.vztechcore.vztune.ui.components.text.MarqueeText
 import com.vztechcore.vztune.ui.components.search.SearchVisitRow
 import com.vztechcore.vztune.ui.components.sheets.SearchAudioSheet
@@ -179,8 +180,11 @@ private fun SearchVerticalProfile(hit: SearchHit.ArtistHit, open: () -> Unit, mo
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Text(artist.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(artist.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+                VerifiedBadge(artist.verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
+            }
             listOfNotNull(type, artist.subscribers?.takeIf { it.isNotBlank() }).forEach { value ->
                 Text(value, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.68f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -276,7 +280,7 @@ internal fun SearchAllProfiles(
         items(profiles, key = { it.stableKey }) { hit ->
             val artist = hit.artist
             val isChannel = artist.source == Source.YOUTUBE
-            val visit = SearchProfileVisit(artist.id, artist.name, artist.thumbnailUrl, isChannel, artist.subscribers)
+            val visit = SearchProfileVisit(artist.id, artist.name, artist.thumbnailUrl, isChannel, artist.subscribers, verifiedKind = artist.verifiedKind)
             val open = { onHitClick(hit) }
             if (isChannel) SearchVerticalProfile(hit, open, null)
             else SearchVisitRow(visit, open, { onPlay(visit, it) }, { onFollow(visit) }, follows) { more ->
@@ -293,7 +297,7 @@ internal fun SearchProfileResult(
     follows: (SearchProfileVisit) -> kotlinx.coroutines.flow.Flow<Boolean>,
 ) {
     val a = hit.artist
-    val profile = SearchProfileVisit(a.id, a.name, a.thumbnailUrl, a.source == Source.YOUTUBE)
+    val profile = SearchProfileVisit(a.id, a.name, a.thumbnailUrl, a.source == Source.YOUTUBE, verifiedKind = a.verifiedKind)
     if (profile.channel) SearchResultCard(hit, { onHitClick(hit) }, {}, {})
     else SearchVisitRow(profile, { onHitClick(hit) }, { onPlay(profile, it) }, { onFollow(profile) }, follows) { menu ->
         SearchResultCard(hit, { onHitClick(hit) }, menu, {}, showArtistMenu = true)

@@ -5,6 +5,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.vztechcore.vztune.ui.components.search
 
+import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
 import com.vztechcore.vztune.ui.screens.search.SearchProfileVisit
 
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
@@ -64,7 +65,10 @@ import kotlinx.coroutines.flow.Flow
             )
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(visit.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(visit.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                VerifiedBadge(visit.verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
+            }
             Text(visit.subscribers ?: if (visit.channel) "Canal" else "Artista", color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
         if (visit.channel) Spacer(Modifier.size(48.dp))

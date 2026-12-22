@@ -52,6 +52,7 @@ class ArtistViewModel @Inject constructor(
             artistId = route.id,
             selectedChannelTab = route.initialTab,
             name = route.name,
+            verifiedKind = route.verifiedKind,
 thumbnailUrl = route.thumbnailUrl,
 isYouTubeChannel = route.isYouTubeChannel,
 initialTab = route.initialTab,
@@ -94,6 +95,7 @@ initialTab = route.initialTab,
                             isLoading = false, errorMessage = null,
                             name = channel.channelName ?: it.name,
                             channelHandle = channel.channelHandle ?: it.channelHandle,
+                            verifiedKind = channel.verifiedKind,
                             thumbnailUrl = channel.avatarUrl ?: it.thumbnailUrl,
                             subscribers = channel.subscriberCount ?: it.subscribers,
                             description = channel.description ?: it.description,
@@ -122,6 +124,7 @@ initialTab = route.initialTab,
             }
             // YT Music: SO InnerTube, nunca NewPipe
             val music = runCatching { ytMusicRepository.browseArtist(route.id) }.getOrNull()
+            if (music != null) _uiState.update { it.copy(verifiedKind = music.verifiedKind) }
             if (music != null && (music.topSongs.isNotEmpty() || music.albums.isNotEmpty() || music.singles.isNotEmpty() || music.videos.isNotEmpty())) {
                 _uiState.update {
                     it.copy(
@@ -191,7 +194,7 @@ initialTab = route.initialTab,
         val state = _uiState.value
         viewModelScope.launch {
             followedStore.toggle(FollowedArtist(state.artistId, state.name, state.thumbnailUrl,
-                isYouTubeChannel = state.isYouTubeChannel, handle = state.channelHandle, subscriberLabel = state.subscribers))
+                isYouTubeChannel = state.isYouTubeChannel, handle = state.channelHandle, subscriberLabel = state.subscribers, verifiedKind = state.verifiedKind))
         }
     }
 

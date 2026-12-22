@@ -1,6 +1,8 @@
 // Parses artist browse responses and preserves explicit listener and live-show metadata.
 package com.vztechcore.vztune.data.ytmusic
 
+import com.vztechcore.vztune.data.youtube.parseVerifiedKind
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.ArtistListKind
@@ -38,6 +40,7 @@ internal object YTMusicArtistParser {
         val monthlyListeners: String? = null,
         val subscriptionChannelId: String? = null,
         val livePerformances: List<Track> = emptyList(),
+        val verifiedKind: VerifiedKind = VerifiedKind.NONE,
     )
 
     /** One page of an artist "see all" list. Only the list matching the requested kind is filled. */
@@ -157,6 +160,7 @@ internal object YTMusicArtistParser {
             subscribers = subscribers,
             monthlyListeners = monthlyListeners,
             subscriptionChannelId = subscriptionChannelId,
+            verifiedKind = parseVerifiedKind(header?.optJSONArray("badges")),
             livePerformances = livePerformances.distinctBy { it.id },
             views = views,
             description = description,
@@ -405,6 +409,7 @@ internal object YTMusicArtistParser {
                         thumbnailUrl = YTMusicThumbnailUtils.thumbnailOf(renderer.optJSONObject("thumbnailRenderer")),
                         source = Source.YOUTUBE_MUSIC,
                         subscribers = formatRelatedListeners(YTMusicTextUtils.runsText(renderer.optJSONObject("subtitle"))),
+                        verifiedKind = parseVerifiedKind(renderer.optJSONArray("badges")),
                     )
                 )
             }
@@ -424,6 +429,7 @@ internal object YTMusicArtistParser {
                                 id = browseId,
                                 name = name,
                                 thumbnailUrl = YTMusicThumbnailUtils.thumbnailOf(it.optJSONObject("thumbnail")),
+                                verifiedKind = parseVerifiedKind(it.optJSONArray("badges")),
                                 source = Source.YOUTUBE_MUSIC
                             )
                         )

@@ -5,6 +5,7 @@
 
 package com.vztechcore.vztune.data.youtube
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
@@ -57,6 +58,7 @@ object YouTubeChannelParser {
         val videosContinuation: String?,
         val playlistsContinuation: String?,
         val shortsContinuation: String?,
+        val verifiedKind: VerifiedKind = VerifiedKind.NONE,
     )
 
     fun extractChannelHandle(json: JSONObject): String? {
@@ -139,6 +141,7 @@ object YouTubeChannelParser {
                 bannerUrl = header.third,
                 description = header.fourth,
                 subscriberCount = header.fifth,
+                verifiedKind = parseHeaderVerifiedKind(json),
                 videos = videos.distinctBy { it.id },
                 shorts = shorts.distinctBy { it.id },
                 playlists = playlists.distinctBy { it.id },
@@ -202,6 +205,7 @@ object YouTubeChannelParser {
             bannerUrl = header.third,
             description = header.fourth,
             subscriberCount = header.fifth,
+            verifiedKind = parseHeaderVerifiedKind(json),
             videos = videos.distinctBy { it.id },
             shorts = shorts.distinctBy { it.id },
             playlists = playlists.distinctBy { it.id },
@@ -255,6 +259,27 @@ object YouTubeChannelParser {
     }
 
 
+
+    internal fun parseHeaderVerifiedKind(json: JSONObject): VerifiedKind {
+        val header = json.optJSONObject("header") ?: return VerifiedKind.NONE
+        val renderers = listOfNotNull(
+            header.optJSONObject("c4TabbedHeaderRenderer"),
+            header.optJSONObject("pageHeaderRenderer"),
+            header.optJSONObject("channelHeaderRenderer"),
+        )
+        val badges = JSONArray()
+        fun append(array: JSONArray?) {
+            for (index in 0 until (array?.length() ?: 0)) badges.put(array?.opt(index))
+        }
+        for (renderer in renderers) {
+            append(renderer.optJSONArray("badges"))
+            append(renderer.optJSONArray("ownerBadges"))
+            val page = renderer.optJSONObject("content")?.optJSONObject("pageHeaderViewModel")
+            append(page?.optJSONArray("badges"))
+            append(page?.optJSONObject("title")?.optJSONObject("dynamicTextViewModel")?.optJSONArray("badges"))
+        }
+        return parseVerifiedKind(badges)
+    }
 
     private fun parseHeader(json: JSONObject): Quint<String, String?, String?, String?, String?> {
         val headers = mutableListOf<JSONObject>()
@@ -745,4 +770,20 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
             }
         }
     }
+}
+
+internal fun parseVerifiedKind(badges: JSONArray?): VerifiedKind {
+    var kind = VerifiedKind.NONE
+    for (index in 0 until (badges?.length() ?: 0)) {
+        val badge = badges?.optJSONObject(index) ?: continue
+        when (badge.optJSONObject("metadataBadgeRenderer")?.optString("style")) {
+            "BADGE_STYLE_TYPE_VERIFIED_ARTIST" -> return VerifiedKind.OFFICIAL_ARTIST
+            "BADGE_STYLE_TYPE_VERIFIED" -> kind = VerifiedKind.VERIFIED
+            else -> when (badge.optJSONObject("musicInlineBadgeRenderer")?.optJSONObject("icon")?.optString("iconType")) {
+                "OFFICIAL_ARTIST_BADGE" -> return VerifiedKind.OFFICIAL_ARTIST
+                else -> Unit
+            }
+        }
+    }
+    return kind
 }

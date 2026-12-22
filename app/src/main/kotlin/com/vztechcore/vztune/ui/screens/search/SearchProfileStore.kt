@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.vztechcore.vztune.ui.screens.search
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -11,7 +12,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class SearchProfileVisit(val id: String, val name: String, val avatar: String?, val channel: Boolean,
-    val subscribers: String? = null, val visitedAt: Long = 0L) {
+    val subscribers: String? = null, val visitedAt: Long = 0L,
+    val verifiedKind: VerifiedKind = VerifiedKind.NONE,
+) {
     val key get() = "$channel:$id"
 }
 
@@ -27,7 +30,8 @@ class SearchProfileStore @Inject constructor(@ApplicationContext context: Contex
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             SearchProfileVisit(item.optString("id"), item.optString("name"),
                 item.optString("avatar").takeIf { it.isNotBlank() }, item.optBoolean("channel"),
-                item.optString("subscribers").takeIf { it.isNotBlank() }, item.optLong("visitedAt"))
+                item.optString("subscribers").takeIf { it.isNotBlank() }, item.optLong("visitedAt"),
+                VerifiedKind.entries.firstOrNull { it.name == item.optString("verifiedKind") } ?: VerifiedKind.NONE)
         }
     }.getOrDefault(emptyList())
 
@@ -39,7 +43,7 @@ class SearchProfileStore @Inject constructor(@ApplicationContext context: Contex
         if (next == mutable.value) return
         val array = JSONArray()
         next.forEach { array.put(JSONObject().put("id", it.id).put("name", it.name).put("avatar", it.avatar)
-            .put("channel", it.channel).put("subscribers", it.subscribers).put("visitedAt", it.visitedAt)) }
+            .put("channel", it.channel).put("subscribers", it.subscribers).put("visitedAt", it.visitedAt).put("verifiedKind", it.verifiedKind.name)) }
         mutable.value = next
         prefs.edit().putString("visits", array.toString()).apply()
     }

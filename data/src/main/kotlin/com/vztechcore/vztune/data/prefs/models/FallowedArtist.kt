@@ -5,6 +5,7 @@
 
 package com.vztechcore.vztune.data.prefs.models
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -17,4 +18,5 @@ data class FollowedArtist(
     val isYouTubeChannel: Boolean = false,
     val handle: String? = null,
     val subscriberLabel: String? = null,
+    val verifiedKind: VerifiedKind = VerifiedKind.NONE,
 )

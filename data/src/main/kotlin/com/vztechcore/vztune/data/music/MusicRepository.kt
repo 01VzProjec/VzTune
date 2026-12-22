@@ -360,6 +360,8 @@ class MusicRepository @Inject constructor(
     // PART 6 - Facade unificada: ViewModels usam so MusicRepository, nao YouTubeRepository direto.
     suspend fun loadCommentAuthor(id: String) = youTubeRepository.loadCommentAuthor(id)
 
+    suspend fun browseChannelVerifiedKind(channelId: String) = youTubeRepository.browseChannelVerifiedKind(channelId)
+
     suspend fun browseChannel(channelIdOrHandle: String) = runCatching { youTubeRepository.browseChannel(channelIdOrHandle) }.getOrNull()
     suspend fun browseYouTubePlaylist(playlistId: String) = runCatching { youTubeRepository.browseYouTubePlaylist(playlistId) }.getOrNull()
     suspend fun getYouTubePlaylistTracks(playlistId: String): List<Track> = runCatching { youTubeRepository.getYouTubePlaylistTracks(playlistId) }.getOrDefault(emptyList())

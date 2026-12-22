@@ -5,6 +5,10 @@
 
 package com.vztechcore.vztune.ui.components.cards
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
+import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -38,6 +42,7 @@ fun ArtistCircleCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 144.dp,
+    verifiedKind: VerifiedKind = VerifiedKind.NONE,
 ) {
     Column(
         modifier
@@ -60,14 +65,16 @@ fun ArtistCircleCard(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleSmall,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            VerifiedBadge(verifiedKind, 14.dp, Modifier.padding(start = 4.dp))
+        }
     }
 }

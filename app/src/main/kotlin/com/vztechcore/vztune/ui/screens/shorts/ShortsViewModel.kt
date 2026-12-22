@@ -4,6 +4,7 @@
  */
 package com.vztechcore.vztune.ui.screens.shorts
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -96,6 +97,7 @@ data class ShortsUiState(
     val commentPosting: Boolean = false,
     val commentPostedSerial: Int = 0,
     val commentPostedVideoId: String? = null,
+    val verifiedKind: VerifiedKind = VerifiedKind.NONE,
 )
 
 /**
@@ -587,6 +589,23 @@ class ShortsViewModel @Inject constructor(
         if (saved.wasPlaying) player.play()
     }
 
+    private var channelVerificationJob: Job? = null
+    private val shortChannelIds = mutableMapOf<String, String>()
+
+    private fun loadChannelVerification(videoId: String, index: Int) {
+        channelVerificationJob?.cancel()
+        channelVerificationJob = viewModelScope.launch {
+            val id = route.channelId.takeIf { it.startsWith("UC") }
+                ?: shortChannelIds[videoId]
+                ?: musicRepository.getChannelForVideo(videoId)?.channelId?.also { shortChannelIds[videoId] = it }
+            val kind = id?.let { musicRepository.browseChannelVerifiedKind(it) } ?: VerifiedKind.NONE
+            _state.update { current ->
+                if (current.index == index && items.getOrNull(index)?.id == videoId) current.copy(verifiedKind = kind)
+                else current
+            }
+        }
+    }
+
     fun onPageSettled(index: Int) { onPageSettled(index, forceReload = false) }
 
     fun onPageSettled(index: Int, forceReload: Boolean) {
@@ -623,6 +642,7 @@ class ShortsViewModel @Inject constructor(
             it.copy(
                 index = index,
                 channelName = if (route.channelId.isBlank()) track.artist else it.channelName,
+                verifiedKind = VerifiedKind.NONE,
                 channelAvatarUrl = if (route.channelId.isBlank()) track.channelAvatarUrl else it.channelAvatarUrl,
                 info = cached,
                 isLoading = cached == null,
@@ -638,6 +658,7 @@ class ShortsViewModel @Inject constructor(
 selectedQuality = pickStream(cached?.streams.orEmpty(), _state.value.qualityMode)?.qualityLabel,
             )
         }
+        loadChannelVerification(track.id, index)
 loadJob?.cancel()
 currentStreams = emptyList()
 currentVideoId = null

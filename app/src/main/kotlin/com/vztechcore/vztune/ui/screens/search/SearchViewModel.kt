@@ -713,13 +713,14 @@ class SearchViewModel @Inject constructor(
             val videos = channel.videos.distinctBy { it.id }.take(20)
                 return SearchFeaturedProfile(hit,
                 SearchProfileVisit(a.id, channel.channelName ?: a.name, channel.avatarUrl ?: a.thumbnailUrl,
-                    true, channel.subscriberCount, verifiedKind = a.verifiedKind),
+                    true, channel.subscriberCount, verifiedKind = channel.verifiedKind),
                 channel.channelHandle, channel.videoCountText, videos.map { SearchHit.VideoHit(it) })
         }
         val artist = ytMusicRepository.browseArtist(a.id)
         val songs = artist.topSongs.distinctBy { it.id }.take(21)
         return SearchFeaturedProfile(hit,
-            SearchProfileVisit(a.id, a.name, artist.thumbnailUrl ?: a.thumbnailUrl, false, artist.subscribers, verifiedKind = a.verifiedKind),
+            SearchProfileVisit(a.id, a.name, artist.thumbnailUrl ?: a.thumbnailUrl, false, artist.subscribers,
+                verifiedKind = artist.verifiedKind.takeUnless { it == VerifiedKind.NONE } ?: a.verifiedKind),
             null, null, songs.map { SearchHit.SongHit(it) }, artist.subscriptionChannelId)
     }
 

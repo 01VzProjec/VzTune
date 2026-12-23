@@ -493,7 +493,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             menuVm.recordProfileVisit(SearchProfileVisit(
                                 visit.id, state.name.ifBlank { visit.name }, state.thumbnailUrl ?: visit.thumbnailUrl,
                                 visit.isYouTubeChannel, state.subscribers,
-                                verifiedKind = if (visit.verifiedKind != com.vztechcore.vztune.core.domain.music.VerifiedKind.NONE) visit.verifiedKind else state.verifiedKind,
+                                verifiedKind = state.verifiedKind,
                             ))
                         }
                         ArtistScreen(

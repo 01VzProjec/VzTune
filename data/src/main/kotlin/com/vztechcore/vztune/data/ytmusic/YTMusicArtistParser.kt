@@ -1,6 +1,7 @@
 // Parses artist browse responses and preserves explicit listener and live-show metadata.
 package com.vztechcore.vztune.data.ytmusic
 
+import com.vztechcore.vztune.data.youtube.parseProfileHeaderVerifiedKind
 import com.vztechcore.vztune.data.youtube.parseVerifiedKind
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
@@ -52,9 +53,10 @@ internal object YTMusicArtistParser {
     )
 
     fun parseArtistPage(browseId: String, json: JSONObject): ArtistPage {
-        val header = YTMusicTextUtils.findFirst(json, "musicImmersiveHeaderRenderer")
-            ?: YTMusicTextUtils.findFirst(json, "musicVisualHeaderRenderer")
-            ?: YTMusicTextUtils.findFirst(json, "musicHeaderRenderer")
+        val immersiveHeader = YTMusicTextUtils.findFirst(json, "musicImmersiveHeaderRenderer")
+        val visualHeader = YTMusicTextUtils.findFirst(json, "musicVisualHeaderRenderer")
+        val standardHeader = YTMusicTextUtils.findFirst(json, "musicHeaderRenderer")
+        val header = immersiveHeader ?: visualHeader ?: standardHeader
 
         val name = extractHeaderTitle(header) ?: "Unknown Artist"
         val thumbnail = header?.let { YTMusicThumbnailUtils.extractHeaderCover(it) }
@@ -160,7 +162,7 @@ internal object YTMusicArtistParser {
             subscribers = subscribers,
             monthlyListeners = monthlyListeners,
             subscriptionChannelId = subscriptionChannelId,
-            verifiedKind = parseVerifiedKind(header?.optJSONArray("badges")),
+            verifiedKind = parseProfileHeaderVerifiedKind(immersiveHeader, visualHeader, standardHeader),
             livePerformances = livePerformances.distinctBy { it.id },
             views = views,
             description = description,

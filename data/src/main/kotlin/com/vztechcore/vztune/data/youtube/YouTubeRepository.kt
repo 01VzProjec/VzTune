@@ -1875,6 +1875,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             description = header?.description?.takeIf { it.isNotBlank() },
             debugLog = listOfNotNull(tabFallback?.second, debugPlV5Path2.takeIf { it.isNotBlank() }).joinToString(" ").ifBlank { null },
             subscriberCount = header?.subs,
+            verifiedKind = resolvedUc?.let { resolveChannelVerifiedKind(it) } ?: VerifiedKind.NONE,
             hasMoreVideos = hasMoreChannelVideos(uc),
             hasMorePlaylists = hasMoreChannelPlaylists(uc),
         )

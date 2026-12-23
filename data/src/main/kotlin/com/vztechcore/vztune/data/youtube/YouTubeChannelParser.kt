@@ -262,23 +262,7 @@ object YouTubeChannelParser {
 
     internal fun parseHeaderVerifiedKind(json: JSONObject): VerifiedKind {
         val header = json.optJSONObject("header") ?: return VerifiedKind.NONE
-        val renderers = listOfNotNull(
-            header.optJSONObject("c4TabbedHeaderRenderer"),
-            header.optJSONObject("pageHeaderRenderer"),
-            header.optJSONObject("channelHeaderRenderer"),
-        )
-        val badges = JSONArray()
-        fun append(array: JSONArray?) {
-            for (index in 0 until (array?.length() ?: 0)) badges.put(array?.opt(index))
-        }
-        for (renderer in renderers) {
-            append(renderer.optJSONArray("badges"))
-            append(renderer.optJSONArray("ownerBadges"))
-            val page = renderer.optJSONObject("content")?.optJSONObject("pageHeaderViewModel")
-            append(page?.optJSONArray("badges"))
-            append(page?.optJSONObject("title")?.optJSONObject("dynamicTextViewModel")?.optJSONArray("badges"))
-        }
-        return parseVerifiedKind(badges)
+        return parseProfileHeaderVerifiedKind(header)
     }
 
     private fun parseHeader(json: JSONObject): Quint<String, String?, String?, String?, String?> {
@@ -770,6 +754,54 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
             }
         }
     }
+}
+
+// Keep this scan inside the profile header, never in shelves or search results.
+internal fun parseProfileHeaderVerifiedKind(vararg headers: JSONObject?): VerifiedKind {
+    var kind = VerifiedKind.NONE
+    fun accept(candidate: VerifiedKind) {
+        if (candidate == VerifiedKind.OFFICIAL_ARTIST || kind == VerifiedKind.NONE) kind = candidate
+    }
+    fun scan(node: Any?, inTitleAttachment: Boolean = false) {
+        if (kind == VerifiedKind.OFFICIAL_ARTIST) return
+        when (node) {
+            is JSONObject -> {
+                val style = node.optJSONObject("metadataBadgeRenderer")?.optString("style")
+                when (style) {
+                    "BADGE_STYLE_TYPE_VERIFIED_ARTIST" -> accept(VerifiedKind.OFFICIAL_ARTIST)
+                    "BADGE_STYLE_TYPE_VERIFIED" -> accept(VerifiedKind.VERIFIED)
+                }
+                for (renderer in listOf("metadataBadgeRenderer", "musicInlineBadgeRenderer")) {
+                    accept(profileBadgeIcon(node.optJSONObject(renderer)?.optJSONObject("icon")?.optString("iconType")))
+                }
+                if (inTitleAttachment) {
+                    for (field in listOf("iconType", "iconName", "imageName")) accept(profileBadgeIcon(node.optString(field)))
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val field = keys.next()
+                    // Enter attachment mode only via the profile title, not buttons or metadata rows.
+                    if (field == "title") {
+                        val title = node.optJSONObject(field)
+                        val model = title?.optJSONObject("dynamicTextViewModel")
+                        scan(title?.optJSONArray("attachmentRuns"), true)
+                        scan(model?.optJSONArray("attachmentRuns"), true)
+                        scan(model?.optJSONObject("text")?.optJSONArray("attachmentRuns"), true)
+                    }
+                    scan(node.opt(field), inTitleAttachment)
+                }
+            }
+            is JSONArray -> for (index in 0 until node.length()) scan(node.opt(index), inTitleAttachment)
+        }
+    }
+    for (header in headers) scan(header)
+    return kind
+}
+
+private fun profileBadgeIcon(value: String?): VerifiedKind = when (value) {
+    "OFFICIAL_ARTIST_BADGE" -> VerifiedKind.OFFICIAL_ARTIST
+    "CHECK_CIRCLE_THICK", "CHECK_CIRCLE", "CHECK" -> VerifiedKind.VERIFIED
+    else -> VerifiedKind.NONE
 }
 
 internal fun parseVerifiedKind(badges: JSONArray?): VerifiedKind {

@@ -332,7 +332,10 @@ internal fun SearchFeaturedSection(
                 contentScale = ContentScale.Crop, placeholder = holder, error = holder, fallback = holder,
             )
             Column(Modifier.weight(1f)) {
-                Text(profile.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(profile.name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    VerifiedBadge(profile.verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
+                }
                 featured.handle?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall) }
                 profile.subscribers?.let { Text(it, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall) }
                 featured.total?.let { Text(it, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall) }

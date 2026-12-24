@@ -1,7 +1,5 @@
 package com.vztechcore.vztune.data.music
 
-import com.vztechcore.vztune.core.domain.music.mergeVerification
-import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.util.Log
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.Source
@@ -362,19 +360,7 @@ class MusicRepository @Inject constructor(
     // PART 6 - Facade unificada: ViewModels usam so MusicRepository, nao YouTubeRepository direto.
     suspend fun loadCommentAuthor(id: String) = youTubeRepository.loadCommentAuthor(id)
 
-    fun knownChannelVerification(channelId: String) = youTubeRepository.knownChannelVerification(channelId)
-
     suspend fun browseChannelVerifiedKind(channelId: String) = youTubeRepository.browseChannelVerifiedKind(channelId)
-
-    private suspend fun withProfileVerification(artist: Artist): Artist {
-        val known = artist.verifiedKind.mergeVerification(knownChannelVerification(artist.id))
-        val kind = if (known != VerifiedKind.NONE) known else if (artist.source == Source.YOUTUBE) {
-            browseChannelVerifiedKind(artist.id)
-        } else {
-            ytMusicRepository.browseArtistVerifiedKind(artist.id)
-        }
-        return artist.copy(verifiedKind = kind)
-    }
 
     suspend fun browseChannel(channelIdOrHandle: String) = runCatching { youTubeRepository.browseChannel(channelIdOrHandle) }.getOrNull()
     suspend fun browseYouTubePlaylist(playlistId: String) = runCatching { youTubeRepository.browseYouTubePlaylist(playlistId) }.getOrNull()
@@ -404,7 +390,6 @@ class MusicRepository @Inject constructor(
                     name = channel.channelName.ifBlank { artistName },
                     thumbnailUrl = channel.avatarUrl,
                     source = Source.YOUTUBE,
-                    verifiedKind = browseChannelVerifiedKind(channel.channelId),
                 )
             }
         }
@@ -414,7 +399,7 @@ class MusicRepository @Inject constructor(
                 trackTitle = track.title,
                 albumTitle = track.album?.takeIf { it.isNotBlank() },
             )
-        }.getOrNull()?.let { withProfileVerification(it) }
+        }.getOrNull()
     }
 
     /**
@@ -428,7 +413,7 @@ class MusicRepository @Inject constructor(
         val candidates = runCatching {
             if (wantYouTubeChannels) youTubeRepository.searchChannels(clean) else ytMusicRepository.searchArtists(clean)
         }.getOrDefault(emptyList())
-        return candidates.filter { sameProfileName(it.name, clean) }.distinctBy { it.id }.map { withProfileVerification(it) }
+        return candidates.filter { sameProfileName(it.name, clean) }.distinctBy { it.id }
     }
 
     /** Mesmo nome = igual depois de normalizar (sem acento, sem " - Topic", sem pontuacao). Nome so com simbolos compara cru. */

@@ -2,6 +2,7 @@
 package com.vztechcore.vztune.data.ytmusic
 
 import com.vztechcore.vztune.data.youtube.parseProfileHeaderVerifiedKind
+import com.vztechcore.vztune.data.youtube.parseVerifiedKind
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
@@ -18,12 +19,6 @@ import org.json.JSONObject
  * inspired by the robustness of SimpMusic/InnerTune.
  */
 internal object YTMusicArtistParser {
-    fun parseArtistHeaderVerifiedKind(json: JSONObject): VerifiedKind = parseProfileHeaderVerifiedKind(
-        json.optJSONObject("header"),
-        json.optJSONObject("musicImmersiveHeaderRenderer"),
-        json.optJSONObject("musicVisualHeaderRenderer"),
-        json.optJSONObject("musicHeaderRenderer"),
-    )
 
     data class ArtistPage(
         val browseId: String,
@@ -167,7 +162,7 @@ internal object YTMusicArtistParser {
             subscribers = subscribers,
             monthlyListeners = monthlyListeners,
             subscriptionChannelId = subscriptionChannelId,
-            verifiedKind = parseArtistHeaderVerifiedKind(json),
+            verifiedKind = parseProfileHeaderVerifiedKind(immersiveHeader, visualHeader, standardHeader),
             livePerformances = livePerformances.distinctBy { it.id },
             views = views,
             description = description,
@@ -416,7 +411,7 @@ internal object YTMusicArtistParser {
                         thumbnailUrl = YTMusicThumbnailUtils.thumbnailOf(renderer.optJSONObject("thumbnailRenderer")),
                         source = Source.YOUTUBE_MUSIC,
                         subscribers = formatRelatedListeners(YTMusicTextUtils.runsText(renderer.optJSONObject("subtitle"))),
-                        verifiedKind = parseProfileHeaderVerifiedKind(renderer),
+                        verifiedKind = parseVerifiedKind(renderer.optJSONArray("badges")),
                     )
                 )
             }
@@ -436,7 +431,7 @@ internal object YTMusicArtistParser {
                                 id = browseId,
                                 name = name,
                                 thumbnailUrl = YTMusicThumbnailUtils.thumbnailOf(it.optJSONObject("thumbnail")),
-                                verifiedKind = parseProfileHeaderVerifiedKind(it),
+                                verifiedKind = parseVerifiedKind(it.optJSONArray("badges")),
                                 source = Source.YOUTUBE_MUSIC
                             )
                         )

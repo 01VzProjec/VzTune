@@ -1,9 +1,6 @@
 // Exposes artist browse data and forwards optional audience and live-show fields.
 package com.vztechcore.vztune.data.ytmusic
 
-import com.vztechcore.vztune.data.youtube.readVerification
-import com.vztechcore.vztune.data.youtube.rememberChannelVerification
-import com.vztechcore.vztune.data.youtube.mergeChannelSearchVerification
 import com.vztechcore.vztune.data.youtube.resolveChannelVerifiedKind
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
@@ -123,14 +120,7 @@ class YTMusicRepository @Inject constructor(
         val parsed = YTMusicSearchParser.parseSearchResults(json)
         val next = InnerTube.findContinuationToken(json)
         val hits = parsed.mapNotNull { YTMusicSearchParser.toHit(it, filter) }
-        hits.filterIsInstance<SearchHit.ArtistHit>().forEach {
-            rememberChannelVerification(it.artist.id, it.artist.verifiedKind)
-        }
-        val enriched = enricher.enrichHits(hits.map { hit ->
-            if (hit is SearchHit.ArtistHit) hit.copy(artist = hit.artist.copy(
-                verifiedKind = rememberChannelVerification(hit.artist.id, hit.artist.verifiedKind),
-            )) else hit
-        })
+        val enriched = enricher.enrichHits(hits)
         SearchPage(enriched, next)
     }
 
@@ -391,7 +381,7 @@ class YTMusicRepository @Inject constructor(
             val json = InnerTube.search(query, SearchFilter.ARTISTS.params)
             YTMusicArtistParser.extractArtistsFromSearch(json, out)
         }
-        mergeChannelSearchVerification(out).distinctBy { it.id }.filter { !it.thumbnailUrl.isNullOrBlank() }.take(30)
+        out.distinctBy { it.id }.filter { !it.thumbnailUrl.isNullOrBlank() }.take(30)
     }
 
     /**
@@ -544,18 +534,6 @@ class YTMusicRepository @Inject constructor(
         out.distinctBy { it.id }.filter { !it.thumbnailUrl.isNullOrBlank() }.shuffled().take(30)
     }
 
-    suspend fun browseArtistVerifiedKind(browseId: String): VerifiedKind {
-        if (browseId.startsWith("UC")) return resolveChannelVerifiedKind(browseId)
-        return withContext(Dispatchers.IO) {
-            readVerification {
-                val page = YTMusicArtistParser.parseArtistPage(browseId, InnerTube.browse(browseId))
-                val channelId = page.subscriptionChannelId ?: browseId
-                rememberChannelVerification(channelId, page.verifiedKind)
-                    .takeUnless { it == VerifiedKind.NONE } ?: resolveChannelVerifiedKind(channelId)
-            }
-        }
-    }
-
     suspend fun browseArtist(browseId: String): ArtistResult =
         withContext(Dispatchers.IO) {
             val json = runCatching { InnerTube.browse(browseId) }.getOrNull()
@@ -563,7 +541,7 @@ class YTMusicRepository @Inject constructor(
                     browseId = browseId, name = "Artista",
                     thumbnailUrl = null, subscribers = null, description = null,
                     topSongs = emptyList(), albums = emptyList(), singles = emptyList(),
-                    relatedArtists = emptyList(), verifiedKind = resolveChannelVerifiedKind(browseId)
+                    relatedArtists = emptyList()
                 )
 
             val parsed = YTMusicArtistParser.parseArtistPage(browseId, json)
@@ -589,14 +567,14 @@ class YTMusicRepository @Inject constructor(
                 subscribers = parsed.subscribers,
                 monthlyListeners = parsed.monthlyListeners,
                 subscriptionChannelId = parsed.subscriptionChannelId,
-                verifiedKind = rememberChannelVerification(parsed.subscriptionChannelId ?: browseId, parsed.verifiedKind)
-                    .takeUnless { it == VerifiedKind.NONE } ?: resolveChannelVerifiedKind(parsed.subscriptionChannelId ?: browseId),
+                verifiedKind = if (parsed.verifiedKind != VerifiedKind.NONE) parsed.verifiedKind
+                    else resolveChannelVerifiedKind(parsed.subscriptionChannelId ?: browseId),
                 livePerformances = parsed.livePerformances,
                 description = parsed.description,
                 topSongs = topSongs16,
                 albums = parsed.albums,
                 singles = parsed.singles,
-                relatedArtists = mergeChannelSearchVerification(parsed.relatedArtists),
+                relatedArtists = parsed.relatedArtists,
                 views = parsed.views,
                 songsMore = parsed.songsMore,
                 albumsMore = parsed.albumsMore,

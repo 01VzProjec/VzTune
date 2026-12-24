@@ -1,8 +1,5 @@
 package com.vztechcore.vztune.data.youtube
 
-import com.vztechcore.vztune.data.ytmusic.YTMusicArtistParser
-import com.vztechcore.vztune.data.innertube.InnerTube
-import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.net.Uri
 import android.util.Log
@@ -361,7 +358,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         if (query.isBlank()) return@withContext emptyList()
         runCatching {
             val json = InnerTubeYouTube.search(query, "EgIQAg%3D%3D")
-            val items = mergeChannelSearchVerification(YouTubeSearchParser.parseChannels(json).take(pageSize))
+            val items = YouTubeSearchParser.parseChannels(json).take(pageSize)
             if (items.isNotEmpty()) return@withContext items
         }.onFailure { Log.w(TAG, "InnerTube searchChannels failed, fallback NewPipe: ${it.message}") }
 
@@ -389,7 +386,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }.getOrElse { e ->
             Log.e(TAG, "searchChannels failed for query=$query", e)
             emptyList()
-        }.let(::mergeChannelSearchVerification)
+        }
     }
 
     data class ShortPage(
@@ -1377,8 +1374,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
             YouTubePlaylistPage(title, ownerName, ownerId, cover, desc, collected.distinctBy { it.id })
         }.getOrNull()
     }
-fun knownChannelVerification(channelId: String): VerifiedKind = cachedChannelVerification(channelId)
-
 suspend fun browseChannelVerifiedKind(channelId: String): VerifiedKind = resolveChannelVerifiedKind(channelId)
 
 suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext(Dispatchers.IO) {
@@ -1398,7 +1393,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
             if (uc != null) {
                 val homeJson = InnerTubeYouTube.browse(uc)
                 val homeParsed = YouTubeChannelParser.parseChannelPage(homeJson)
-                val verifiedKind = resolveChannelVerifiedKind(uc, youtubeHeaderKind = homeParsed.verifiedKind)
+                channelVerifiedKinds[uc] = homeParsed.verifiedKind
                 val channelName = homeParsed.channelName
                 var uulfCountText: String? = null
                 // ---- VIDEOS via UULF loop ----
@@ -1715,7 +1710,7 @@ if (channelName.isNotBlank()) {
                         playlists = playlists.distinctBy { it.id },
                         channelName = channelName.ifBlank { null },
                         channelHandle = YouTubeChannelParser.extractChannelHandle(homeJson),
-                        verifiedKind = cachedChannelVerification(uc).mergeVerification(verifiedKind),
+                        verifiedKind = homeParsed.verifiedKind,
                         avatarUrl = homeParsed.avatarUrl,
                         bannerUrl = (about.banners.lastOrNull()?.url ?: homeParsed.bannerUrl)?.let { YouTubeChannelParser.upscaleBanner(it) },
                         description = homeParsed.description,
@@ -2625,45 +2620,20 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
 
 private val channelVerifiedKinds = java.util.concurrent.ConcurrentHashMap<String, VerifiedKind>()
 private val channelVerificationMutex = kotlinx.coroutines.sync.Mutex()
-private val verificationChannelId = Regex("UC[A-Za-z0-9_-]{22}")
 
-internal fun cachedChannelVerification(channelId: String): VerifiedKind =
-    channelVerifiedKinds[channelId] ?: VerifiedKind.NONE
-
-internal fun rememberChannelVerification(channelId: String, kind: VerifiedKind): VerifiedKind {
-    if (!verificationChannelId.matches(channelId)) return kind
-    if (kind == VerifiedKind.NONE) return cachedChannelVerification(channelId)
-    return channelVerifiedKinds.merge(channelId, kind) { previous, incoming ->
-        previous.mergeVerification(incoming)
-    } ?: kind
-}
-
-internal fun mergeChannelSearchVerification(artists: List<Artist>): List<Artist> {
-    artists.forEach { rememberChannelVerification(it.id, it.verifiedKind) }
-    return artists.map { it.copy(verifiedKind = cachedChannelVerification(it.id).mergeVerification(it.verifiedKind)) }
-}
-
-internal suspend fun resolveChannelVerifiedKind(channelId: String, youtubeHeaderKind: VerifiedKind? = null): VerifiedKind {
-    if (!verificationChannelId.matches(channelId)) return VerifiedKind.NONE
-    if (youtubeHeaderKind == VerifiedKind.OFFICIAL_ARTIST) return rememberChannelVerification(channelId, youtubeHeaderKind)
+internal suspend fun resolveChannelVerifiedKind(channelId: String): VerifiedKind {
+    if (!Regex("UC[A-Za-z0-9_-]{22}").matches(channelId)) return VerifiedKind.NONE
     channelVerifiedKinds[channelId]?.let { return it }
     return channelVerificationMutex.withLock {
-        channelVerifiedKinds[channelId] ?: withContext(Dispatchers.IO) {
-            val youtube = youtubeHeaderKind ?: readVerification {
+        channelVerifiedKinds[channelId] ?: try {
+            withContext(Dispatchers.IO) {
                 YouTubeChannelParser.parseHeaderVerifiedKind(InnerTubeYouTube.browse(channelId))
             }
-            val music = if (youtube != VerifiedKind.OFFICIAL_ARTIST) readVerification {
-                YTMusicArtistParser.parseArtistHeaderVerifiedKind(InnerTube.browse(channelId))
-            } else VerifiedKind.NONE
-            rememberChannelVerification(channelId, youtube.mergeVerification(music))
+                .also { channelVerifiedKinds[channelId] = it }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            VerifiedKind.NONE
         }
     }
-}
-
-internal inline fun readVerification(read: () -> VerifiedKind): VerifiedKind = try {
-    read()
-} catch (cancelled: kotlinx.coroutines.CancellationException) {
-    throw cancelled
-} catch (_: Exception) {
-    VerifiedKind.NONE
 }

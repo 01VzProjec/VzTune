@@ -5,8 +5,6 @@
 
 package com.vztechcore.vztune.ui.screens.library.list
 
-import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
-import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -189,13 +187,7 @@ private fun SubscriptionRow(entry: LibrarySubscription, onClick: () -> Unit) {
             if (!artist.thumbnailUrl.isNullOrBlank()) AsyncImage(artist.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (artist.verifiedKind == VerifiedKind.NONE) {
-                Text(artist.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(artist.name, modifier = Modifier.weight(1f, fill = false), color = Color.White,
-                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                VerifiedBadge(artist.verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
-            }
+            Text(artist.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (meta.isNotEmpty()) Text(meta, color = Color.White.copy(alpha = .66f), style = MaterialTheme.typography.bodySmall)
             if (entry.local) Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.app_icon), null, Modifier.size(17.dp).clip(CircleShape))

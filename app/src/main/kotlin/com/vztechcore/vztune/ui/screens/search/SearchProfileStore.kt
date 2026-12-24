@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.vztechcore.vztune.ui.screens.search
 
+import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,7 +40,18 @@ class SearchProfileStore @Inject constructor(@ApplicationContext context: Contex
         if (visit.id.isBlank() || visit.name.isBlank()) return
         val previous = mutable.value.firstOrNull { it.key == visit.key }
         val entry = visit.copy(visitedAt = System.currentTimeMillis(), avatar = visit.avatar ?: previous?.avatar, subscribers = visit.subscribers ?: previous?.subscribers)
-        val next = listOf(entry) + mutable.value.filterNot { it.key == entry.key }
+        val verified = entry.copy(verifiedKind = entry.verifiedKind.mergeVerification(previous?.verifiedKind ?: VerifiedKind.NONE))
+        save(listOf(verified) + mutable.value.filterNot { it.key == verified.key })
+    }
+
+    @Synchronized fun updateVerification(key: String, kind: VerifiedKind) {
+        if (kind == VerifiedKind.NONE) return
+        save(mutable.value.map { visit ->
+            if (visit.key == key) visit.copy(verifiedKind = visit.verifiedKind.mergeVerification(kind)) else visit
+        })
+    }
+
+    private fun save(next: List<SearchProfileVisit>) {
         if (next == mutable.value) return
         val array = JSONArray()
         next.forEach { array.put(JSONObject().put("id", it.id).put("name", it.name).put("avatar", it.avatar)

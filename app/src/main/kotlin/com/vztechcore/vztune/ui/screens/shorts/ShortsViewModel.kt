@@ -642,7 +642,8 @@ class ShortsViewModel @Inject constructor(
             it.copy(
                 index = index,
                 channelName = if (route.channelId.isBlank()) track.artist else it.channelName,
-                verifiedKind = VerifiedKind.NONE,
+                verifiedKind = (route.channelId.takeIf { id -> id.startsWith("UC") } ?: shortChannelIds[track.id])
+                    ?.let { id -> musicRepository.knownChannelVerification(id) } ?: VerifiedKind.NONE,
                 channelAvatarUrl = if (route.channelId.isBlank()) track.channelAvatarUrl else it.channelAvatarUrl,
                 info = cached,
                 isLoading = cached == null,

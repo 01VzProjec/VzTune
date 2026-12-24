@@ -267,7 +267,7 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
             val subs = listOf(r.optJSONObject("subscriberCountText"), r.optJSONObject("videoCountText"))
                 .mapNotNull { textOf(it) }
                 .firstOrNull { it.contains("inscrit", ignoreCase = true) || it.contains("subscriber", ignoreCase = true) }
-            out += Artist(id = id, name = name, thumbnailUrl = thumb, source = Source.YOUTUBE, subscribers = subs, verifiedKind = parseVerifiedKind(r.optJSONArray("ownerBadges")))
+            out += Artist(id = id, name = name, thumbnailUrl = thumb, source = Source.YOUTUBE, subscribers = subs, verifiedKind = parseProfileHeaderVerifiedKind(r))
         }
         return out.distinctBy { it.id }
     }

@@ -5,6 +5,10 @@
 
 package com.vztechcore.vztune.ui.screens.library.list
 
+import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
+import com.vztechcore.vztune.data.youtube.YouTubeRepository
+import com.vztechcore.vztune.core.domain.music.mergeVerification
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -34,6 +38,8 @@ class LibraryListViewModel @Inject constructor(
     private val cache: VzLibraryCache,
     private val soundStore: SavedShortSoundsStore,
     accountBridge: LibraryAccountBridge,
+    private val youTubeRepository: YouTubeRepository,
+    private val ytMusicRepository: YTMusicRepository,
 ) : ViewModel() {
     private val shortcut = runCatching { LibraryShortcut.valueOf(savedState.toRoute<Routes.LibraryList>().kind) }
         .getOrDefault(LibraryShortcut.FAVORITES)
@@ -59,13 +65,35 @@ class LibraryListViewModel @Inject constructor(
                 val localArtist = local[id]
                 val artist = entries.firstOrNull()?.artist ?: localArtist ?: return@mapNotNull null
                 LibrarySubscription(artist.copy(thumbnailUrl = artist.thumbnailUrl ?: localArtist?.thumbnailUrl,
-                    isYouTubeChannel = artist.isYouTubeChannel || localArtist?.isYouTubeChannel == true),
+                    isYouTubeChannel = artist.isYouTubeChannel || localArtist?.isYouTubeChannel == true,
+                    verifiedKind = entries.fold(artist.verifiedKind) { kind, entry ->
+                        kind.mergeVerification(entry.artist.verifiedKind)
+                    }.mergeVerification(localArtist?.verifiedKind ?: VerifiedKind.NONE)
+                        .mergeVerification(youTubeRepository.knownChannelVerification(id))),
                     localArtist != null, entries.flatMap { it.origins }.toSet())
             }
             LibraryListUiState(shortcut, artists = subscriptions.map { it.artist }, subscriptions = subscriptions, youtubeConnected = account != null)
         }
     }
     val uiState: StateFlow<LibraryListUiState> = media.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryListUiState(shortcut))
+
+    init {
+        if (shortcut == LibraryShortcut.FOLLOWED) viewModelScope.launch {
+            val attempted = mutableSetOf<String>()
+            followed.items.collect { artists ->
+                attempted.retainAll(artists.map { it.id }.toSet())
+                for (artist in artists) {
+                    val known = artist.verifiedKind.mergeVerification(youTubeRepository.knownChannelVerification(artist.id))
+                    val kind = if (known != VerifiedKind.NONE) known else if (!attempted.add(artist.id)) continue
+                    else if (artist.isYouTubeChannel) youTubeRepository.browseChannelVerifiedKind(artist.id)
+                    else ytMusicRepository.browseArtistVerifiedKind(artist.id)
+                    if (kind != artist.verifiedKind && kind != VerifiedKind.NONE) {
+                        followed.update(artist.id) { it.copy(verifiedKind = it.verifiedKind.mergeVerification(kind)) }
+                    }
+                }
+            }
+        }
+    }
 
     fun playSelection(track: Track, visible: List<Track>) {
         val queue = visible.filter { (it.libraryMediaKind() == LibraryMediaKind.SHORT) ==

@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.ui.screens.search
 
+import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -116,6 +117,20 @@ class SearchViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             visits.items.collect { entries -> _uiState.update { it.copy(profileVisits = entries) } }
+        }
+        viewModelScope.launch {
+            val attempted = mutableMapOf<String, Long>()
+            visits.items.collect { entries ->
+                for (visit in entries) {
+                    val known = youTubeRepository.knownChannelVerification(visit.id)
+                    if (known != VerifiedKind.NONE) visits.updateVerification(visit.key, known)
+                    if (visit.verifiedKind != VerifiedKind.NONE || known != VerifiedKind.NONE) continue
+                    if (attempted.put(visit.key, visit.visitedAt) == visit.visitedAt) continue
+                    val kind = if (visit.channel) youTubeRepository.browseChannelVerifiedKind(visit.id)
+                        else ytMusicRepository.browseArtistVerifiedKind(visit.id)
+                    visits.updateVerification(visit.key, kind)
+                }
+            }
         }
         viewModelScope.launch {
             visits.queryTimes.collect { times -> _uiState.update { it.copy(historyQueryTimes = times) } }
@@ -516,8 +531,13 @@ class SearchViewModel @Inject constructor(
                     }
                     found.values.take(60)
                 }
-                val accounts = channels.await().map { SearchHit.ArtistHit(it) }
-                val candidates = (accounts + artists.await().map { SearchHit.ArtistHit(it) })
+                val channelResults = channels.await()
+                val artistResults = artists.await()
+                fun currentVerification(hit: SearchHit.ArtistHit): SearchHit.ArtistHit = hit.copy(artist = hit.artist.copy(
+                    verifiedKind = hit.artist.verifiedKind.mergeVerification(youTubeRepository.knownChannelVerification(hit.artist.id)),
+                ))
+                val accounts = channelResults.map { currentVerification(SearchHit.ArtistHit(it)) }
+                val candidates = (accounts + artistResults.map { currentVerification(SearchHit.ArtistHit(it)) })
                     .distinctBy { it.artist.source to it.artist.id }
                 val target = normalizedProfileName(query)
                 val exact = candidates.firstOrNull { target.isNotEmpty() && normalizedProfileName(it.artist.name) == target }
@@ -530,9 +550,15 @@ class SearchViewModel @Inject constructor(
                 } else null
                 val featured = exact?.let { hit -> searchOr(null) { loadFeaturedProfile(hit) } } ?: byHandle
                 val shortHits = shorts.await()
+                if (_uiState.value.query.trim() == query) {
+                    for (visit in visits.items.value) {
+                        visits.updateVerification(visit.key, youTubeRepository.knownChannelVerification(visit.id))
+                    }
+                }
                 _uiState.update {
                     if (it.query.trim() != query || it.extrasQuery != query) it else
-                        it.copy(extrasLoading = false, accounts = if (featured != null) candidates else accounts.take(30),
+                        it.copy(extrasLoading = false, accounts = (if (featured != null) candidates else accounts.take(30)).map(::currentVerification),
+                            hits = it.hits.map { hit -> if (hit is SearchHit.ArtistHit) currentVerification(hit) else hit },
                             shorts = shortHits, featured = featured)
                 }
             }
@@ -713,14 +739,14 @@ class SearchViewModel @Inject constructor(
             val videos = channel.videos.distinctBy { it.id }.take(20)
                 return SearchFeaturedProfile(hit,
                 SearchProfileVisit(a.id, channel.channelName ?: a.name, channel.avatarUrl ?: a.thumbnailUrl,
-                    true, channel.subscriberCount, verifiedKind = channel.verifiedKind),
+                    true, channel.subscriberCount, verifiedKind = a.verifiedKind.mergeVerification(channel.verifiedKind)),
                 channel.channelHandle, channel.videoCountText, videos.map { SearchHit.VideoHit(it) })
         }
         val artist = ytMusicRepository.browseArtist(a.id)
         val songs = artist.topSongs.distinctBy { it.id }.take(21)
         return SearchFeaturedProfile(hit,
             SearchProfileVisit(a.id, a.name, artist.thumbnailUrl ?: a.thumbnailUrl, false, artist.subscribers,
-                verifiedKind = artist.verifiedKind.takeUnless { it == VerifiedKind.NONE } ?: a.verifiedKind),
+                verifiedKind = artist.verifiedKind.mergeVerification(a.verifiedKind)),
             null, null, songs.map { SearchHit.SongHit(it) }, artist.subscriptionChannelId)
     }
 

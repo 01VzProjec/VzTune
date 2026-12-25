@@ -113,7 +113,6 @@ class SearchViewModel @Inject constructor(
     private var relatedJob: Job? = null
     private val suggestionCache = LinkedHashMap<String, Pair<SearchSuggestions, Map<String, Set<Source>>>>()
     private var searchJob: Job? = null
-    private var prefetchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -172,7 +171,6 @@ class SearchViewModel @Inject constructor(
     fun onQueryChange(value: String) {
         suggestJob?.cancel()
         searchJob?.cancel()
-        prefetchJob?.cancel()
         filterCache.clear()
         _uiState.update {
             it.copy(
@@ -281,11 +279,8 @@ class SearchViewModel @Inject constructor(
         }
         _uiState.update { it.copy(selectedFilter = filter) }
         if (currentQuery.isNotBlank()) {
-            // A aba ainda não foi pré-carregada: busca ela agora e, depois, pré-carrega
-            // o resto (o prefetch anterior é cancelado pra não duplicar a busca).
-            prefetchJob?.cancel()
+            // Load an uncached tab when the user opens it.
             runSearch(currentQuery, filter, isRefresh = false, loadMore = false)
-            prefetchOtherTabs(currentQuery, filter)
         }
     }
 
@@ -297,55 +292,16 @@ class SearchViewModel @Inject constructor(
         loadSearchExtras(query)
         viewModelScope.launch { historyStore.add(query) }
         filterCache.clear()
-        prefetchJob?.cancel()
         val selected = _uiState.value.selectedFilter
         runSearch(query, selected, isRefresh = false, loadMore = false)
-        prefetchOtherTabs(query, selected)
     }
 
     fun onRefresh() {
         if (_uiState.value.query.isBlank()) return
         loadSearchExtras(_uiState.value.query.trim())
         filterCache.clear()
-        prefetchJob?.cancel()
         val selected = _uiState.value.selectedFilter
         runSearch(_uiState.value.query, selected, isRefresh = true, loadMore = false)
-        prefetchOtherTabs(_uiState.value.query, selected)
-    }
-
-    /**
-     * FIX 6: pré-carrega TODAS as outras abas em segundo plano, assim que a busca
-     * da aba aberta dispara. Quando o usuário troca de aba, o resultado já está
-     * no filterCache e aparece na hora (onFilterSelect só mostra o cache).
-     *
-     * Por que SEQUENCIAL e não paralelo: o MusicRepository guarda um SearchState
-     * por aba (ok em paralelo), mas as buscas do YouTube (NewPipe) compartilham
-     * o OkHttp/downloader — rodar 6 buscas ao mesmo tempo estoura timeout e
-     * mistura paginação. Sequencial é mais lento no total, mas a aba aberta já
-     * mostra o resultado dela primeiro; o resto chega em segundo plano.
-     *
-     * Cada aba tem sua própria sessão NewPipe por searchId (FIX 6 no
-     * YouTubeRepository), então o prefetch NÃO quebra o "carregar mais" da aba aberta.
-     */
-    private fun prefetchOtherTabs(query: String, selected: SearchFilter) {
-        prefetchJob?.cancel()
-        prefetchJob = viewModelScope.launch {
-            for (filter in SearchFilter.entries) {
-                if (filter == selected) continue
-                // Query mudou no meio do prefetch? Para, a busca nova vai pré-carregar de novo.
-                if (_uiState.value.query.trim() != query) break
-                val already = filterCache[filter]
-                if (already != null && already.query == query) continue
-                val result = runCatching { musicRepository.search(query, filter, loadMore = false) }.getOrNull()
-                if (result is SearchResult.Success) {
-                    filterCache[filter] = CachedTab(query, result.hits, result.hasMore)
-                    // Usuário trocou pra essa aba enquanto ela carregava: mostra na hora.
-                    if (_uiState.value.selectedFilter == filter && _uiState.value.query.trim() == query) {
-                        _uiState.update { it.copy(hits = result.hits, hasMore = result.hasMore, isLoading = false) }
-                    }
-                }
-            }
-        }
     }
 
     fun onRemoveHistory(query: String) { viewModelScope.launch { historyStore.remove(query) } }

@@ -1,6 +1,5 @@
 package com.vztechcore.vztune.data.ytmusic
 
-import android.util.Log
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
 import com.vztechcore.vztune.core.domain.music.Track
@@ -16,15 +15,7 @@ import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Fixes fake/missing metadata after a search:
- *
- *   SongHit     -> real artist via player endpoint (or YouTube NewPipe fallback)
- *   AlbumHit    -> real artist + cover via album browse response
- *   PlaylistHit -> mosaic thumbnails from the first 4 tracks + real cover
- *
- * All work is cached, so the same id never gets re-processed.
- */
+/** Applies cached search metadata and enriches individual content when requested. */
 @Singleton
 class YTMusicEnricher @Inject constructor(
     private val youTubeRepository: YouTubeRepository,
@@ -32,20 +23,10 @@ class YTMusicEnricher @Inject constructor(
 
     // ================= HITS =================
 
-    suspend fun enrichHits(hits: List<SearchHit>): List<SearchHit> {
-        if (hits.isEmpty()) return hits
-        return coroutineScope {
-            val semaphore = Semaphore(10)
-            hits.map { hit ->
-                async { semaphore.withPermit { enrichSingleHit(hit) } }
-            }.awaitAll()
-        }
-    }
-
-    private suspend fun enrichSingleHit(hit: SearchHit): SearchHit {
-        return when (hit) {
+    // Search results must not wait for individual player or browse requests.
+    fun enrichHits(hits: List<SearchHit>): List<SearchHit> = hits.map { hit ->
+        when (hit) {
             is SearchHit.SongHit -> enrichSongHit(hit)
-            is SearchHit.AlbumHit -> enrichAlbumHit(hit)
             is SearchHit.PlaylistHit -> enrichPlaylistHit(hit)
             else -> hit
         }
@@ -58,7 +39,7 @@ class YTMusicEnricher @Inject constructor(
         return artist.split(Regex("[,&/]")).count { it.isNotBlank() }
     }
 
-    private suspend fun enrichSongHit(hit: SearchHit.SongHit): SearchHit {
+    private fun enrichSongHit(hit: SearchHit.SongHit): SearchHit {
         val track = hit.track
         val currentCount = countArtists(track.artist)
 
@@ -80,77 +61,14 @@ class YTMusicEnricher @Inject constructor(
             return SearchHit.SongHit(track.copy(artist = cachedAuthor))
         }
 
-        val real = resolveAuthor(track)
-        if (real.isNullOrBlank()) return hit
-
-        YTMusicCaches.authorCache[track.id] = real
-        return SearchHit.SongHit(track.copy(artist = real))
-    }
-
-    private suspend fun resolveAuthor(track: Track): String? {
-        runCatching {
-            val playerJson = InnerTube.player(track.id)
-            val fromPlayer = extractArtistFromPlayer(playerJson)
-            if (fromPlayer.isNotBlank()) return fromPlayer
-        }.onFailure { e ->
-            Log.d(TAG, "InnerTube player failed for ${track.id}: ${e.message}")
-        }
-
-        return runCatching {
-            youTubeRepository.findVideoMetadata(
-                videoId = track.id,
-                title = track.title,
-                artistHint = track.artist.takeIf { !isLikelyMetadata(it) },
-                durationHintSeconds = track.durationSeconds.takeIf { it > 0 },
-                thumbnailHint = track.thumbnailUrl,
-            )?.channelName?.takeIf { it.isNotBlank() }
-        }.getOrElse { e ->
-            Log.w(TAG, "YouTube fallback failed for ${track.id}: ${e.message}")
-            null
-        }
-    }
-
-    // ================= ALBUM =================
-
-    private suspend fun enrichAlbumHit(hit: SearchHit.AlbumHit): SearchHit {
-        val album = hit.album
-
-        val needsArtist = album.artist.isBlank() ||
-            YTMusicTextUtils.isTypeWord(album.artist) ||
-            isLikelyMetadata(album.artist)
-        val needsThumb = album.thumbnailUrl.isNullOrBlank()
-        val needsViews = album.views.isNullOrBlank()
-
-        if (!needsArtist && !needsThumb && !needsViews) return hit
-
-        val header = YTMusicAlbumParser.parseAlbumHeader(album.id) ?: return hit
-
-        val newArtist = if (needsArtist && !header.artist.isNullOrBlank()) {
-            header.artist
-        } else {
-            album.artist
-        }
-        val newThumb = if (needsThumb) {
-            header.coverUrl ?: album.thumbnailUrl
-        } else {
-            album.thumbnailUrl
-        }
-        val newViews = album.views ?: header.views
-
-        return SearchHit.AlbumHit(
-            album.copy(
-                artist = newArtist,
-                thumbnailUrl = newThumb,
-                views = newViews,
-            )
-        )
+        return hit
     }
 
     // ================= PLAYLIST =================
 
-    private suspend fun enrichPlaylistHit(hit: SearchHit.PlaylistHit): SearchHit {
+    private fun enrichPlaylistHit(hit: SearchHit.PlaylistHit): SearchHit {
         val playlist = hit.playlist
-        val meta = YTMusicPlaylistMeta.fetch(playlist.id)
+        val meta = YTMusicPlaylistMeta.cached(playlist.id) ?: return hit
 
         val resolvedOwner = playlist.owner
             ?.takeIf { it.isNotBlank() && !YTMusicTextUtils.isTypeWord(it) }
@@ -159,9 +77,9 @@ class YTMusicEnricher @Inject constructor(
         return SearchHit.PlaylistHit(
             playlist.copy(
                 thumbnailUrl = playlist.thumbnailUrl ?: meta.coverUrl ?: meta.mosaic.firstOrNull(),
-                mosaicThumbnails = meta.mosaic,
+                mosaicThumbnails = playlist.mosaicThumbnails.ifEmpty { meta.mosaic },
                 owner = resolvedOwner,
-                ownerAvatarUrl = meta.ownerAvatarUrl,
+                ownerAvatarUrl = playlist.ownerAvatarUrl ?: meta.ownerAvatarUrl,
                 views = playlist.views ?: meta.views,
             )
         )   

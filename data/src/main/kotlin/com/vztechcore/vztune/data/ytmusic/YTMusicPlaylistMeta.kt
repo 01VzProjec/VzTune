@@ -28,6 +28,8 @@ internal object YTMusicPlaylistMeta {
     private val empty = Meta(null, emptyList(), null, null, null)
     private val cache = ConcurrentHashMap<String, Meta>()
 
+    fun cached(browseId: String): Meta? = cache[YTMusicTextUtils.normalizePlaylistBrowseId(browseId)]
+
     suspend fun fetch(browseId: String): Meta = withContext(Dispatchers.IO) {
         val cleanId = YTMusicTextUtils.normalizePlaylistBrowseId(browseId)
         cache[cleanId]?.let { return@withContext it }

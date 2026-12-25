@@ -1,6 +1,8 @@
 // Exposes artist browse data and forwards optional audience and live-show fields.
 package com.vztechcore.vztune.data.ytmusic
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.data.youtube.rememberChannelVerification
 import com.vztechcore.vztune.data.youtube.mergeChannelSearchVerification
@@ -30,7 +32,7 @@ class YTMusicRepository @Inject constructor(
     private val enricher: YTMusicEnricher,
 ) {
 
-    data class SearchPage(val items: List<SearchHit>, val continuation: String?)
+    data class SearchPage(val items: List<SearchHit>, val continuation: String?, val failed: Boolean = false)
 
     data class AlbumResult(
         val coverUrl: String?,
@@ -114,18 +116,32 @@ class YTMusicRepository @Inject constructor(
         filter: SearchFilter,
         continuation: String?,
     ): SearchPage = withContext(Dispatchers.IO) {
-        val json = runCatching {
-            if (continuation == null) InnerTube.search(query, filter.params)
-            else InnerTube.searchContinuation(continuation)
-        }.getOrNull() ?: return@withContext SearchPage(emptyList(), null)
-
-        val parsed = YTMusicSearchParser.parseSearchResults(json)
-        val next = InnerTube.findContinuationToken(json)
-        val hits = parsed.mapNotNull { YTMusicSearchParser.toHit(it, filter) }
+        val (hits, next) = try {
+            val json = if (continuation == null) InnerTube.search(query, filter.params)
+                else InnerTube.searchContinuation(continuation)
+            check(json.optJSONObject("error") == null) { "InnerTube returned an error payload" }
+            val parsed = YTMusicSearchParser.parseSearchResults(json)
+            parsed.mapNotNull { YTMusicSearchParser.toHit(it, filter) } to InnerTube.findContinuationToken(json)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            val status = failure.message?.let { Regex("^InnerTube HTTP ([0-9]{3})$").matchEntire(it) }
+                ?.groupValues?.get(1)
+            val reason = status?.let { "HTTP $it" } ?: failure.javaClass.simpleName
+            Log.w("VzTuneYTMusic", "Search failed: filter=$filter, continuation=${continuation != null}, reason=$reason")
+            return@withContext SearchPage(emptyList(), null, failed = true)
+        }
         hits.filterIsInstance<SearchHit.ArtistHit>().forEach { hit ->
             rememberChannelVerification(hit.artist.id, hit.artist.verifiedKind)
         }
-        val enriched = enricher.enrichHits(hits)
+        val enriched = try {
+            enricher.enrichHits(hits)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w("VzTuneYTMusic", "Search enrichment failed: ${failure.javaClass.simpleName}")
+            hits
+        }
         SearchPage(enriched.map { hit ->
             if (hit is SearchHit.ArtistHit) hit.copy(artist = hit.artist.copy(
                 verifiedKind = rememberChannelVerification(hit.artist.id, hit.artist.verifiedKind),

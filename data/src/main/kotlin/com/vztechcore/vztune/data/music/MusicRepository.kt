@@ -222,13 +222,18 @@ class MusicRepository @Inject constructor(
             async { runCatching { ytMusicRepository.searchArtists(query) }.getOrDefault(emptyList()).take(3) }
         } else null
         val ytDeferred = async { youTubeRepository.searchVideos(query, loadMore, pageSize, searchId = "$query|ALL") }
-        val ytmDeferred = async { ytMusicRepository.search(query, SearchFilter.ALL, state.ytmContinuation) }
+        val ytmDeferred = async {
+            if (!loadMore || state.ytmHasMore) ytMusicRepository.search(query, SearchFilter.ALL, state.ytmContinuation)
+            else YTMusicRepository.SearchPage(emptyList(), null)
+        }
         val ytPage = ytDeferred.await()
         val ytmPage = ytmDeferred.await()
         val topArtists = topArtistsDeferred?.await().orEmpty()
         state.ytHasMore = ytPage.hasMore
-        state.ytmContinuation = ytmPage.continuation
-        state.ytmHasMore = ytmPage.continuation != null
+        if (!ytmPage.failed) {
+            state.ytmContinuation = ytmPage.continuation
+            state.ytmHasMore = ytmPage.continuation != null
+        }
         val merged = mutableListOf<SearchHit>()
         if (topArtists.isNotEmpty()) {
             topArtists.forEach { merged += SearchHit.ArtistHit(it) }
@@ -239,17 +244,16 @@ class MusicRepository @Inject constructor(
         val ytmAlbums = ytmPage.items.filterIsInstance<SearchHit.AlbumHit>()
         val ytmPlaylists = ytmPage.items.filterIsInstance<SearchHit.PlaylistHit>()
 
-        val validAlbumsDeferred = async { validateAlbums(ytmAlbums.take(3)) }
-        val validPlaylistsDeferred = async { validatePlaylists(ytmPlaylists.take(3)) }
 
         merged += interleave(ytPage.items, ytmTracksOnly.take(pageSize))
-        
+
         if (!loadMore) {
-            merged += validAlbumsDeferred.await()
-            merged += validPlaylistsDeferred.await()
+            merged += validateAlbums(ytmAlbums.take(3))
+            merged += ytmPlaylists.take(3)
         }
 
         val newHits = merged.filter { state.seenKeys.add(it.stableKey) }
+        if (ytmPage.failed && newHits.isEmpty()) return@coroutineScope ytMusicSearchFailure()
         SearchResult.Success(newHits, state.ytHasMore || state.ytmHasMore)
     }
 
@@ -269,8 +273,11 @@ class MusicRepository @Inject constructor(
 
     private suspend fun searchSongs(query: String, loadMore: Boolean, state: SearchState): SearchResult {
         val ytmPage = ytMusicRepository.search(query, SearchFilter.SONGS, state.ytmContinuation)
-        state.ytmContinuation = ytmPage.continuation
-        state.ytmHasMore = ytmPage.continuation != null
+        if (!ytmPage.failed) {
+            state.ytmContinuation = ytmPage.continuation
+            state.ytmHasMore = ytmPage.continuation != null
+        }
+        if (ytmPage.failed) return ytMusicSearchFailure()
         val newHits = ytmPage.items.take(30).filter { state.seenKeys.add(it.stableKey) }
         return SearchResult.Success(newHits, state.ytmHasMore)
     }
@@ -280,8 +287,10 @@ class MusicRepository @Inject constructor(
         val ytmDeferred = async { ytMusicRepository.search(query, SearchFilter.PLAYLISTS, state.ytmContinuation) }
         val ytHits = ytDeferred.await()
         val ytmPage = ytmDeferred.await()
-        state.ytmContinuation = ytmPage.continuation
-        state.ytmHasMore = ytmPage.continuation != null
+        if (!ytmPage.failed) {
+            state.ytmContinuation = ytmPage.continuation
+            state.ytmHasMore = ytmPage.continuation != null
+        }
         val ytmPlaylists = ytmPage.items.filterIsInstance<SearchHit.PlaylistHit>()
         val ytFiltered = ytHits.filterNot { hit ->
             hit.playlist.title.startsWith("Mix -", ignoreCase = true) &&
@@ -292,8 +301,8 @@ class MusicRepository @Inject constructor(
         val allPlaylists = (ytWithStats + ytmPlaylists).distinctBy { hit ->
             YTMusicTextUtils.normalizePlaylistBrowseId(hit.playlist.id)
         }
-        val validated = validatePlaylists(allPlaylists)
-        val newHits = validated.filter { state.seenKeys.add(it.stableKey) }
+        val newHits = allPlaylists.filter { state.seenKeys.add(it.stableKey) }
+        if (ytmPage.failed && newHits.isEmpty()) return@coroutineScope ytMusicSearchFailure()
         SearchResult.Success(newHits, state.ytmHasMore)
     }
 
@@ -313,30 +322,13 @@ class MusicRepository @Inject constructor(
         deferred.awaitAll().filterNotNull()
     }
 
-    private suspend fun validatePlaylists(playlists: List<SearchHit.PlaylistHit>): List<SearchHit.PlaylistHit> = coroutineScope {
-        if (playlists.isEmpty()) return@coroutineScope emptyList()
-        val semaphore = Semaphore(8)
-        val deferred = playlists.map { hit ->
-            async<SearchHit.PlaylistHit?> {
-                semaphore.withPermit {
-                    // PART FIX PLAYLIST VALIDATE - Playlist YouTube nao passa pelo YT Music: YT Music nao carrega playlist de usuario do YouTube, entao validar por ele descartava tudo.
-                    if (hit.playlist.source == Source.YOUTUBE) return@withPermit hit
-                    val count = hit.playlist.trackCount
-                    if (count != null && count > 0) return@withPermit hit
-                    val hasTracks = runCatching {
-                        withTimeoutOrNull(10000L) { ytMusicRepository.browsePlaylist(hit.playlist.id).tracks.isNotEmpty() }
-                    }.getOrNull()
-                    if (hasTracks == false) null else hit
-                }
-            }
-        }
-        deferred.awaitAll().filterNotNull()
-    }
-
     private suspend fun searchOther(query: String, filter: SearchFilter, loadMore: Boolean, state: SearchState): SearchResult = coroutineScope {
         val ytmPage = ytMusicRepository.search(query, filter, state.ytmContinuation)
-        state.ytmContinuation = ytmPage.continuation
-        state.ytmHasMore = ytmPage.continuation != null
+        if (!ytmPage.failed) {
+            state.ytmContinuation = ytmPage.continuation
+            state.ytmHasMore = ytmPage.continuation != null
+        }
+        if (ytmPage.failed) return@coroutineScope ytMusicSearchFailure()
         if (filter == SearchFilter.ALBUMS) {
             val albums = ytmPage.items.filterIsInstance<SearchHit.AlbumHit>()
             val validated = validateAlbums(albums)
@@ -346,6 +338,9 @@ class MusicRepository @Inject constructor(
         val newHits = ytmPage.items.filter { state.seenKeys.add(it.stableKey) }
         SearchResult.Success(newHits, state.ytmHasMore)
     }
+
+    private fun ytMusicSearchFailure() =
+        SearchResult.Failure("Não foi possível buscar no YouTube Music. Tente novamente.")
 
     private fun <T> interleave(a: List<T>, b: List<T>): List<T> {
         val out = mutableListOf<T>()

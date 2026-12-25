@@ -5,7 +5,7 @@
 
 package com.vztechcore.vztune.data.ytmusic
 
-import com.vztechcore.vztune.data.youtube.parseVerifiedKind
+import com.vztechcore.vztune.data.youtube.parseResultVerifiedKind
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
@@ -257,7 +257,7 @@ internal object YTMusicSearchParser {
                 val artist = extractAlbumArtist(subtitleCol) ?: subtitle.substringBefore("•").trim().takeIf { it.isNotBlank() && !YTMusicTextUtils.isTypeWord(it) } ?: ""
                 out += ParsedItem.Album(browseId, title, artist, thumb)
             }
-            browseId.startsWith("UC") -> out += ParsedItem.Artist(browseId, title, thumb, parseVerifiedKind(r.optJSONArray("badges")))
+            browseId.startsWith("UC") -> out += ParsedItem.Artist(browseId, title, thumb, parseResultVerifiedKind(r))
         }
     }
 
@@ -280,7 +280,7 @@ internal object YTMusicSearchParser {
                 val owner = extractPlaylistOwner(subtitleCol) ?: playlistOwnerFromSubtitleText(subtitle) ?: "Playlist"
                 out += ParsedItem.Playlist(cleanBrowseId, title, owner, thumb)
             }
-            browseId.startsWith("UC") -> out += ParsedItem.Artist(browseId, title, thumb, parseVerifiedKind(r.optJSONArray("badges")))
+            browseId.startsWith("UC") -> out += ParsedItem.Artist(browseId, title, thumb, parseResultVerifiedKind(r))
         }
     }
 

@@ -5,6 +5,7 @@
 
 package com.vztechcore.vztune.data.youtube
 
+import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.core.domain.music.Source
@@ -261,8 +262,14 @@ object YouTubeChannelParser {
 
 
     internal fun parseHeaderVerifiedKind(json: JSONObject): VerifiedKind {
-        val header = json.optJSONObject("header") ?: return VerifiedKind.NONE
-        return parseProfileHeaderVerifiedKind(header)
+        return parseProfileHeaderVerifiedKind(
+            json.optJSONObject("header"),
+            json.optJSONObject("c4TabbedHeaderRenderer"),
+            json.optJSONObject("channelHeaderRenderer"),
+            json.optJSONObject("pageHeaderRenderer"),
+            json.optJSONObject("metadata")?.optJSONObject("channelMetadataRenderer"),
+            json.optJSONObject("microformat")?.optJSONObject("microformatDataRenderer"),
+        )
     }
 
     private fun parseHeader(json: JSONObject): Quint<String, String?, String?, String?, String?> {
@@ -780,15 +787,15 @@ internal fun parseProfileHeaderVerifiedKind(vararg headers: JSONObject?): Verifi
                 val keys = node.keys()
                 while (keys.hasNext()) {
                     val field = keys.next()
-                    // Enter attachment mode only via the profile title, not buttons or metadata rows.
-                    if (field == "title") {
+                    // Only profile text attachments and explicit badge fields may use generic check icons.
+                    if (field == "title" || field == "channelTitle" || field == "subtitle" || field == "secondSubtitle") {
                         val title = node.optJSONObject(field)
                         val model = title?.optJSONObject("dynamicTextViewModel")
                         scan(title?.optJSONArray("attachmentRuns"), true)
                         scan(model?.optJSONArray("attachmentRuns"), true)
                         scan(model?.optJSONObject("text")?.optJSONArray("attachmentRuns"), true)
                     }
-                    scan(node.opt(field), inTitleAttachment)
+                    scan(node.opt(field), inTitleAttachment || field == "badges" || field == "ownerBadges")
                 }
             }
             is JSONArray -> for (index in 0 until node.length()) scan(node.opt(index), inTitleAttachment)
@@ -804,18 +811,14 @@ private fun profileBadgeIcon(value: String?): VerifiedKind = when (value) {
     else -> VerifiedKind.NONE
 }
 
-internal fun parseVerifiedKind(badges: JSONArray?): VerifiedKind {
-    var kind = VerifiedKind.NONE
-    for (index in 0 until (badges?.length() ?: 0)) {
-        val badge = badges?.optJSONObject(index) ?: continue
-        when (badge.optJSONObject("metadataBadgeRenderer")?.optString("style")) {
-            "BADGE_STYLE_TYPE_VERIFIED_ARTIST" -> return VerifiedKind.OFFICIAL_ARTIST
-            "BADGE_STYLE_TYPE_VERIFIED" -> kind = VerifiedKind.VERIFIED
-            else -> when (badge.optJSONObject("musicInlineBadgeRenderer")?.optJSONObject("icon")?.optString("iconType")) {
-                "OFFICIAL_ARTIST_BADGE" -> return VerifiedKind.OFFICIAL_ARTIST
-                else -> Unit
-            }
-        }
-    }
-    return kind
-}
+internal fun parseVerifiedKind(badges: JSONArray?): VerifiedKind =
+    parseProfileHeaderVerifiedKind(badges?.let { JSONObject().put("badges", it) })
+
+internal fun parseResultVerifiedKind(renderer: JSONObject): VerifiedKind =
+    parseVerifiedKind(renderer.optJSONArray("ownerBadges"))
+        .mergeVerification(parseVerifiedKind(renderer.optJSONArray("badges")))
+        .mergeVerification(parseProfileHeaderVerifiedKind(
+            renderer.optJSONObject("title")?.let { JSONObject().put("title", it) },
+            renderer.optJSONObject("metadataBadgeRenderer")?.let { JSONObject().put("metadataBadgeRenderer", it) },
+            renderer.optJSONObject("musicInlineBadgeRenderer")?.let { JSONObject().put("musicInlineBadgeRenderer", it) },
+        ))

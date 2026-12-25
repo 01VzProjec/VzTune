@@ -2,7 +2,7 @@
 package com.vztechcore.vztune.data.ytmusic
 
 import com.vztechcore.vztune.data.youtube.parseProfileHeaderVerifiedKind
-import com.vztechcore.vztune.data.youtube.parseVerifiedKind
+import com.vztechcore.vztune.data.youtube.parseResultVerifiedKind
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
@@ -162,7 +162,7 @@ internal object YTMusicArtistParser {
             subscribers = subscribers,
             monthlyListeners = monthlyListeners,
             subscriptionChannelId = subscriptionChannelId,
-            verifiedKind = parseProfileHeaderVerifiedKind(immersiveHeader, visualHeader, standardHeader),
+            verifiedKind = parseProfileHeaderVerifiedKind(json.optJSONObject("header"), immersiveHeader, visualHeader, standardHeader),
             livePerformances = livePerformances.distinctBy { it.id },
             views = views,
             description = description,
@@ -411,7 +411,7 @@ internal object YTMusicArtistParser {
                         thumbnailUrl = YTMusicThumbnailUtils.thumbnailOf(renderer.optJSONObject("thumbnailRenderer")),
                         source = Source.YOUTUBE_MUSIC,
                         subscribers = formatRelatedListeners(YTMusicTextUtils.runsText(renderer.optJSONObject("subtitle"))),
-                        verifiedKind = parseVerifiedKind(renderer.optJSONArray("badges")),
+                        verifiedKind = parseResultVerifiedKind(renderer),
                     )
                 )
             }
@@ -431,7 +431,7 @@ internal object YTMusicArtistParser {
                                 id = browseId,
                                 name = name,
                                 thumbnailUrl = YTMusicThumbnailUtils.thumbnailOf(it.optJSONObject("thumbnail")),
-                                verifiedKind = parseVerifiedKind(it.optJSONArray("badges")),
+                                verifiedKind = parseResultVerifiedKind(it),
                                 source = Source.YOUTUBE_MUSIC
                             )
                         )

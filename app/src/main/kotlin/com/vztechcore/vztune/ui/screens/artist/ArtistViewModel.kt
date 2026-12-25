@@ -5,6 +5,8 @@
 // Loads artist data, builds the shuffle queue, and observes saved track memberships.
 package com.vztechcore.vztune.ui.screens.artist
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
+import com.vztechcore.vztune.core.domain.music.mergeVerification
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -61,6 +63,12 @@ initialTab = route.initialTab,
     val uiState: StateFlow<ArtistUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            musicRepository.channelVerification.collect { kinds ->
+                val kind = kinds[route.id] ?: VerifiedKind.NONE
+                _uiState.update { it.copy(verifiedKind = it.verifiedKind.mergeVerification(kind)) }
+            }
+        }
         loadContent()
         loadFoundProfiles()
         if (!route.isYouTubeChannel) observeArtistLibrary()
@@ -95,7 +103,7 @@ initialTab = route.initialTab,
                             isLoading = false, errorMessage = null,
                             name = channel.channelName ?: it.name,
                             channelHandle = channel.channelHandle ?: it.channelHandle,
-                            verifiedKind = channel.verifiedKind,
+                            verifiedKind = it.verifiedKind.mergeVerification(channel.verifiedKind),
                             thumbnailUrl = channel.avatarUrl ?: it.thumbnailUrl,
                             subscribers = channel.subscriberCount ?: it.subscribers,
                             description = channel.description ?: it.description,
@@ -124,7 +132,7 @@ initialTab = route.initialTab,
             }
             // YT Music: SO InnerTube, nunca NewPipe
             val music = runCatching { ytMusicRepository.browseArtist(route.id) }.getOrNull()
-            if (music != null) _uiState.update { it.copy(verifiedKind = music.verifiedKind) }
+            if (music != null) _uiState.update { it.copy(verifiedKind = it.verifiedKind.mergeVerification(music.verifiedKind)) }
             if (music != null && (music.topSongs.isNotEmpty() || music.albums.isNotEmpty() || music.singles.isNotEmpty() || music.videos.isNotEmpty())) {
                 _uiState.update {
                     it.copy(

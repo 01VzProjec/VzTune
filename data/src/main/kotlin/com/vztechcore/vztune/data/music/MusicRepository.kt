@@ -1,5 +1,6 @@
 package com.vztechcore.vztune.data.music
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.util.Log
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.Source
@@ -360,6 +361,8 @@ class MusicRepository @Inject constructor(
     // PART 6 - Facade unificada: ViewModels usam so MusicRepository, nao YouTubeRepository direto.
     suspend fun loadCommentAuthor(id: String) = youTubeRepository.loadCommentAuthor(id)
 
+    val channelVerification get() = youTubeRepository.channelVerification
+
     suspend fun browseChannelVerifiedKind(channelId: String) = youTubeRepository.browseChannelVerifiedKind(channelId)
 
     suspend fun browseChannel(channelIdOrHandle: String) = runCatching { youTubeRepository.browseChannel(channelIdOrHandle) }.getOrNull()
@@ -390,6 +393,7 @@ class MusicRepository @Inject constructor(
                     name = channel.channelName.ifBlank { artistName },
                     thumbnailUrl = channel.avatarUrl,
                     source = Source.YOUTUBE,
+                    verifiedKind = channelVerification.value[channel.channelId] ?: VerifiedKind.NONE,
                 )
             }
         }

@@ -4,6 +4,8 @@
  */
 package com.vztechcore.vztune.ui.screens.shorts
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import android.content.Context
 import android.util.Log
@@ -598,11 +600,18 @@ class ShortsViewModel @Inject constructor(
             val id = route.channelId.takeIf { it.startsWith("UC") }
                 ?: shortChannelIds[videoId]
                 ?: musicRepository.getChannelForVideo(videoId)?.channelId?.also { shortChannelIds[videoId] = it }
-            val kind = id?.let { musicRepository.browseChannelVerifiedKind(it) } ?: VerifiedKind.NONE
-            _state.update { current ->
-                if (current.index == index && items.getOrNull(index)?.id == videoId) current.copy(verifiedKind = kind)
-                else current
+            if (id == null) return@launch
+            val kind = musicRepository.browseChannelVerifiedKind(id)
+            fun showVerification(kind: VerifiedKind) {
+                _state.update { current ->
+                    if (current.index == index && items.getOrNull(index)?.id == videoId) {
+                        current.copy(verifiedKind = current.verifiedKind.mergeVerification(kind))
+                    } else current
+                }
             }
+            showVerification(kind)
+            musicRepository.channelVerification.map { it[id] ?: VerifiedKind.NONE }
+                .distinctUntilChanged().collect { showVerification(it) }
         }
     }
 
@@ -642,7 +651,8 @@ class ShortsViewModel @Inject constructor(
             it.copy(
                 index = index,
                 channelName = if (route.channelId.isBlank()) track.artist else it.channelName,
-                verifiedKind = VerifiedKind.NONE,
+                verifiedKind = (route.channelId.takeIf { id -> id.startsWith("UC") } ?: shortChannelIds[track.id])
+                    ?.let { id -> musicRepository.channelVerification.value[id] } ?: VerifiedKind.NONE,
                 channelAvatarUrl = if (route.channelId.isBlank()) track.channelAvatarUrl else it.channelAvatarUrl,
                 info = cached,
                 isLoading = cached == null,

@@ -1,7 +1,9 @@
 // Exposes artist browse data and forwards optional audience and live-show fields.
 package com.vztechcore.vztune.data.ytmusic
 
-import com.vztechcore.vztune.data.youtube.resolveChannelVerifiedKind
+import com.vztechcore.vztune.core.domain.music.mergeVerification
+import com.vztechcore.vztune.data.youtube.rememberChannelVerification
+import com.vztechcore.vztune.data.youtube.mergeChannelSearchVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Artist
@@ -120,8 +122,15 @@ class YTMusicRepository @Inject constructor(
         val parsed = YTMusicSearchParser.parseSearchResults(json)
         val next = InnerTube.findContinuationToken(json)
         val hits = parsed.mapNotNull { YTMusicSearchParser.toHit(it, filter) }
+        hits.filterIsInstance<SearchHit.ArtistHit>().forEach { hit ->
+            rememberChannelVerification(hit.artist.id, hit.artist.verifiedKind)
+        }
         val enriched = enricher.enrichHits(hits)
-        SearchPage(enriched, next)
+        SearchPage(enriched.map { hit ->
+            if (hit is SearchHit.ArtistHit) hit.copy(artist = hit.artist.copy(
+                verifiedKind = rememberChannelVerification(hit.artist.id, hit.artist.verifiedKind),
+            )) else hit
+        }, next)
     }
 
     /**
@@ -381,7 +390,7 @@ class YTMusicRepository @Inject constructor(
             val json = InnerTube.search(query, SearchFilter.ARTISTS.params)
             YTMusicArtistParser.extractArtistsFromSearch(json, out)
         }
-        out.distinctBy { it.id }.filter { !it.thumbnailUrl.isNullOrBlank() }.take(30)
+        mergeChannelSearchVerification(out).distinctBy { it.id }.filter { !it.thumbnailUrl.isNullOrBlank() }.take(30)
     }
 
     /**
@@ -485,6 +494,7 @@ class YTMusicRepository @Inject constructor(
                         name = detail.name.takeUnless { it == "Artista" || it == "Unknown Artist" } ?: candidate.name,
                         thumbnailUrl = detail.thumbnailUrl ?: candidate.thumbnailUrl,
                         source = candidate.source,
+                        verifiedKind = candidate.verifiedKind.mergeVerification(detail.verifiedKind),
                     )
                 }
                 if (contains) {
@@ -495,6 +505,7 @@ class YTMusicRepository @Inject constructor(
                             ?: candidate.name,
                         thumbnailUrl = detail.thumbnailUrl ?: candidate.thumbnailUrl,
                         source = candidate.source,
+                        verifiedKind = candidate.verifiedKind.mergeVerification(detail.verifiedKind),
                     )
                 }
             }
@@ -560,6 +571,11 @@ class YTMusicRepository @Inject constructor(
                 }
             }
 
+            val subscriptionId = parsed.subscriptionChannelId ?: browseId
+            val verifiedKind = rememberChannelVerification(subscriptionId, parsed.verifiedKind)
+                .mergeVerification(rememberChannelVerification(browseId, parsed.verifiedKind))
+            rememberChannelVerification(subscriptionId, verifiedKind)
+            rememberChannelVerification(browseId, verifiedKind)
             ArtistResult(
                 browseId = parsed.browseId,
                 name = parsed.name,
@@ -567,14 +583,13 @@ class YTMusicRepository @Inject constructor(
                 subscribers = parsed.subscribers,
                 monthlyListeners = parsed.monthlyListeners,
                 subscriptionChannelId = parsed.subscriptionChannelId,
-                verifiedKind = if (parsed.verifiedKind != VerifiedKind.NONE) parsed.verifiedKind
-                    else resolveChannelVerifiedKind(parsed.subscriptionChannelId ?: browseId),
+                verifiedKind = verifiedKind,
                 livePerformances = parsed.livePerformances,
                 description = parsed.description,
                 topSongs = topSongs16,
                 albums = parsed.albums,
                 singles = parsed.singles,
-                relatedArtists = parsed.relatedArtists,
+                relatedArtists = mergeChannelSearchVerification(parsed.relatedArtists),
                 views = parsed.views,
                 songsMore = parsed.songsMore,
                 albumsMore = parsed.albumsMore,

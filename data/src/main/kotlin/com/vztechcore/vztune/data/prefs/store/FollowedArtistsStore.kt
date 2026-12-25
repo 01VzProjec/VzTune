@@ -5,6 +5,8 @@
 
 package com.vztechcore.vztune.data.prefs.store
 
+import com.vztechcore.vztune.core.domain.music.VerifiedKind
+import com.vztechcore.vztune.core.domain.music.mergeVerification
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -22,4 +24,11 @@ class FollowedArtistsStore @Inject constructor(
     idOf = { it.id },
 ) {
     fun isFollowing(artistId: String) = contains(artistId)
+
+    suspend fun mergeVerifications(kinds: Map<String, VerifiedKind>) = edit { current ->
+        current.map { artist ->
+            val kind = kinds[artist.id] ?: return@map artist
+            artist.copy(verifiedKind = artist.verifiedKind.mergeVerification(kind))
+        }
+    }
 }

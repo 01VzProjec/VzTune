@@ -49,6 +49,7 @@ class InnerTubeException(
     val endpoint: String = "",
     override val message: String,
     cause: Throwable? = null,
+    val serverDetail: String? = null,
 ) : IOException(message, cause)
 
 object InnerTube {
@@ -76,6 +77,9 @@ object InnerTube {
 
     @Volatile
     private var consecutiveRateLimits: Int = 0
+
+    @Volatile
+    private var lastBlockedHttpCode: Int = 0
 
     private val diagnosticLock = Any()
     private val diagnosticEntries = ArrayDeque<String>(DIAGNOSTIC_BUFFER_SIZE)
@@ -280,9 +284,12 @@ object InnerTube {
     private fun readResponse(endpoint: String, response: Response, elapsedMs: Long): JSONObject {
         val code = response.code
         if (!response.isSuccessful) {
-            val mapped = classifyHttpCode(endpoint, code)
-            if (code == 429) registerRateLimit()
-            recordDiagnostic(endpoint, "HTTP $code", elapsedMs, mapped.kind.name)
+            val rawBody = runCatching { response.body?.string() }.getOrNull()
+            val serverDetail = extractErrorSummary(rawBody)
+            val mapped = classifyHttpCode(endpoint, code, serverDetail)
+            if (code == 429 || code == 403) registerRateLimit(code)
+            val note = if (!serverDetail.isNullOrBlank()) "${mapped.kind.name} | $serverDetail" else mapped.kind.name
+            recordDiagnostic(endpoint, "HTTP $code", elapsedMs, note)
             throw mapped
         }
 
@@ -332,30 +339,34 @@ object InnerTube {
         val remainingMs = rateLimitUntilMs - System.currentTimeMillis()
         if (remainingMs <= 0L) return null
         val seconds = (remainingMs + 999L) / 1000L
-        recordDiagnostic(endpoint, "COOLDOWN 429", 0L, "${seconds}s left")
+        val code = if (lastBlockedHttpCode == 403) 403 else 429
+        val kind = if (code == 403) InnerTubeErrorKind.FORBIDDEN else InnerTubeErrorKind.RATE_LIMIT
+        recordDiagnostic(endpoint, "COOLDOWN $code", 0L, "${seconds}s left")
         return InnerTubeException(
-            kind = InnerTubeErrorKind.RATE_LIMIT,
-            httpCode = 429,
+            kind = kind,
+            httpCode = code,
             endpoint = endpoint,
-            message = "InnerTube HTTP 429 (cooldown ${seconds}s)",
+            message = "InnerTube HTTP $code (cooldown ${seconds}s)",
         )
     }
 
-    private fun registerRateLimit() {
+    private fun registerRateLimit(code: Int) {
         val count = consecutiveRateLimits + 1
         consecutiveRateLimits = count
+        lastBlockedHttpCode = code
         val cooldown = minOf(RATE_LIMIT_MAX_COOLDOWN_MS, RATE_LIMIT_BASE_COOLDOWN_MS * count)
         rateLimitUntilMs = System.currentTimeMillis() + cooldown
     }
 
     private fun resetRateLimit() {
-        if (consecutiveRateLimits != 0 || rateLimitUntilMs != 0L) {
+        if (consecutiveRateLimits != 0 || rateLimitUntilMs != 0L || lastBlockedHttpCode != 0) {
             consecutiveRateLimits = 0
             rateLimitUntilMs = 0L
+            lastBlockedHttpCode = 0
         }
     }
 
-    private fun classifyHttpCode(endpoint: String, code: Int): InnerTubeException {
+    private fun classifyHttpCode(endpoint: String, code: Int, serverDetail: String? = null): InnerTubeException {
         val kind = when (code) {
             429 -> InnerTubeErrorKind.RATE_LIMIT
             403 -> InnerTubeErrorKind.FORBIDDEN
@@ -368,7 +379,36 @@ object InnerTube {
             httpCode = code,
             endpoint = endpoint,
             message = "InnerTube HTTP $code",
+            serverDetail = serverDetail,
         )
+    }
+
+    private fun extractErrorSummary(rawBody: String?): String? {
+        val body = rawBody?.trim().orEmpty()
+        if (body.isEmpty()) return null
+        val parsed = runCatching {
+            val json = JSONObject(body)
+            val err = json.optJSONObject("error") ?: return@runCatching null
+            val status = err.optString("status").trim().takeIf { it.isNotEmpty() }
+            val message = err.optString("message").replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }
+            val reason = err.optJSONArray("errors")
+                ?.optJSONObject(0)
+                ?.optString("reason")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            listOfNotNull(
+                status?.let { "status=$it" },
+                reason?.let { "reason=$it" },
+                message?.let { "msg=${it.take(140)}" },
+            ).joinToString(", ").takeIf { it.isNotEmpty() }
+        }.getOrNull()
+        if (parsed != null) return parsed
+        // Plain text or HTML error response: keep a single sanitized short line.
+        val compact = body
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return compact.takeIf { it.isNotEmpty() }?.take(160)
     }
 
     private fun classifyIoException(endpoint: String, error: IOException): InnerTubeException {
@@ -406,11 +446,15 @@ object InnerTube {
         sb.appendLine("visitorData=${if (!visitorData.isNullOrBlank()) "present" else "missing"}")
         val remainingMs = rateLimitUntilMs - System.currentTimeMillis()
         if (remainingMs > 0L) {
-            sb.appendLine("cooldown429=${(remainingMs + 999L) / 1000L}s (hits=$consecutiveRateLimits)")
+            val blockedCode = if (lastBlockedHttpCode != 0) lastBlockedHttpCode else 429
+            sb.appendLine("cooldown=${(remainingMs + 999L) / 1000L}s (hits=$consecutiveRateLimits, http=$blockedCode)")
         }
         if (lastError != null) {
             sb.appendLine("lastError=${lastError.kind.name} code=${lastError.httpCode ?: "-"} ep=${lastError.endpoint}")
             sb.appendLine("detail=${lastError.message}")
+            if (!lastError.serverDetail.isNullOrBlank()) {
+                sb.appendLine("server=${lastError.serverDetail}")
+            }
         }
         sb.appendLine("--- recent requests ---")
         synchronized(diagnosticLock) {

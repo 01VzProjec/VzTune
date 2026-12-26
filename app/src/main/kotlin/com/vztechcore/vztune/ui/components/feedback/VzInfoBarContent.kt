@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -116,10 +117,19 @@ fun vzErrorReasons(action: VzInfoAction, code: String?): List<VzErrorReason> {
             "O YouTube recusou a requisição (erro 400)",
             "Erro 400 quer dizer que a requisição chegou lá, mas o YouTube não aceitou. Não é a sua internet: é o YouTube dizendo 'não dá pra fazer isso desse jeito'. Acontece quando o comentário é bloqueado, o texto parece spam ou a ação não é permitida nesse vídeo.",
         )
-        "401", "403" -> list += VzErrorReason(
-            "Sua sessão expirou (erro $code)",
-            "O YouTube não reconheceu mais a sua conta. Conecta de novo que volta a funcionar.",
-        )
+        "401", "403" -> {
+            if (action == VzInfoAction.YTMUSIC) {
+                list += VzErrorReason(
+                    "Acesso recusado temporariamente (erro $code)",
+                    "Esse carregamento do YT Music é anônimo (não usa sua conta), então reconectar o login não resolve. O servidor provavelmente recusou por rajada de requisições ou IP compartilhado nos dados móveis.",
+                )
+            } else {
+                list += VzErrorReason(
+                    "Sua sessão expirou (erro $code)",
+                    "O YouTube não reconheceu mais a sua conta. Conecta de novo que volta a funcionar.",
+                )
+            }
+        }
         "429" -> list += VzErrorReason(
             "Muitos pedidos de uma vez (erro 429)",
             "O YouTube pediu calma. Espera um pouquinho e tenta de novo.",
@@ -212,6 +222,7 @@ fun vzErrorReasons(action: VzInfoAction, code: String?): List<VzErrorReason> {
 @Composable
 internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
     val reasons = remember(message) { vzErrorReasons(message.action, message.errorCode) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -220,8 +231,12 @@ internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) 
         contentColor = Color.White,
     ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).padding(bottom = 32.dp)
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
         ) {
             Text("Por que isso aconteceu?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -285,12 +300,22 @@ internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) 
             Spacer(Modifier.height(16.dp))
             Text("O que tentar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            listOf(
-                "Espera um pouco e tenta de novo.",
-                "Tenta sem link ou número no texto.",
-                "Reconecta a conta, se ela tiver desconectado.",
-                "Testa a mesma ação no app do YouTube, pra ver se é do app ou da conta.",
-            ).forEach { tip ->
+            val tips = if (message.action == VzInfoAction.YTMUSIC) {
+                listOf(
+                    "Aguarda alguns segundos antes de fazer outra busca.",
+                    "Evita trocar rápido demais entre abas para não gerar rajadas.",
+                    "Se estiver nos dados móveis, testa no Wi-Fi (ou ativa/desativa modo avião para renovar o IP).",
+                    "Copia o log acima para ver o motivo exato devolvido pelo servidor.",
+                )
+            } else {
+                listOf(
+                    "Espera um pouco e tenta de novo.",
+                    "Tenta sem link ou número no texto.",
+                    "Reconecta a conta, se ela tiver desconectado.",
+                    "Testa a mesma ação no app do YouTube, pra ver se é do app ou da conta.",
+                )
+            }
+            tips.forEach { tip ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text("•  ", color = Color.White.copy(alpha = 0.7f))
                     Text(tip, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))

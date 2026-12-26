@@ -12,10 +12,14 @@ import com.vztechcore.vztune.core.domain.settings.AppSettings
 import com.vztechcore.vztune.data.player.PlayerController
 import com.vztechcore.vztune.data.prefs.store.AppSettingsStore
 import com.vztechcore.vztune.data.prefs.store.DownloadedTracksStore
+import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
+import com.vztechcore.vztune.ui.components.feedback.VzInfoAction
+import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
@@ -23,6 +27,7 @@ class MainViewModel @Inject constructor(
     appSettingsStore: AppSettingsStore,
     playerController: PlayerController,
     downloadedTracksStore: DownloadedTracksStore,
+    ytMusicRepository: YTMusicRepository,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = appSettingsStore.settings
@@ -33,4 +38,18 @@ class MainViewModel @Inject constructor(
 
     val downloadedKeys: StateFlow<Set<String>> = downloadedTracksStore.downloadedKeys
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    init {
+        viewModelScope.launch {
+            ytMusicRepository.errorEvents.collect { event ->
+                VzInfoCenter.showError(
+                    channel = VzInfoCenter.GLOBAL,
+                    text = event.userMessage,
+                    action = VzInfoAction.YTMUSIC,
+                    errorCode = event.httpCode,
+                    detailsLog = event.logText,
+                )
+            }
+        }
+    }
 }

@@ -114,7 +114,7 @@ class AuthenticatedInnerTube @Inject constructor() {
         const val YOUTUBE_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
         const val MUSIC_API_KEY = "AIzaSyC9XL3ZjWddXya6Xo3L04U-9LQ9Q0bNwQ"
         const val YOUTUBE_CLIENT_VERSION = "2.20261120.00.00"
-        const val MUSIC_CLIENT_VERSION = "1.20250616.01.00"
+        const val MUSIC_CLIENT_VERSION = "1.20261120.01.00"
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     }

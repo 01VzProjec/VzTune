@@ -24,13 +24,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,9 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import java.util.concurrent.atomic.AtomicLong
@@ -57,6 +64,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.vztechcore.vztune.ui.icons.VzIcons
 import com.vztechcore.vztune.ui.icons.actions.Check
 import com.vztechcore.vztune.ui.icons.actions.Close
+import com.vztechcore.vztune.ui.components.text.copyToClipboard
+import com.vztechcore.vztune.ui.icons.actions.ContentCopy
 import com.vztechcore.vztune.ui.icons.actions.ExclamationCircle
 
 @Composable
@@ -171,6 +180,20 @@ fun vzErrorReasons(action: VzInfoAction, code: String?): List<VzErrorReason> {
                 "Se a playlist foi apagada, não dá pra mexer nela.",
             )
         }
+        VzInfoAction.YTMUSIC -> {
+            list += VzErrorReason(
+                "Limite temporário do YouTube Music",
+                "Nos dados móveis (IP compartilhado pela operadora) ou após muitas buscas seguidas, o YouTube Music pode bloquear temporariamente o acesso (HTTP 429 ou 403) e voltar sozinho depois de alguns minutos.",
+            )
+            list += VzErrorReason(
+                "Oscilação de rede ou tempo esgotado",
+                "Se a conexão demorar demais para responder ou perder pacotes, o carregamento falha antes de trazer os dados.",
+            )
+            list += VzErrorReason(
+                "Use o log abaixo para confirmar",
+                "Copie o log de diagnóstico logo abaixo para saber exatamente se foi HTTP 429, 403, 5xx ou tempo esgotado.",
+            )
+        }
         VzInfoAction.GENERIC -> {
             list += VzErrorReason(
                 "Sem conexão",
@@ -188,6 +211,7 @@ fun vzErrorReasons(action: VzInfoAction, code: String?): List<VzErrorReason> {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     val reasons = remember(message) { vzErrorReasons(message.action, message.errorCode) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -223,6 +247,39 @@ internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) 
                         Spacer(Modifier.height(2.dp))
                         Text(reason.body, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
                     }
+                }
+            }
+            if (!message.detailsLog.isNullOrBlank()) {
+                Spacer(Modifier.height(18.dp))
+                Text("Log de diagnóstico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF0A0F1D),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
+                ) {
+                    Text(
+                        text = message.detailsLog,
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = Color(0xFFD6E2FF),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { copyToClipboard(context, message.detailsLog, "Log copiado.") },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(VzIcons.ContentCopy, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Copiar log")
                 }
             }
             Spacer(Modifier.height(16.dp))

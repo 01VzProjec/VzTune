@@ -25,6 +25,13 @@ import com.vztechcore.vztune.core.domain.search.SearchFilter
 import com.vztechcore.vztune.core.domain.search.SearchHit
 import com.vztechcore.vztune.core.domain.search.SearchSuggestions
 import com.vztechcore.vztune.data.innertube.InnerTube
+import com.vztechcore.vztune.data.innertube.InnerTubeErrorKind
+import com.vztechcore.vztune.data.innertube.InnerTubeException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -38,6 +45,63 @@ import javax.inject.Singleton
 class YTMusicRepository @Inject constructor(
     private val enricher: YTMusicEnricher,
 ) {
+
+    data class YtMusicErrorEvent(
+        val id: Long,
+        val userMessage: String,
+        val httpCode: String?,
+        val logText: String,
+        val timestampMs: Long,
+    )
+
+    private val errorEventCounter = AtomicLong(0L)
+    private val lastErrorEmitMs = ConcurrentHashMap<String, Long>()
+    private val _errorEvents = MutableSharedFlow<YtMusicErrorEvent>(extraBufferCapacity = 8)
+    val errorEvents: SharedFlow<YtMusicErrorEvent> = _errorEvents.asSharedFlow()
+
+    private fun reportError(endpoint: String, failure: Throwable) {
+        if (failure is CancellationException) return
+        val inner = failure as? InnerTubeException
+        val httpCode = inner?.httpCode?.toString()
+        val throttleKey = "$endpoint:${httpCode ?: inner?.kind?.name ?: failure.javaClass.simpleName}"
+        val now = System.currentTimeMillis()
+        val previous = lastErrorEmitMs[throttleKey] ?: 0L
+        if (now - previous < 4_000L) return
+        lastErrorEmitMs[throttleKey] = now
+
+        val userMessage = when (inner?.kind) {
+            InnerTubeErrorKind.RATE_LIMIT -> "YT Music temporariamente limitado (HTTP 429)."
+            InnerTubeErrorKind.FORBIDDEN -> "YT Music recusou o acesso (HTTP 403)."
+            InnerTubeErrorKind.UNAUTHORIZED -> "Sessão não autorizada no YT Music (HTTP 401)."
+            InnerTubeErrorKind.SERVER -> "YT Music instável no momento (HTTP ${httpCode ?: "5xx"})."
+            InnerTubeErrorKind.TIMEOUT -> "YT Music demorou demais para responder."
+            InnerTubeErrorKind.DNS -> "Falha ao encontrar o servidor do YT Music."
+            InnerTubeErrorKind.SSL -> "Falha de segurança na conexão com o YT Music."
+            InnerTubeErrorKind.NETWORK -> "Sem resposta da rede ao acessar o YT Music."
+            InnerTubeErrorKind.EMPTY,
+            InnerTubeErrorKind.INVALID_RESPONSE,
+            -> "YT Music enviou uma resposta inválida."
+            InnerTubeErrorKind.HTTP -> "Erro no YT Music (HTTP ${httpCode ?: "?"})."
+            else -> "Não foi possível carregar o YT Music."
+        }
+
+        val baseLog = InnerTube.formatDiagnostics(inner)
+        val logText = if (inner != null) {
+            baseLog
+        } else {
+            "$baseLog\nexception=${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
+        }
+        Log.w("VzTuneYTMusic", "$endpoint failed: code=${httpCode ?: inner?.kind?.name ?: failure.javaClass.simpleName}")
+        _errorEvents.tryEmit(
+            YtMusicErrorEvent(
+                id = errorEventCounter.incrementAndGet(),
+                userMessage = userMessage,
+                httpCode = httpCode,
+                logText = logText,
+                timestampMs = now,
+            )
+        )
+    }
 
     sealed interface SearchNetworkEvent {
         data class Slow(val secondsLeft: Int) : SearchNetworkEvent
@@ -129,21 +193,24 @@ class YTMusicRepository @Inject constructor(
         continuation: String?,
         onNetworkEvent: (suspend (SearchNetworkEvent) -> Unit)? = null,
     ): SearchPage = withContext(Dispatchers.IO) {
+        val cacheKey = if (continuation == null) "${filter.name}|${query.trim().lowercase()}" else null
         val (hits, next) = try {
-            val json = if (onNetworkEvent != null) {
-                searchWithNetworkFeedback(query, filter.params, continuation, onNetworkEvent)
-            } else if (continuation == null) InnerTube.search(query, filter.params)
-            else InnerTube.searchContinuation(continuation)
-            check(json.optJSONObject("error") == null) { "InnerTube returned an error payload" }
+            val cached = cacheKey?.let { YTMusicCaches.searchCache.get(it) }
+            val json = cached ?: run {
+                val fetched = if (onNetworkEvent != null) {
+                    searchWithNetworkFeedback(query, filter.params, continuation, onNetworkEvent)
+                } else if (continuation == null) InnerTube.search(query, filter.params)
+                else InnerTube.searchContinuation(continuation)
+                check(fetched.optJSONObject("error") == null) { "InnerTube returned an error payload" }
+                if (cacheKey != null) YTMusicCaches.searchCache.put(cacheKey, fetched)
+                fetched
+            }
             val parsed = YTMusicSearchParser.parseSearchResults(json)
             parsed.mapNotNull { YTMusicSearchParser.toHit(it, filter) } to InnerTube.findContinuationToken(json)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            val status = failure.message?.let { Regex("^InnerTube HTTP ([0-9]{3})$").matchEntire(it) }
-                ?.groupValues?.get(1)
-            val reason = status?.let { "HTTP $it" } ?: failure.javaClass.simpleName
-            Log.w("VzTuneYTMusic", "Search failed: filter=$filter, continuation=${continuation != null}, reason=$reason")
+            reportError("search", failure)
             return@withContext SearchPage(emptyList(), null, failed = true)
         }
         hits.filterIsInstance<SearchHit.ArtistHit>().forEach { hit ->
@@ -324,8 +391,16 @@ class YTMusicRepository @Inject constructor(
         // Normalize OLAK5uy_ playlist-backed album IDs so InnerTube browse always resolves them
         val browseId = if (albumId.startsWith("OLAK5uy_")) "VL$albumId" else albumId
 
-        val json = runCatching { InnerTube.browse(browseId) }.getOrNull()
-            ?: return@withContext AlbumResult(null, null, null, null, null, emptyList())
+        val json = YTMusicCaches.albumCache.get(browseId) ?: try {
+            InnerTube.browse(browseId).also { payload ->
+                if (payload.optJSONObject("error") == null) YTMusicCaches.albumCache.put(browseId, payload)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            reportError("browseAlbum", failure)
+            return@withContext AlbumResult(null, null, null, null, null, emptyList())
+        }
 
         val headerInfo = YTMusicAlbumParser.parseFromJson(json)
         val cover = headerInfo?.coverUrl
@@ -430,8 +505,16 @@ class YTMusicRepository @Inject constructor(
 
     suspend fun browsePlaylist(playlistId: String): PlaylistResult = withContext(Dispatchers.IO) {
         val cleanId = YTMusicTextUtils.normalizePlaylistBrowseId(playlistId)
-        val json = runCatching { InnerTube.browse(cleanId) }.getOrNull()
-            ?: return@withContext PlaylistResult(null, null, null, null, null, 0, null, null, emptyList(), null)
+        val json = YTMusicCaches.playlistCache.get(cleanId) ?: try {
+            InnerTube.browse(cleanId).also { payload ->
+                if (payload.optJSONObject("error") == null) YTMusicCaches.playlistCache.put(cleanId, payload)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            reportError("browsePlaylist", failure)
+            return@withContext PlaylistResult(null, null, null, null, null, 0, null, null, emptyList(), null)
+        }
 
         val parsed = YTMusicPlaylistParser.parsePlaylist(json)
         val headerExtras = extractPlaylistHeaderExtras(json)
@@ -624,13 +707,21 @@ class YTMusicRepository @Inject constructor(
 
     suspend fun browseArtist(browseId: String): ArtistResult =
         withContext(Dispatchers.IO) {
-            val json = runCatching { InnerTube.browse(browseId) }.getOrNull()
-                ?: return@withContext ArtistResult(
+            val json = YTMusicCaches.artistCache.get(browseId) ?: try {
+                InnerTube.browse(browseId).also { payload ->
+                    if (payload.optJSONObject("error") == null) YTMusicCaches.artistCache.put(browseId, payload)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                reportError("browseArtist", failure)
+                return@withContext ArtistResult(
                     browseId = browseId, name = "Artista",
                     thumbnailUrl = null, subscribers = null, description = null,
                     topSongs = emptyList(), albums = emptyList(), singles = emptyList(),
                     relatedArtists = emptyList()
                 )
+            }
 
             val parsed = YTMusicArtistParser.parseArtistPage(browseId, json)
 

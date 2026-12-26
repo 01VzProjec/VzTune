@@ -73,7 +73,7 @@ import com.vztechcore.vztune.ui.icons.actions.ExclamationCircle
 
 enum class VzInfoType { SUCCESS, WARNING, ERROR }
 
-enum class VzInfoAction { COMMENT, LIKE_COMMENT, LIKE, SUBSCRIBE, PLAYLIST, GENERIC }
+enum class VzInfoAction { COMMENT, LIKE_COMMENT, LIKE, SUBSCRIBE, PLAYLIST, YTMUSIC, GENERIC }
 
 data class VzInfoMessage(
     val id: Long,
@@ -82,6 +82,7 @@ data class VzInfoMessage(
     val action: VzInfoAction = VzInfoAction.GENERIC,
     val errorCode: String? = null,
     val persistent: Boolean = false,
+    val detailsLog: String? = null,
 )
 
 object VzInfoCenter {
@@ -94,8 +95,15 @@ object VzInfoCenter {
     private val _comments = MutableStateFlow<VzInfoMessage?>(null)
     val comments: StateFlow<VzInfoMessage?> = _comments.asStateFlow()
 
-    fun show(channel: String, type: VzInfoType, text: String, action: VzInfoAction = VzInfoAction.GENERIC, errorCode: String? = null) {
-        val msg = VzInfoMessage(counter.incrementAndGet(), type, text, action, errorCode)
+    fun show(
+        channel: String,
+        type: VzInfoType,
+        text: String,
+        action: VzInfoAction = VzInfoAction.GENERIC,
+        errorCode: String? = null,
+        detailsLog: String? = null,
+    ) {
+        val msg = VzInfoMessage(counter.incrementAndGet(), type, text, action, errorCode, detailsLog = detailsLog)
         if (channel == COMMENTS) _comments.value = msg else _global.value = msg
     }
 
@@ -105,8 +113,13 @@ object VzInfoCenter {
     fun showWarning(channel: String, text: String, action: VzInfoAction = VzInfoAction.GENERIC) =
         show(channel, VzInfoType.WARNING, text, action)
 
-    fun showError(channel: String, text: String, action: VzInfoAction = VzInfoAction.GENERIC, errorCode: String? = null) =
-        show(channel, VzInfoType.ERROR, text, action, errorCode)
+    fun showError(
+        channel: String,
+        text: String,
+        action: VzInfoAction = VzInfoAction.GENERIC,
+        errorCode: String? = null,
+        detailsLog: String? = null,
+    ) = show(channel, VzInfoType.ERROR, text, action, errorCode, detailsLog)
 
     fun showSearchWarning(text: String): Long {
         val id = counter.incrementAndGet()

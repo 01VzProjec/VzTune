@@ -5,6 +5,7 @@
 
 package com.vztechcore.vztune.ui.components.feedback
 
+import kotlinx.coroutines.flow.update
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,6 +81,7 @@ data class VzInfoMessage(
     val text: String,
     val action: VzInfoAction = VzInfoAction.GENERIC,
     val errorCode: String? = null,
+    val persistent: Boolean = false,
 )
 
 object VzInfoCenter {
@@ -105,6 +107,28 @@ object VzInfoCenter {
 
     fun showError(channel: String, text: String, action: VzInfoAction = VzInfoAction.GENERIC, errorCode: String? = null) =
         show(channel, VzInfoType.ERROR, text, action, errorCode)
+
+    fun showSearchWarning(text: String): Long {
+        val id = counter.incrementAndGet()
+        _global.value = VzInfoMessage(id, VzInfoType.WARNING, text, persistent = true)
+        return id
+    }
+
+    fun updateSearchWarning(id: Long, text: String, timedOut: Boolean = false) {
+        _global.update { message ->
+            if (message == null || message.id != id) message
+            else message.copy(
+                text = text,
+                type = if (timedOut) VzInfoType.ERROR else VzInfoType.WARNING,
+                persistent = !timedOut,
+            )
+        }
+    }
+
+    fun clearIfCurrent(channel: String, id: Long) {
+        val target = if (channel == COMMENTS) _comments else _global
+        target.update { if (it?.id == id) null else it }
+    }
 
     fun clear(channel: String) {
         if (channel == COMMENTS) _comments.value = null else _global.value = null
@@ -133,14 +157,21 @@ fun VzInfoBarHost(channel: String) {
     var visible by remember { mutableStateOf(false) }
     var reasonsFor by remember { mutableStateOf<VzInfoMessage?>(null) }
     LaunchedEffect(message) {
-        if (message != null) {
-            current = message
-            visible = true
-            delay(3000) // estável / exibição
+        val next = message
+        if (next == null) {
             visible = false
-            delay(500) // espera a saída terminar
-            VzInfoCenter.clear(channel)
+            delay(500L)
             current = null
+        } else {
+            current = next
+            visible = true
+            if (!next.persistent) {
+                delay(3000L)
+                visible = false
+                delay(500L)
+                VzInfoCenter.clearIfCurrent(channel, next.id)
+                current = null
+            }
         }
     }
     Box(
@@ -153,7 +184,7 @@ fun VzInfoBarHost(channel: String) {
             exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(500, easing = FastOutSlowInEasing)) + fadeOut(tween(500)),
         ) {
             current?.let { msg ->
-                VzInfoBar(msg, onIconClick = { reasonsFor = msg }, onDismiss = { visible = false; VzInfoCenter.clear(channel) })
+                VzInfoBar(msg, onIconClick = { reasonsFor = msg }, onDismiss = { visible = false; VzInfoCenter.clearIfCurrent(channel, msg.id) })
             }
         }
     }

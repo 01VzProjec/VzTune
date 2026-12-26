@@ -1,5 +1,12 @@
 package com.vztechcore.vztune.ui.screens.search
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
 import kotlinx.coroutines.flow.combine
 import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
@@ -49,6 +56,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
     private val ytMusicRepository: YTMusicRepository,
     private val youTubeRepository: YouTubeRepository,
@@ -267,6 +275,8 @@ class SearchViewModel @Inject constructor(
 
     fun onFilterSelect(filter: SearchFilter) {
         if (filter == _uiState.value.selectedFilter) return
+        searchJob?.cancel()
+        _uiState.update { it.copy(isLoading = false, isLoadingMore = false, isRefreshing = false) }
         if (_uiState.value.selectedFilter == SearchFilter.ALL && featuredTrackJob?.isActive == true) {
             featuredTrackJob?.cancel()
             _uiState.update { it.copy(isLoadingMore = false) }
@@ -312,9 +322,9 @@ class SearchViewModel @Inject constructor(
         if (state.isLoadingMore || state.isLoading || !state.hasMore) return
         if (state.query.isBlank()) return
         _uiState.update { it.copy(isLoadingMore = true) }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             val filter = state.selectedFilter
-            when (val result = musicRepository.search(state.query, filter, loadMore = true)) {
+            when (val result = searchWithFeedback(state.query, filter, loadMore = true)) {
                 is SearchResult.Success -> {
                     val merged = _uiState.value.hits + result.hits
                     filterCache[filter] = CachedTab(state.query, merged, result.hasMore)
@@ -715,18 +725,76 @@ class SearchViewModel @Inject constructor(
         java.text.Normalizer.normalize(value.lowercase(), java.text.Normalizer.Form.NFD)
             .filter { it.isLetterOrDigit() }
 
+    private suspend fun searchWithFeedback(query: String, filter: SearchFilter, loadMore: Boolean): SearchResult {
+        var noticeId: Long? = null
+        var networkStatus: String? = null
+        try {
+            return musicRepository.search(query, filter, loadMore) { event ->
+                withContext(Dispatchers.Main.immediate) {
+                    val current = _uiState.value
+                    if (current.query.trim() != query.trim() || current.selectedFilter != filter) return@withContext
+                    when (event) {
+                        is YTMusicRepository.SearchNetworkEvent.Slow -> {
+                            val status = networkStatus ?: readSearchNetworkStatus().also { networkStatus = it }
+                            val text = "$status • YouTube Music ainda buscando (${event.secondsLeft} s)."
+                            val id = noticeId
+                            if (id == null) noticeId = VzInfoCenter.showSearchWarning(text)
+                            else VzInfoCenter.updateSearchWarning(id, text)
+                        }
+                        is YTMusicRepository.SearchNetworkEvent.Finished -> {
+                            val id = noticeId
+                            if (event.timedOut || (event.failed && id != null)) {
+                                val text = if (event.timedOut) "A busca no YouTube Music demorou demais. Tente novamente."
+                                    else "Não foi possível concluir a busca no YouTube Music. Tente novamente."
+                                if (id != null) VzInfoCenter.updateSearchWarning(id, text, timedOut = true)
+                                else VzInfoCenter.showError(VzInfoCenter.GLOBAL, text)
+                                noticeId = null
+                            } else if (id != null) {
+                                VzInfoCenter.clearIfCurrent(VzInfoCenter.GLOBAL, id)
+                                noticeId = null
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            noticeId?.let { VzInfoCenter.clearIfCurrent(VzInfoCenter.GLOBAL, it) }
+        }
+    }
+
+    private fun readSearchNetworkStatus(): String = try {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val network = manager?.activeNetwork
+        val capabilities = if (manager != null && network != null) manager.getNetworkCapabilities(network) else null
+        val transport = when {
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "VPN"
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Dados móveis"
+            else -> "Rede"
+        }
+        when {
+            manager == null -> "Estado da rede indisponível"
+            network == null -> "Sem rede ativa"
+            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true -> "$transport com internet detectada"
+            else -> "Internet não confirmada ($transport)"
+        }
+    } catch (_: SecurityException) {
+        "Estado da rede indisponível"
+    }
+
     private fun runSearch(query: String, filter: SearchFilter, isRefresh: Boolean, loadMore: Boolean) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isLoading = !isRefresh && !loadMore,
+                    isLoadingMore = false,
                     isRefreshing = isRefresh,
                     hasSearched = true,
                     errorMessage = null,
                 )
             }
-            when (val result = musicRepository.search(query, filter, loadMore)) {
+            when (val result = searchWithFeedback(query, filter, loadMore)) {
                 is SearchResult.Success -> {
                     filterCache[filter] = CachedTab(query, result.hits, result.hasMore)
                     // Só mostra se a query/aba ainda for essa (prefetch ou troca de aba

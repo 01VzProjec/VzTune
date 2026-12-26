@@ -5,6 +5,12 @@
 
 package com.vztechcore.vztune.data.innertube
 
+import java.io.IOException
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import kotlinx.coroutines.coroutineScope
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -108,8 +114,31 @@ object InnerTube {
         if (isPlayable(json)) json else throw Exception("Not playable")
     }
 
-    private fun post(endpoint: String, client: Client, body: JSONObject): JSONObject {
-        val request = Request.Builder()
+    internal suspend fun searchCancellable(query: String, params: String?, token: String?): JSONObject =
+        suspendCancellableCoroutine { continuation ->
+            val body = buildBody(WEB_REMIX).apply {
+                if (token != null) put("continuation", token)
+                else {
+                    put("query", query)
+                    if (params != null) put("params", params)
+                }
+            }
+            val call = http.newCall(buildRequest("search", WEB_REMIX, body))
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use { readResponse(it) } }
+                    continuation.resumeWith(result)
+                }
+            })
+        }
+
+    private fun buildRequest(endpoint: String, client: Client, body: JSONObject): Request =
+        Request.Builder()
             .url("$API/$endpoint?prettyPrint=false&key=${client.apiKey}")
 .addHeader("Content-Type", "application/json")
 .addHeader("Accept-Language", "pt-BR,pt;q=0.9")
@@ -124,11 +153,13 @@ object InnerTube {
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
 
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("InnerTube HTTP ${response.code}")
-            val text = response.body?.string() ?: throw Exception("InnerTube empty")
-            return JSONObject(text)
-        }
+    private fun post(endpoint: String, client: Client, body: JSONObject): JSONObject =
+        http.newCall(buildRequest(endpoint, client, body)).execute().use { readResponse(it) }
+
+    private fun readResponse(response: Response): JSONObject {
+        if (!response.isSuccessful) throw Exception("InnerTube HTTP ${response.code}")
+        val text = response.body?.string() ?: throw Exception("InnerTube empty")
+        return JSONObject(text)
     }
 
     // ================= HELPERS =================

@@ -1,6 +1,13 @@
 // Exposes artist browse data and forwards optional audience and live-show fields.
 package com.vztechcore.vztune.data.ytmusic
 
+import android.os.SystemClock
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import com.vztechcore.vztune.core.domain.music.mergeVerification
@@ -31,6 +38,11 @@ import javax.inject.Singleton
 class YTMusicRepository @Inject constructor(
     private val enricher: YTMusicEnricher,
 ) {
+
+    sealed interface SearchNetworkEvent {
+        data class Slow(val secondsLeft: Int) : SearchNetworkEvent
+        data class Finished(val timedOut: Boolean, val failed: Boolean) : SearchNetworkEvent
+    }
 
     data class SearchPage(val items: List<SearchHit>, val continuation: String?, val failed: Boolean = false)
 
@@ -115,10 +127,13 @@ class YTMusicRepository @Inject constructor(
         query: String,
         filter: SearchFilter,
         continuation: String?,
+        onNetworkEvent: (suspend (SearchNetworkEvent) -> Unit)? = null,
     ): SearchPage = withContext(Dispatchers.IO) {
         val (hits, next) = try {
-            val json = if (continuation == null) InnerTube.search(query, filter.params)
-                else InnerTube.searchContinuation(continuation)
+            val json = if (onNetworkEvent != null) {
+                searchWithNetworkFeedback(query, filter.params, continuation, onNetworkEvent)
+            } else if (continuation == null) InnerTube.search(query, filter.params)
+            else InnerTube.searchContinuation(continuation)
             check(json.optJSONObject("error") == null) { "InnerTube returned an error payload" }
             val parsed = YTMusicSearchParser.parseSearchResults(json)
             parsed.mapNotNull { YTMusicSearchParser.toHit(it, filter) } to InnerTube.findContinuationToken(json)
@@ -147,6 +162,52 @@ class YTMusicRepository @Inject constructor(
                 verifiedKind = rememberChannelVerification(hit.artist.id, hit.artist.verifiedKind),
             )) else hit
         }, next)
+    }
+
+    private suspend fun searchWithNetworkFeedback(
+        query: String,
+        params: String?,
+        token: String?,
+        notify: suspend (SearchNetworkEvent) -> Unit,
+    ): JSONObject = coroutineScope {
+        val deadline = SystemClock.elapsedRealtime() + 30_000L
+        val warning = launch {
+            delay(10_000L)
+            while (true) {
+                val remaining = deadline - SystemClock.elapsedRealtime()
+                if (remaining <= 0) break
+                notify(SearchNetworkEvent.Slow(((remaining + 999L) / 1000L).toInt()))
+                delay(((remaining - 1L) % 1000L) + 1L)
+            }
+        }
+        var completed = false
+        var timedOut = false
+        var failed = false
+        try {
+            val json = withTimeoutOrNull((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L)) {
+                try {
+                    InnerTube.searchCancellable(query, params, token)
+                } catch (failure: java.io.IOException) {
+                    if (failure !is SocketTimeoutException && failure !is ConnectException) throw failure
+                    // Retry only after the first call fails, within the original budget.
+                    delay(350L)
+                    InnerTube.searchCancellable(query, params, token)
+                }
+            }
+            if (json == null) throw SocketTimeoutException("Search deadline reached")
+            completed = true
+            json
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            completed = true
+            failed = true
+            timedOut = failure is SocketTimeoutException
+            throw failure
+        } finally {
+            warning.cancelAndJoin()
+            if (completed) notify(SearchNetworkEvent.Finished(timedOut, failed))
+        }
     }
 
     /**

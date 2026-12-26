@@ -68,6 +68,7 @@ firebase.json
 *.swp
 *.swo
 edit.sh
+edit.patch
 # ---------- Backups de edit.py / quebras - NUNCA commitar ----------
 *.bak
 *.bak_edit

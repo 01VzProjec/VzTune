@@ -188,6 +188,7 @@ class MusicRepository @Inject constructor(
         query: String,
         filter: SearchFilter,
         loadMore: Boolean,
+        onNetworkEvent: (suspend (YTMusicRepository.SearchNetworkEvent) -> Unit)? = null,
     ): SearchResult {
         if (query.isBlank()) return SearchResult.Success(emptyList(), false)
         val stateKey = "$query|${filter.name}"
@@ -204,11 +205,11 @@ class MusicRepository @Inject constructor(
             // e uma busca nova (loadMore=false) recria a sessão daquela aba.
         }
         return when (filter) {
-            SearchFilter.ALL -> searchAll(query, loadMore, state)
+            SearchFilter.ALL -> searchAll(query, loadMore, state, onNetworkEvent)
             SearchFilter.VIDEOS -> searchVideos(query, loadMore, state)
-            SearchFilter.SONGS -> searchSongs(query, loadMore, state)
-            SearchFilter.PLAYLISTS -> searchPlaylists(query, loadMore, state)
-            else -> searchOther(query, filter, loadMore, state)
+            SearchFilter.SONGS -> searchSongs(query, loadMore, state, onNetworkEvent)
+            SearchFilter.PLAYLISTS -> searchPlaylists(query, loadMore, state, onNetworkEvent)
+            else -> searchOther(query, filter, loadMore, state, onNetworkEvent)
         }
     }
 
@@ -216,6 +217,7 @@ class MusicRepository @Inject constructor(
         query: String,
         loadMore: Boolean,
         state: SearchState,
+        onNetworkEvent: (suspend (YTMusicRepository.SearchNetworkEvent) -> Unit)?,
     ): SearchResult = coroutineScope {
         val pageSize = if (loadMore) 10 else 20
         val topArtistsDeferred = if (!state.topArtistsLoaded && !loadMore) {
@@ -223,7 +225,7 @@ class MusicRepository @Inject constructor(
         } else null
         val ytDeferred = async { youTubeRepository.searchVideos(query, loadMore, pageSize, searchId = "$query|ALL") }
         val ytmDeferred = async {
-            if (!loadMore || state.ytmHasMore) ytMusicRepository.search(query, SearchFilter.ALL, state.ytmContinuation)
+            if (!loadMore || state.ytmHasMore) ytMusicRepository.search(query, SearchFilter.ALL, state.ytmContinuation, onNetworkEvent)
             else YTMusicRepository.SearchPage(emptyList(), null)
         }
         val ytPage = ytDeferred.await()
@@ -271,8 +273,8 @@ class MusicRepository @Inject constructor(
         return SearchResult.Success(newHits, state.ytHasMore)
     }
 
-    private suspend fun searchSongs(query: String, loadMore: Boolean, state: SearchState): SearchResult {
-        val ytmPage = ytMusicRepository.search(query, SearchFilter.SONGS, state.ytmContinuation)
+    private suspend fun searchSongs(query: String, loadMore: Boolean, state: SearchState, onNetworkEvent: (suspend (YTMusicRepository.SearchNetworkEvent) -> Unit)?): SearchResult {
+        val ytmPage = ytMusicRepository.search(query, SearchFilter.SONGS, state.ytmContinuation, onNetworkEvent)
         if (!ytmPage.failed) {
             state.ytmContinuation = ytmPage.continuation
             state.ytmHasMore = ytmPage.continuation != null
@@ -282,9 +284,9 @@ class MusicRepository @Inject constructor(
         return SearchResult.Success(newHits, state.ytmHasMore)
     }
 
-    private suspend fun searchPlaylists(query: String, loadMore: Boolean, state: SearchState): SearchResult = coroutineScope {
+    private suspend fun searchPlaylists(query: String, loadMore: Boolean, state: SearchState, onNetworkEvent: (suspend (YTMusicRepository.SearchNetworkEvent) -> Unit)?): SearchResult = coroutineScope {
         val ytDeferred = async { if (!loadMore) youTubeRepository.searchPlaylists(query, loadMore = false, searchId = "$query|PLAYLISTS") else emptyList() }
-        val ytmDeferred = async { ytMusicRepository.search(query, SearchFilter.PLAYLISTS, state.ytmContinuation) }
+        val ytmDeferred = async { ytMusicRepository.search(query, SearchFilter.PLAYLISTS, state.ytmContinuation, onNetworkEvent) }
         val ytHits = ytDeferred.await()
         val ytmPage = ytmDeferred.await()
         if (!ytmPage.failed) {
@@ -322,8 +324,8 @@ class MusicRepository @Inject constructor(
         deferred.awaitAll().filterNotNull()
     }
 
-    private suspend fun searchOther(query: String, filter: SearchFilter, loadMore: Boolean, state: SearchState): SearchResult = coroutineScope {
-        val ytmPage = ytMusicRepository.search(query, filter, state.ytmContinuation)
+    private suspend fun searchOther(query: String, filter: SearchFilter, loadMore: Boolean, state: SearchState, onNetworkEvent: (suspend (YTMusicRepository.SearchNetworkEvent) -> Unit)?): SearchResult = coroutineScope {
+        val ytmPage = ytMusicRepository.search(query, filter, state.ytmContinuation, onNetworkEvent)
         if (!ytmPage.failed) {
             state.ytmContinuation = ytmPage.continuation
             state.ytmHasMore = ytmPage.continuation != null

@@ -59,6 +59,7 @@ object InnerTube {
     private const val RETRY_BACKOFF_MS = 400L
     private const val RATE_LIMIT_BASE_COOLDOWN_MS = 15_000L
     private const val RATE_LIMIT_MAX_COOLDOWN_MS = 60_000L
+    private const val RATE_LIMIT_WAVE_WINDOW_MS = 3_000L
     private const val DIAGNOSTIC_BUFFER_SIZE = 20
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
@@ -80,6 +81,9 @@ object InnerTube {
 
     @Volatile
     private var lastBlockedHttpCode: Int = 0
+
+    @Volatile
+    private var lastBlockRegisteredMs: Long = 0L
 
     private val diagnosticLock = Any()
     private val diagnosticEntries = ArrayDeque<String>(DIAGNOSTIC_BUFFER_SIZE)
@@ -288,7 +292,8 @@ object InnerTube {
             val serverDetail = extractErrorSummary(rawBody)
             val mapped = classifyHttpCode(endpoint, code, serverDetail)
             if (code == 429 || code == 403) registerRateLimit(code)
-            val note = if (!serverDetail.isNullOrBlank()) "${mapped.kind.name} | $serverDetail" else mapped.kind.name
+            val label = if (isBotBlock(serverDetail)) "BOT_BLOCK" else mapped.kind.name
+            val note = if (!serverDetail.isNullOrBlank()) "$label | $serverDetail" else label
             recordDiagnostic(endpoint, "HTTP $code", elapsedMs, note)
             throw mapped
         }
@@ -350,19 +355,32 @@ object InnerTube {
         )
     }
 
+    private fun isBotBlock(serverDetail: String?): Boolean {
+        if (serverDetail.isNullOrBlank()) return false
+        val lower = serverDetail.lowercase(Locale.US)
+        return lower.contains("we're sorry") ||
+            lower.contains("automated queries") ||
+            lower.contains("unusual traffic") ||
+            lower.contains("sorry...")
+    }
+
     private fun registerRateLimit(code: Int) {
-        val count = consecutiveRateLimits + 1
+        val now = System.currentTimeMillis()
+        val isNewWave = now >= rateLimitUntilMs || (now - lastBlockRegisteredMs) >= RATE_LIMIT_WAVE_WINDOW_MS
+        val count = if (isNewWave) consecutiveRateLimits + 1 else consecutiveRateLimits.coerceAtLeast(1)
         consecutiveRateLimits = count
         lastBlockedHttpCode = code
+        lastBlockRegisteredMs = now
         val cooldown = minOf(RATE_LIMIT_MAX_COOLDOWN_MS, RATE_LIMIT_BASE_COOLDOWN_MS * count)
-        rateLimitUntilMs = System.currentTimeMillis() + cooldown
+        rateLimitUntilMs = now + cooldown
     }
 
     private fun resetRateLimit() {
-        if (consecutiveRateLimits != 0 || rateLimitUntilMs != 0L || lastBlockedHttpCode != 0) {
+        if (consecutiveRateLimits != 0 || rateLimitUntilMs != 0L || lastBlockedHttpCode != 0 || lastBlockRegisteredMs != 0L) {
             consecutiveRateLimits = 0
             rateLimitUntilMs = 0L
             lastBlockedHttpCode = 0
+            lastBlockRegisteredMs = 0L
         }
     }
 

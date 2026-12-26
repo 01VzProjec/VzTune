@@ -32,6 +32,7 @@ internal object YTMusicCaches {
     val artistCache = TtlCache<String, JSONObject>(maxEntries = 40, ttlMs = 5 * 60 * 1000L)
     val albumCache = TtlCache<String, JSONObject>(maxEntries = 40, ttlMs = 5 * 60 * 1000L)
     val playlistCache = TtlCache<String, JSONObject>(maxEntries = 40, ttlMs = 3 * 60 * 1000L)
+    val suggestionsCache = TtlCache<String, List<String>>(maxEntries = 250, ttlMs = 24L * 60 * 60 * 1000L)
 
     class TtlCache<K, V>(
         private val maxEntries: Int,

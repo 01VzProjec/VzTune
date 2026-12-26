@@ -351,38 +351,28 @@ class YTMusicRepository @Inject constructor(
 
     suspend fun suggestions(query: String): SearchSuggestions =
         withContext(Dispatchers.IO) {
-            if (query.isBlank()) return@withContext SearchSuggestions()
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return@withContext SearchSuggestions()
 
-            coroutineScope {
-                val queriesDeferred = async {
-                    runCatching {
-                        val json = InnerTube.searchSuggestions(query)
-                        YTMusicSearchParser.parseSuggestions(json)
-                    }.getOrDefault(emptyList())
-                }
-
-                val songsDeferred = async {
-                    runCatching {
-                        val limit = when {
-                            query.length <= 2 -> 3
-                            query.length == 3 -> 4
-                            else -> 5
-                        }
-
-                        val json = InnerTube.search(query, SearchFilter.SONGS.params)
-                        val parsed = YTMusicSearchParser.parseSearchResults(json)
-                        parsed.mapNotNull { YTMusicSearchParser.toHit(it, SearchFilter.SONGS) }
-                            .filterIsInstance<SearchHit.SongHit>()
-                            .take(limit)
-                            .map { it.track }
-                    }.getOrDefault(emptyList())
-                }
-
-                SearchSuggestions(
-                    songs = songsDeferred.await(),
-                    queries = queriesDeferred.await()
-                )
+            val cacheKey = trimmed.lowercase()
+            YTMusicCaches.suggestionsCache.get(cacheKey)?.let { cachedQueries ->
+                return@withContext SearchSuggestions(songs = emptyList(), queries = cachedQueries)
             }
+
+            // Only query autocomplete endpoint; skip hidden SONGS search to avoid burst 403 blocks.
+            val queries = runCatching {
+                val json = InnerTube.searchSuggestions(trimmed)
+                YTMusicSearchParser.parseSuggestions(json)
+            }.getOrDefault(emptyList())
+
+            if (queries.isNotEmpty()) {
+                YTMusicCaches.suggestionsCache.put(cacheKey, queries)
+            }
+
+            SearchSuggestions(
+                songs = emptyList(),
+                queries = queries,
+            )
         }
 
     // ================= BROWSE =================
@@ -546,8 +536,12 @@ class YTMusicRepository @Inject constructor(
 
     suspend fun searchArtists(query: String): List<Artist> = withContext(Dispatchers.IO) {
         val out = mutableListOf<Artist>()
+        val cacheKey = "ARTISTS|${query.trim().lowercase()}"
         runCatching {
-            val json = InnerTube.search(query, SearchFilter.ARTISTS.params)
+            val cached = YTMusicCaches.searchCache.get(cacheKey)
+            val json = cached ?: InnerTube.search(query, SearchFilter.ARTISTS.params).also {
+                YTMusicCaches.searchCache.put(cacheKey, it)
+            }
             YTMusicArtistParser.extractArtistsFromSearch(json, out)
         }
         mergeChannelSearchVerification(out).distinctBy { it.id }.filter { !it.thumbnailUrl.isNullOrBlank() }.take(30)

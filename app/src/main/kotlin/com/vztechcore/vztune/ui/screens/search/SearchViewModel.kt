@@ -1,6 +1,9 @@
 package com.vztechcore.vztune.ui.screens.search
 
 import android.content.Context
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -119,10 +122,22 @@ class SearchViewModel @Inject constructor(
     private val filterCache = mutableMapOf<SearchFilter, CachedTab>()
     private var suggestJob: Job? = null
     private var relatedJob: Job? = null
-    private val suggestionCache = LinkedHashMap<String, Pair<SearchSuggestions, Map<String, Set<Source>>>>()
+    private data class CachedSuggestion(
+        val suggestions: SearchSuggestions,
+        val sources: Map<String, Set<Source>>,
+        val expiresAtMs: Long,
+    )
+
+    private val suggestionDiskLock = Any()
+    private val suggestionCacheFile by lazy { File(context.cacheDir, SUGGESTION_CACHE_FILE) }
+    private val suggestionCache = object : LinkedHashMap<String, CachedSuggestion>(SUGGESTION_CACHE_MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedSuggestion>?): Boolean =
+            size > SUGGESTION_CACHE_MAX_ENTRIES
+    }
     private var searchJob: Job? = null
 
     init {
+        viewModelScope.launch(Dispatchers.IO) { loadSuggestionCacheFromDisk() }
         viewModelScope.launch {
             combine(visits.items, youTubeRepository.channelVerification) { _, kinds -> kinds }
                 .collect { kinds ->
@@ -195,9 +210,9 @@ class SearchViewModel @Inject constructor(
         val trimmed = value.trim()
         val k = trimmed.lowercase()
         val local = _uiState.value.history.filter { it.startsWith(trimmed, true) && !it.equals(trimmed, true) }.take(5)
-        val saved = suggestionCache[k]
-        _uiState.update { it.copy(suggestions = saved?.first ?: SearchSuggestions(queries = if (trimmed.isEmpty()) emptyList() else local),
-            suggestionSources = saved?.second.orEmpty()) }
+        val saved = getCachedSuggestion(k)
+        _uiState.update { it.copy(suggestions = saved?.suggestions ?: SearchSuggestions(queries = if (trimmed.isEmpty()) emptyList() else local),
+            suggestionSources = saved?.sources.orEmpty()) }
         if (trimmed.isEmpty() || saved != null) return
         suggestJob = viewModelScope.launch {
             delay(120)
@@ -216,8 +231,7 @@ class SearchViewModel @Inject constructor(
             m.join(); y.join()
             val current = _uiState.value
             if (current.query == value && (music.queries.isNotEmpty() || video.isNotEmpty() || music.songs.isNotEmpty())) {
-                suggestionCache[k] = current.suggestions to current.suggestionSources
-                if (suggestionCache.size > 40) suggestionCache.remove(suggestionCache.keys.first())
+                putCachedSuggestion(k, current.suggestions, current.suggestionSources)
             }
         }
     }
@@ -315,7 +329,131 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onRemoveHistory(query: String) { viewModelScope.launch { historyStore.remove(query) } }
-    fun onClearHistory() { viewModelScope.launch { visits.clear(); suggestionCache.clear(); historyStore.clear() } }
+    fun onClearHistory() {
+        viewModelScope.launch {
+            visits.clear()
+            synchronized(suggestionCache) { suggestionCache.clear() }
+            withContext(Dispatchers.IO) {
+                synchronized(suggestionDiskLock) { runCatching { suggestionCacheFile.delete() } }
+            }
+            historyStore.clear()
+        }
+    }
+
+    private fun getCachedSuggestion(key: String): CachedSuggestion? = synchronized(suggestionCache) {
+        val entry = suggestionCache[key] ?: return null
+        if (System.currentTimeMillis() >= entry.expiresAtMs) {
+            suggestionCache.remove(key)
+            return null
+        }
+        entry
+    }
+
+    private fun putCachedSuggestion(
+        key: String,
+        suggestions: SearchSuggestions,
+        sources: Map<String, Set<Source>>,
+    ) {
+        val entry = CachedSuggestion(
+            suggestions = suggestions.copy(songs = emptyList()),
+            sources = sources,
+            expiresAtMs = System.currentTimeMillis() + SUGGESTION_CACHE_TTL_MS,
+        )
+        val snapshot = synchronized(suggestionCache) {
+            suggestionCache[key] = entry
+            ArrayList(suggestionCache.entries.map { it.key to it.value })
+        }
+        viewModelScope.launch(Dispatchers.IO) { saveSuggestionCacheToDisk(snapshot) }
+    }
+
+    private fun loadSuggestionCacheFromDisk() {
+        val raw = synchronized(suggestionDiskLock) {
+            runCatching {
+                if (!suggestionCacheFile.exists()) return
+                suggestionCacheFile.readText()
+            }.getOrNull() ?: return
+        }
+        val now = System.currentTimeMillis()
+        val loaded = runCatching {
+            val root = JSONObject(raw)
+            val items = mutableListOf<Pair<String, CachedSuggestion>>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val obj = root.optJSONObject(key) ?: continue
+                val expiresAt = obj.optLong("exp", 0L)
+                if (expiresAt <= now) continue
+                val queriesArr = obj.optJSONArray("q") ?: continue
+                val queries = buildList {
+                    for (i in 0 until queriesArr.length()) {
+                        val q = queriesArr.optString(i)
+                        if (q.isNotBlank()) add(q)
+                    }
+                }
+                if (queries.isEmpty()) continue
+                val srcObj = obj.optJSONObject("s")
+                val sources = mutableMapOf<String, Set<Source>>()
+                if (srcObj != null) {
+                    val srcKeys = srcObj.keys()
+                    while (srcKeys.hasNext()) {
+                        val sk = srcKeys.next()
+                        val sArr = srcObj.optJSONArray(sk) ?: continue
+                        val set = buildSet {
+                            for (j in 0 until sArr.length()) {
+                                runCatching { Source.valueOf(sArr.optString(j)) }.getOrNull()?.let(::add)
+                            }
+                        }
+                        if (set.isNotEmpty()) sources[sk] = set
+                    }
+                }
+                items += key to CachedSuggestion(SearchSuggestions(queries = queries), sources, expiresAt)
+            }
+            items.takeLast(SUGGESTION_CACHE_MAX_ENTRIES)
+        }.getOrNull() ?: return
+        synchronized(suggestionCache) {
+            loaded.forEach { (k, v) -> suggestionCache.putIfAbsent(k, v) }
+        }
+    }
+
+    private fun saveSuggestionCacheToDisk(entries: List<Pair<String, CachedSuggestion>>) {
+        val now = System.currentTimeMillis()
+        val payload = runCatching {
+            val root = JSONObject()
+            entries.takeLast(SUGGESTION_CACHE_MAX_ENTRIES).forEach { (key, entry) ->
+                if (entry.expiresAtMs <= now || entry.suggestions.queries.isEmpty()) return@forEach
+                val obj = JSONObject()
+                obj.put("exp", entry.expiresAtMs)
+                val qArr = JSONArray()
+                entry.suggestions.queries.forEach { qArr.put(it) }
+                obj.put("q", qArr)
+                val sObj = JSONObject()
+                entry.sources.forEach { (sk, set) ->
+                    val sArr = JSONArray()
+                    set.forEach { sArr.put(it.name) }
+                    sObj.put(sk, sArr)
+                }
+                obj.put("s", sObj)
+                root.put(key, obj)
+            }
+            root.toString()
+        }.getOrNull() ?: return
+        synchronized(suggestionDiskLock) {
+            runCatching {
+                val tmp = File(suggestionCacheFile.parentFile, "${suggestionCacheFile.name}.tmp")
+                tmp.writeText(payload)
+                if (!tmp.renameTo(suggestionCacheFile)) {
+                    suggestionCacheFile.writeText(payload)
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val SUGGESTION_CACHE_FILE = "vztune_suggestions_cache.json"
+        const val SUGGESTION_CACHE_MAX_ENTRIES = 250
+        const val SUGGESTION_CACHE_TTL_MS = 24L * 60 * 60 * 1000L
+    }
 
     fun onLoadMore() {
         val state = _uiState.value

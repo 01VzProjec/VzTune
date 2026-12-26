@@ -220,9 +220,6 @@ class MusicRepository @Inject constructor(
         onNetworkEvent: (suspend (YTMusicRepository.SearchNetworkEvent) -> Unit)?,
     ): SearchResult = coroutineScope {
         val pageSize = if (loadMore) 10 else 20
-        val topArtistsDeferred = if (!state.topArtistsLoaded && !loadMore) {
-            async { runCatching { ytMusicRepository.searchArtists(query) }.getOrDefault(emptyList()).take(3) }
-        } else null
         val ytDeferred = async { youTubeRepository.searchVideos(query, loadMore, pageSize, searchId = "$query|ALL") }
         val ytmDeferred = async {
             if (!loadMore || state.ytmHasMore) ytMusicRepository.search(query, SearchFilter.ALL, state.ytmContinuation, onNetworkEvent)
@@ -230,27 +227,32 @@ class MusicRepository @Inject constructor(
         }
         val ytPage = ytDeferred.await()
         val ytmPage = ytmDeferred.await()
-        val topArtists = topArtistsDeferred?.await().orEmpty()
         state.ytHasMore = ytPage.hasMore
         if (!ytmPage.failed) {
             state.ytmContinuation = ytmPage.continuation
             state.ytmHasMore = ytmPage.continuation != null
+        }
+        val ytmArtists = ytmPage.items.filterIsInstance<SearchHit.ArtistHit>().map { it.artist }.distinctBy { it.id }.take(3)
+        val topArtists = if (!state.topArtistsLoaded && !loadMore) {
+            if (ytmArtists.isNotEmpty() || ytmPage.failed) ytmArtists
+            else runCatching { ytMusicRepository.searchArtists(query) }.getOrDefault(emptyList()).take(3)
+        } else {
+            emptyList()
         }
         val merged = mutableListOf<SearchHit>()
         if (topArtists.isNotEmpty()) {
             topArtists.forEach { merged += SearchHit.ArtistHit(it) }
             state.topArtistsLoaded = true
         }
-        
         val ytmTracksOnly = ytmPage.items.filterIsInstance<SearchHit.SongHit>()
         val ytmAlbums = ytmPage.items.filterIsInstance<SearchHit.AlbumHit>()
         val ytmPlaylists = ytmPage.items.filterIsInstance<SearchHit.PlaylistHit>()
 
-
         merged += interleave(ytPage.items, ytmTracksOnly.take(pageSize))
 
         if (!loadMore) {
-            merged += validateAlbums(ytmAlbums.take(3))
+            // Skip extra browseAlbum() validation bursts on the ALL tab.
+            merged += ytmAlbums.take(3)
             merged += ytmPlaylists.take(3)
         }
 

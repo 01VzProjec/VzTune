@@ -24,7 +24,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
  *
  * - Detalhe (playlist, álbum, artista, ver tudo, downloads, info da faixa):
  *   ao voltar, sai pra direita revelando a tela anterior.
- * - Abas (Home, Analytics, Library, Search): a direção segue a ordem das abas.
+ * - Abas (Home, Feed, Library, Search): a direção segue a ordem das abas.
  *   Voltando p/ uma aba à esquerda, a tela atual sai p/ direita; voltando
  *   p/ uma aba à direita, sai p/ esquerda.
  */
@@ -36,7 +36,7 @@ private const val FADE_MS = 200
 /** Índice da aba na barra de baixo, da esquerda p/ direita. */
 private fun NavDestination.tabIndex(): Int? = when {
     hasRoute<Routes.Home>() -> 0
-    hasRoute<Routes.Analytics>() -> 1
+    hasRoute<Routes.Feed>() -> 1
     hasRoute<Routes.Library>() -> 2
     hasRoute<Routes.Search>() -> 3
     else -> null

@@ -90,7 +90,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 
     val currentTab = when {
         backStackEntry?.destination?.hasRoute<Routes.Search>() == true -> AppTab.SEARCH
-        backStackEntry?.destination?.hasRoute<Routes.Analytics>() == true -> AppTab.ANALYTICS
+        backStackEntry?.destination?.hasRoute<Routes.Feed>() == true -> AppTab.FEED
         backStackEntry?.destination?.hasRoute<Routes.Library>() == true -> AppTab.LIBRARY
         else -> AppTab.HOME
     }
@@ -102,7 +102,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     LaunchedEffect(backStackEntry) {
         val tab = when {
             backStackEntry?.destination?.hasRoute<Routes.Search>() == true -> AppTab.SEARCH
-            backStackEntry?.destination?.hasRoute<Routes.Analytics>() == true -> AppTab.ANALYTICS
+            backStackEntry?.destination?.hasRoute<Routes.Feed>() == true -> AppTab.FEED
             backStackEntry?.destination?.hasRoute<Routes.Library>() == true -> AppTab.LIBRARY
             backStackEntry?.destination?.hasRoute<Routes.Home>() == true -> AppTab.HOME
             else -> null
@@ -118,6 +118,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val isLoginScreen = backStackEntry?.destination?.hasRoute<Routes.Login>() == true
     val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen
     val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
+    val isFeedScreen = backStackEntry?.destination?.hasRoute<Routes.Feed>() == true
     val isTrackInfoScreen = backStackEntry?.destination?.hasRoute<Routes.TrackInfo>() == true
 
     val playback = LocalNowPlaying.current
@@ -233,9 +234,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         Placeholder("Home — coming soon")
                     }
                 }
-                composable<Routes.Analytics> {
-                    ScreenSlideIn(fromLeft = tabFromLeft(AppTab.ANALYTICS)) {
-                        Placeholder("Analytics — coming soon")
+                composable<Routes.Feed> {
+                    ScreenSlideIn(fromLeft = tabFromLeft(AppTab.FEED)) {
+                        com.vztechcore.vztune.ui.screens.feed.FeedScreen()
                     }
                 }
 
@@ -675,6 +676,7 @@ composable<Routes.TrackInfo> {
                 isDetailScreen = isDetailScreen,
 isTrackInfoScreen = isTrackInfoScreen,
 isShortsScreen = isShortsScreen,
+                isFeedScreen = isFeedScreen,
                 bannerTrack = bannerTrack,
                 onDismissBanner = bannerVm::dismissBanner,
                 onViewDownloadsClick = { navController.navigate(Routes.Downloads) },

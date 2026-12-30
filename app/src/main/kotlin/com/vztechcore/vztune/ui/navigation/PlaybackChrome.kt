@@ -59,6 +59,7 @@ fun BoxScope.PlaybackChrome(
     isDetailScreen: Boolean,
     isTrackInfoScreen: Boolean,
     isShortsScreen: Boolean = false,
+    isFeedScreen: Boolean = false,
     bannerTrack: Track? = null,
     onDismissBanner: () -> Unit = {},
     onViewDownloadsClick: () -> Unit = {},
@@ -71,6 +72,14 @@ fun BoxScope.PlaybackChrome(
             .navigationBarsPadding()
             .imePadding()
     ) {
+        if (isFeedScreen) {
+            AppBottomBar(
+                selected = currentTab,
+                onSelect = { navController.navigateToTab(it) },
+                docked = true,
+            )
+            return@Column
+        }
         DownloadStartedBanner(
             track = bannerTrack,
             onDismiss = onDismissBanner,

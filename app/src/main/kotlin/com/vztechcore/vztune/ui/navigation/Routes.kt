@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 object Routes {
     @Serializable data object Home
-    @Serializable data object Analytics
+    @Serializable data object Feed
     @Serializable data object Library
     @Serializable data object Search
     @Serializable data object Downloads

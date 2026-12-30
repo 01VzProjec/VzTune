@@ -5,7 +5,9 @@
 
 package com.vztechcore.vztune.ui.components.layout
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -53,8 +55,34 @@ fun AppBottomBar(
     selected: AppTab,
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
+    docked: Boolean = false,
 ) {
-    val glassShape = RoundedCornerShape(50)
+    val barSpring = spring<androidx.compose.ui.unit.Dp>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    val floatSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    val horizontalPad by animateDpAsState(if (docked) 0.dp else 24.dp, barSpring, label = "barPadH")
+    val topPad by animateDpAsState(if (docked) 0.dp else 4.dp, barSpring, label = "barPadTop")
+    val bottomPad by animateDpAsState(if (docked) 0.dp else 16.dp, barSpring, label = "barPadBottom")
+    val barHeight by animateDpAsState(if (docked) 56.dp else 64.dp, barSpring, label = "barHeight")
+    val cornerRadius by animateDpAsState(if (docked) 0.dp else 32.dp, barSpring, label = "barCorner")
+    val bgColor by animateColorAsState(
+        targetValue = if (docked) Color.Black.copy(alpha = 0.96f) else BarFill,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "barBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (docked) Color.White.copy(alpha = 0.0f) else BarBorder,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "barBorder",
+    )
+    val iconDropY by animateFloatAsState(if (docked) 4f else 0f, floatSpring, label = "iconDropY")
+    val barShape = RoundedCornerShape(cornerRadius)
+    val pillShape = RoundedCornerShape(50)
     val tabs = AppTab.entries
     val currentOnSelect by rememberUpdatedState(onSelect)
 
@@ -63,18 +91,26 @@ fun AppBottomBar(
 
     Box(
         modifier = modifier
-            .padding(horizontal = 24.dp)
-            .padding(top = 4.dp, bottom = 16.dp)
-            .height(64.dp),
+            .padding(horizontal = horizontalPad)
+            .padding(top = topPad, bottom = bottomPad)
+            .height(barHeight),
     ) {
-        // Glass background — stays fixed, never overflows
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .clip(glassShape)
-                .background(BarFill)
-                .border(BorderStroke(1.dp, BarBorder), glassShape),
+                .clip(barShape)
+                .background(bgColor)
+                .border(BorderStroke(1.dp, borderColor), barShape),
         )
+        if (docked) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxSize()
+                    .padding(bottom = 55.dp)
+                    .background(Color.White.copy(alpha = 0.12f)),
+            )
+        }
 
         Row(
             modifier = Modifier
@@ -133,23 +169,27 @@ fun AppBottomBar(
                         .fillMaxHeight(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Static marker — never grows
-                    if (isHighlighted) {
+                    if (isHighlighted && !docked) {
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                .clip(glassShape)
+                                .clip(pillShape)
                                 .background(SelectedFill),
                         )
                     }
 
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.graphicsLayer {
+                            translationY = iconDropY * density
+                        },
+                    ) {
                         Icon(
                             imageVector = if (isHighlighted) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = tab.label,
                             tint = contentColor,
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(if (docked) 22.dp else 24.dp)
                                 .graphicsLayer {
                                     scaleX = iconScale
                                     scaleY = iconScale

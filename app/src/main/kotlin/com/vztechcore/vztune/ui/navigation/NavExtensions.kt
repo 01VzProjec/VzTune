@@ -14,7 +14,7 @@ import com.vztechcore.vztune.core.domain.music.Track
 fun NavController.navigateToTab(tab: AppTab) {
     val route = when (tab) {
         AppTab.HOME -> Routes.Home
-        AppTab.ANALYTICS -> Routes.Analytics
+        AppTab.FEED -> Routes.Feed
         AppTab.LIBRARY -> Routes.Library
         AppTab.SEARCH -> Routes.Search
     }

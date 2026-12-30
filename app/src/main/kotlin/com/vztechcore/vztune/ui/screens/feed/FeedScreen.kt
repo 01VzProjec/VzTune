@@ -163,7 +163,7 @@ class FeedViewModel @Inject constructor(
 
     suspend fun resolvePlayableUrl(videoId: String): String? {
         val fast = runCatching { youTubeRepository.getShortStreamsFast(videoId) }.getOrDefault(emptyList())
-        val bestStream = fast.firstOrNull { !it.isVideoOnly && it.url.isNotBlank() }
+        val bestStream = fast.firstOrNull { it.audioUrl.isNullOrBlank() && it.url.isNotBlank() }
             ?: fast.firstOrNull { it.url.isNotBlank() }
         if (bestStream != null) return bestStream.url
         return runCatching {

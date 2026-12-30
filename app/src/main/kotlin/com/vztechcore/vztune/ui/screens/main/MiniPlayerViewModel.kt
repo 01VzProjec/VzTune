@@ -28,6 +28,8 @@ class MiniPlayerViewModel @Inject constructor(
 
     fun previous() { playerController.playPrevious() }
 
+    fun retry() { playerController.retryCurrent() }
+
     fun setMinimized(value: Boolean) {
         if (_isMinimized.value != value) _isMinimized.value = value
     }

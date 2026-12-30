@@ -17,6 +17,10 @@ data class PlaybackState(
     val error: String? = null,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffleEnabled: Boolean = false,
+    val hasFailed: Boolean = false,
+    val canRetry: Boolean = false,
+    val retryAttempt: Int = 0,
+    val failureId: Long = 0L,
 ) {
     fun isCurrent(trackId: String, trackSource: Source): Boolean =
         currentTrack?.id == trackId && currentTrack.source == trackSource

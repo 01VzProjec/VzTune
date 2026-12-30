@@ -45,6 +45,18 @@ class MusicRepository @Inject constructor(
     suspend fun getChannelForPlaylist(playlistId: String): YouTubeChannelInfo? =
         runCatching { youTubeRepository.getChannelForPlaylist(playlistId) }.getOrNull()
 
+    /** Resolves a stream URL for one sequential attempt without changing track ID. */
+    suspend fun getStreamUrlForAttempt(track: Track, attempt: Int): String? = runCatching {
+        youTubeRepository.getStreamUrlForAttempt(
+            videoId = track.id,
+            attempt = attempt,
+            isVideo = track.source == Source.YOUTUBE,
+        )
+    }.getOrElse { e ->
+        Log.w(TAG, "getStreamUrlForAttempt($attempt) failed for ${track.id}: ${e.message}")
+        null
+    }
+
     /** Extração de áudio via NewPipe (delegado pro YouTubeRepository). */
     suspend fun getStreamUrl(track: Track): String? {
         val artistHint = track.artist

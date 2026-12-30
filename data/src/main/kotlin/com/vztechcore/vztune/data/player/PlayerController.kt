@@ -7,6 +7,8 @@ package com.vztechcore.vztune.data.player
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -88,8 +90,18 @@ class PlayerController @Inject constructor(
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY) {
+                            watchdogJob?.cancel()
                             val d = duration.coerceAtLeast(0L)
-                            _state.update { it.copy(isLoading = false, durationMs = d) }
+                            _state.update {
+                                it.copy(
+                                    isLoading = false,
+                                    durationMs = d,
+                                    hasFailed = false,
+                                    canRetry = false,
+                                    retryAttempt = 0,
+                                    error = null,
+                                )
+                            }
                         }
                         if (playbackState == Player.STATE_ENDED) {
                             playNext(auto = true)
@@ -99,12 +111,17 @@ class PlayerController @Inject constructor(
 
                     override fun onPlayerError(error: PlaybackException) {
                         Log.e(TAG, "error=${error.errorCodeName}: ${error.message}", error)
-                        _state.update {
-                            it.copy(
-                                isPlaying = false,
-                                isLoading = false,
-                                error = "${error.errorCodeName}: ${error.message}",
-                            )
+                        if (isResolvingAttempt && activeTrack != null && !isPlayingLocalFile) {
+                            advanceOrFail(activeGeneration, activeTrack!!, activeAttempt, activeIndex)
+                        } else {
+                            watchdogJob?.cancel()
+                            _state.update {
+                                it.copy(
+                                    isPlaying = false,
+                                    isLoading = false,
+                                    error = "${error.errorCodeName}: ${error.message}",
+                                )
+                            }
                         }
                     }
                 })
@@ -115,6 +132,7 @@ class PlayerController @Inject constructor(
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var watchdogJob: Job? = null
     private var preloadJob: Job? = null
 
     private var queue: List<Track> = emptyList()
@@ -127,7 +145,13 @@ class PlayerController @Inject constructor(
     private var preloadedUrl: String? = null
     private var preloadedIndex: Int = -1
 
-    private var consecutiveFailures = 0
+    private var activeGeneration = 0L
+    private var failureSequence = 0L
+    private var activeTrack: Track? = null
+    private var activeAttempt = 0
+    private var activeIndex = -1
+    private var isResolvingAttempt = false
+    private var isPlayingLocalFile = false
 
     init {
         scope.launch {
@@ -164,7 +188,6 @@ class PlayerController @Inject constructor(
         radioSeed = null
         radioPlayedIds.clear()
         isExtendingRadio = false
-        consecutiveFailures = 0
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         queue = tracks
         currentIndex = safeIndex
@@ -289,9 +312,20 @@ class PlayerController @Inject constructor(
         playAtIndex(prevIdx)
     }
 
-    fun pause() = player.pause()
+    fun pause() {
+        watchdogJob?.cancel()
+        isResolvingAttempt = false
+        player.pause()
+    }
+
     fun togglePlayPause() {
-        if (player.isPlaying) player.pause() else player.play()
+        if (player.isPlaying) pause() else player.play()
+    }
+
+    fun retryCurrent() {
+        val idx = currentIndex
+        if (idx !in queue.indices) return
+        playAtIndex(idx)
     }
     fun seekTo(positionMs: Long) = player.seekTo(positionMs)
     fun release() {
@@ -314,62 +348,163 @@ class PlayerController @Inject constructor(
         preloadedIndex = -1
         currentIndex = idx
 
+        loadJob?.cancel()
+        watchdogJob?.cancel()
+        val generation = ++activeGeneration
+        activeTrack = track
+        activeIndex = idx
+        activeAttempt = 0
+        isResolvingAttempt = true
+        isPlayingLocalFile = false
+
         _state.update {
             it.copy(
                 currentTrack = track,
                 isPlaying = false,
                 isLoading = true,
                 error = null,
+                hasFailed = false,
+                canRetry = false,
+                retryAttempt = 0,
                 positionMs = 0L,
                 durationMs = 0L,
             )
         }
 
-        loadJob?.cancel()
         loadJob = scope.launch {
-            // Prioritize local downloaded file for instant offline playback
             val localFile = downloadedTracksStore.getLocalFile(track)
-            val mediaUri: Uri? = if (localFile != null) {
-                Uri.fromFile(localFile)
-            } else {
-                val url = cachedUrl ?: musicRepository.getStreamUrl(track)
-                url?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
-            }
-
-            if (mediaUri == null) {
-                consecutiveFailures++
-                if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-                    Log.e(TAG, "Too many consecutive failures (${consecutiveFailures}), stopping")
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isPlaying = false,
-                            error = "Falha ao carregar áudio (${consecutiveFailures} tentativas).",
-                        )
-                    }
-                    return@launch
-                }
-                Log.w(TAG, "Stream URL null for ${track.id} '${track.title}', auto-skipping")
-                scope.launch { playAtIndex(idx + 1) }
+            if (generation != activeGeneration) return@launch
+            if (localFile != null) {
+                isPlayingLocalFile = true
+                isResolvingAttempt = false
+                startPlayback(Uri.fromFile(localFile), track)
                 return@launch
             }
 
-            consecutiveFailures = 0
-            ensureForegroundService()
-            try {
-                player.stop()
-                player.clearMediaItems()
-                if (mediaUri.scheme == "https" || mediaUri.scheme == "http") {
-                    libraryCache.observe("main", track, listOf(mediaUri.toString()))
-                } else libraryCache.unpin("main")
-                player.setMediaItem(MediaItem.fromUri(mediaUri))
-                player.prepare()
-                player.playWhenReady = true
-            } catch (e: Exception) {
+            if (!isNetworkAvailable()) {
+                failTrack(generation, track)
+                return@launch
+            }
+
+            startAttempt(generation = generation, track = track, attempt = 1, idx = idx, preloadedFirstUrl = cachedUrl)
+        }
+    }
+
+    private fun startAttempt(
+        generation: Long,
+        track: Track,
+        attempt: Int,
+        idx: Int,
+        preloadedFirstUrl: String? = null,
+    ) {
+        if (generation != activeGeneration) return
+        if (attempt > MAX_PLAYBACK_ATTEMPTS) {
+            failTrack(generation, track)
+            return
+        }
+
+        activeAttempt = attempt
+        isResolvingAttempt = true
+        _state.update { it.copy(isLoading = true, hasFailed = false, canRetry = false, retryAttempt = attempt, error = null) }
+
+        loadJob?.cancel()
+        loadJob = scope.launch {
+            val url = if (attempt == 1 && !preloadedFirstUrl.isNullOrBlank()) {
+                preloadedFirstUrl
+            } else {
+                musicRepository.getStreamUrlForAttempt(track, attempt)
+            }
+            if (generation != activeGeneration) return@launch
+
+            val mediaUri = url?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+            if (mediaUri == null) {
+                advanceOrFail(generation, track, attempt, idx)
+                return@launch
+            }
+
+            startPlayback(mediaUri, track)
+            startWatchdog(generation, track, attempt, idx)
+        }
+    }
+
+    private fun startPlayback(mediaUri: Uri, track: Track) {
+        ensureForegroundService()
+        try {
+            player.stop()
+            player.clearMediaItems()
+            if (mediaUri.scheme == "https" || mediaUri.scheme == "http") {
+                libraryCache.observe("main", track, listOf(mediaUri.toString()))
+            } else {
+                libraryCache.unpin("main")
+            }
+            player.setMediaItem(MediaItem.fromUri(mediaUri))
+            player.prepare()
+            player.playWhenReady = true
+        } catch (e: Exception) {
+            Log.w(TAG, "ExoPlayer prepare failed for ${track.id}: ${e.message}")
+            if (isResolvingAttempt && !isPlayingLocalFile) {
+                advanceOrFail(activeGeneration, track, activeAttempt, activeIndex)
+            } else {
                 _state.update { it.copy(isLoading = false, error = e.message) }
             }
         }
     }
+
+    private fun startWatchdog(generation: Long, track: Track, attempt: Int, idx: Int) {
+        watchdogJob?.cancel()
+        val timeoutMs = when (attempt) {
+            1 -> ATTEMPT_1_TIMEOUT_MS
+            2 -> ATTEMPT_2_TIMEOUT_MS
+            else -> ATTEMPT_3_TIMEOUT_MS
+        }
+        watchdogJob = scope.launch {
+            delay(timeoutMs)
+            if (generation != activeGeneration || !isResolvingAttempt) return@launch
+            if (player.playbackState == Player.STATE_READY) return@launch
+            Log.w(TAG, "Watchdog timeout (${timeoutMs}ms) on attempt $attempt for ${track.id}")
+            advanceOrFail(generation, track, attempt, idx)
+        }
+    }
+
+    private fun advanceOrFail(generation: Long, track: Track, attempt: Int, idx: Int) {
+        if (generation != activeGeneration) return
+        watchdogJob?.cancel()
+        if (attempt < MAX_PLAYBACK_ATTEMPTS) {
+            startAttempt(generation = generation, track = track, attempt = attempt + 1, idx = idx)
+        } else {
+            failTrack(generation, track)
+        }
+    }
+
+    private fun failTrack(generation: Long, track: Track) {
+        if (generation != activeGeneration) return
+        watchdogJob?.cancel()
+        isResolvingAttempt = false
+        runCatching { player.stop() }
+        Log.e(TAG, "All $MAX_PLAYBACK_ATTEMPTS attempts failed for ${track.id} '${track.title}' — keeping current track")
+        _state.update {
+            it.copy(
+                currentTrack = track,
+                isPlaying = false,
+                isLoading = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                hasFailed = true,
+                canRetry = true,
+                retryAttempt = 0,
+                failureId = ++failureSequence,
+                error = PLAYBACK_NOT_FOUND_MESSAGE,
+            )
+        }
+    }
+
+    private fun isNetworkAvailable(): Boolean = runCatching {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@runCatching true
+        val network = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
 
     private fun ensureForegroundService() {
         runCatching {
@@ -408,6 +543,10 @@ class PlayerController @Inject constructor(
         const val TAG = "VzTunePlayer"
         const val CACHE_SIZE_BYTES = 200L * 1024 * 1024
         const val PRELOAD_WINDOW_MS = 10_000L
-        const val MAX_CONSECUTIVE_FAILURES = 3
+        const val MAX_PLAYBACK_ATTEMPTS = 3
+        const val ATTEMPT_1_TIMEOUT_MS = 6_000L
+        const val ATTEMPT_2_TIMEOUT_MS = 7_500L
+        const val ATTEMPT_3_TIMEOUT_MS = 10_000L
+        const val PLAYBACK_NOT_FOUND_MESSAGE = "Não foi encontrado"
     }
 }

@@ -80,10 +80,12 @@ fun MiniPlayerBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    hasFailed: Boolean = false,
+    onRetryClick: () -> Unit = {},
 ) {
     if (compact) {
         CompactMiniPlayerContent(track, isPlaying, isLoading, progress, dominantColor,
-            onPlayPauseClick, onNextClick, onClick, modifier)
+            onPlayPauseClick, onNextClick, onClick, modifier, hasFailed, onRetryClick)
         return
     }
 
@@ -163,11 +165,14 @@ fun MiniPlayerBar(
         IconButton(onClick = onPrevClick, modifier = Modifier.size(34.dp)) {
             Icon(VzIcons.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(22.dp))
         }
-        IconButton(onClick = onPlayPauseClick, modifier = Modifier.size(38.dp)) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-            } else {
-                Icon(if (isPlaying) VzIcons.Pause else VzIcons.Play, if (isPlaying) "Pausar" else "Tocar", tint = Color.White, modifier = Modifier.size(26.dp))
+        IconButton(
+            onClick = { if (hasFailed) onRetryClick() else onPlayPauseClick() },
+            modifier = Modifier.size(38.dp),
+        ) {
+            when {
+                isLoading -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                hasFailed -> StarAlertIcon(size = 24.dp)
+                else -> Icon(if (isPlaying) VzIcons.Pause else VzIcons.Play, if (isPlaying) "Pausar" else "Tocar", tint = Color.White, modifier = Modifier.size(26.dp))
             }
         }
         IconButton(onClick = onNextClick, modifier = Modifier.size(34.dp)) {
@@ -295,6 +300,8 @@ private fun CompactMiniPlayerContent(
     onNextClick: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hasFailed: Boolean = false,
+    onRetryClick: () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(50)
     val isVideo = track.source == Source.YOUTUBE
@@ -427,15 +434,18 @@ private fun CompactMiniPlayerContent(
 
             Spacer(Modifier.width(4.dp))
 
-            IconButton(onClick = onPlayPauseClick, modifier = Modifier.size(36.dp)) {
-                if (isLoading) {
-                    CircularProgressIndicator(
+            IconButton(
+                onClick = { if (hasFailed) onRetryClick() else onPlayPauseClick() },
+                modifier = Modifier.size(36.dp),
+            ) {
+                when {
+                    isLoading -> CircularProgressIndicator(
                         color = Color.White,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
                     )
-                } else {
-                    Icon(
+                    hasFailed -> StarAlertIcon(size = 22.dp)
+                    else -> Icon(
                         imageVector = if (isPlaying) VzIcons.Pause else VzIcons.Play,
                         contentDescription = if (isPlaying) "Pausar" else "Tocar",
                         tint = Color.White,

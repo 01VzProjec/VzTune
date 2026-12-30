@@ -142,6 +142,26 @@ object InnerTubeYouTube {
         webResult ?: embeddedResult ?: visionResult ?: throw Exception("Not playable")
     }
 
+    /** Attempt 1 helper: query only the WEB InnerTube client for the exact video ID. */
+    fun playerWeb(videoId: String): JSONObject = playerWithClient(videoId, WEB)
+
+    /** Attempt 3 helper: query fallback clients (WEB_EMBEDDED then VISIONOS) for the exact video ID. */
+    suspend fun playerFallback(videoId: String): JSONObject = coroutineScope {
+        val embeddedResult = runCatching {
+            playerWithClient(videoId, WEB_EMBEDDED)
+        }.getOrNull()
+        if (embeddedResult != null && isPlayable(embeddedResult) && hasPlayableUrls(embeddedResult)) {
+            return@coroutineScope embeddedResult
+        }
+        val visionResult = runCatching {
+            playerWithClient(videoId, VISIONOS)
+        }.getOrNull()
+        if (visionResult != null && isPlayable(visionResult)) {
+            return@coroutineScope visionResult
+        }
+        embeddedResult ?: visionResult ?: throw Exception("Not playable")
+    }
+
     private fun playerWithClient(videoId: String, client: Client): JSONObject =
         post("player", client, buildBody(client).apply {
             put("videoId", videoId)

@@ -731,13 +731,83 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         videoId: String,
         titleHint: String? = null,
         artistHint: String? = null,
-    ): String? = withContext(Dispatchers.IO) {
+    ): String? {
+        for (attempt in 1..3) {
+            val url = getStreamUrlForAttempt(videoId = videoId, attempt = attempt, isVideo = false)
+            if (!url.isNullOrBlank()) return url
+        }
+        Log.e(TAG, "NO STREAMS for $videoId")
+        return null
+    }
 
-        // PART 5 - InnerTube first for getStreamUrl (player streamingData)
-        runCatching {
-            val playerJson = InnerTubeYouTube.player(videoId)
-            val streaming = playerJson.optJSONObject("streamingData")
-            val adaptive = streaming?.optJSONArray("adaptiveFormats")
+    /**
+     * Resolves a stream URL strictly for [videoId] without ever swapping track identity.
+     * Attempt 1: InnerTube WEB (audio-preferred).
+     * Attempt 2: NewPipe www then music (audio-preferred, same ID).
+     * Attempt 3: InnerTube WEB_EMBEDDED / VISIONOS, HLS, or progressive video (same ID).
+     */
+    suspend fun getStreamUrlForAttempt(
+        videoId: String,
+        attempt: Int,
+        isVideo: Boolean = false,
+    ): String? = withContext(Dispatchers.IO) {
+        if (videoId.isBlank()) return@withContext null
+        when (attempt) {
+            1 -> runCatching {
+                val playerJson = InnerTubeYouTube.playerWeb(videoId)
+                pickInnerTubeStreamUrl(playerJson, isVideo = isVideo, allowFallbackStreams = false)
+            }.onFailure {
+                Log.w(TAG, "Attempt 1 (InnerTube WEB) failed for $videoId: ${it.message}")
+            }.getOrNull()
+
+            2 -> {
+                if (!NewPipeInitializer.ensureInitialized(downloader)) {
+                    Log.e(TAG, "Attempt 2: NewPipe not initialized for $videoId")
+                    return@withContext null
+                }
+                val www = runCatching {
+                    extractFromUrl("https://www.youtube.com/watch?v=$videoId", allowFallbackStreams = isVideo, videoOnly = isVideo)
+                }.onFailure {
+                    Log.w(TAG, "Attempt 2 (NewPipe www) failed for $videoId: ${it.message}")
+                }.getOrNull()
+                if (!www.isNullOrBlank()) return@withContext www
+
+                runCatching {
+                    extractFromUrl("https://music.youtube.com/watch?v=$videoId", allowFallbackStreams = isVideo, videoOnly = isVideo)
+                }.onFailure {
+                    Log.w(TAG, "Attempt 2 (NewPipe music) failed for $videoId: ${it.message}")
+                }.getOrNull()
+            }
+
+            3 -> {
+                val fromFallbackClient = runCatching {
+                    val playerJson = InnerTubeYouTube.playerFallback(videoId)
+                    pickInnerTubeStreamUrl(playerJson, isVideo = isVideo, allowFallbackStreams = true)
+                }.onFailure {
+                    Log.w(TAG, "Attempt 3 (InnerTube fallback) failed for $videoId: ${it.message}")
+                }.getOrNull()
+                if (!fromFallbackClient.isNullOrBlank()) return@withContext fromFallbackClient
+
+                if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
+                runCatching {
+                    extractFromUrl("https://www.youtube.com/watch?v=$videoId", allowFallbackStreams = true, videoOnly = isVideo)
+                }.onFailure {
+                    Log.w(TAG, "Attempt 3 (NewPipe HLS/progressive) failed for $videoId: ${it.message}")
+                }.getOrNull()
+            }
+
+            else -> null
+        }
+    }
+
+    private fun pickInnerTubeStreamUrl(
+        playerJson: org.json.JSONObject,
+        isVideo: Boolean,
+        allowFallbackStreams: Boolean,
+    ): String? {
+        val streaming = playerJson.optJSONObject("streamingData") ?: return null
+        if (!isVideo) {
+            val adaptive = streaming.optJSONArray("adaptiveFormats")
             var bestUrl: String? = null
             var bestScore = -1000
             var bestBitrate = -1L
@@ -756,64 +826,24 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                     }
                 }
             }
-            if (bestUrl == null) {
-                val formats = streaming?.optJSONArray("formats")
-                if (formats != null) {
-                    for (i in 0 until formats.length()) {
-                        val f = formats.optJSONObject(i) ?: continue
-                        val url = f.optString("url").takeIf { it.isNotBlank() } ?: continue
-                        bestUrl = url
-                        break
-                    }
-                }
-            }
-            if (!bestUrl.isNullOrBlank()) return@withContext bestUrl
-        }.onFailure { Log.w(TAG, "InnerTube getStreamUrl failed, fallback NewPipe: ${it.message}") }
-
-        if (!NewPipeInitializer.ensureInitialized(downloader)) {
-            Log.e(TAG, "getStreamUrl: NewPipe not initialized")
-            return@withContext null
+            if (!bestUrl.isNullOrBlank()) return bestUrl
+            if (!allowFallbackStreams) return null
+            val hls = streaming.optString("hlsManifestUrl").takeIf { it.isNotBlank() && it != "null" }
+            if (hls != null) return hls
+        } else if (allowFallbackStreams) {
+            val hls = streaming.optString("hlsManifestUrl").takeIf { it.isNotBlank() && it != "null" }
+            if (hls != null) return hls
         }
 
-        Log.d(TAG, "getStreamUrl: videoId=$videoId")
-
-        val fromWww = runCatching {
-            extractFromUrl("https://www.youtube.com/watch?v=$videoId")
-        }.getOrElse { e ->
-            Log.w(TAG, "www attempt failed for $videoId: ${e.message}")
-            null
-        }
-        if (!fromWww.isNullOrBlank()) {
-            Log.d(TAG, "resolved via www: ${fromWww.take(80)}...")
-            return@withContext fromWww
-        }
-
-        val fromMusic = runCatching {
-            extractFromUrl("https://music.youtube.com/watch?v=$videoId")
-        }.getOrElse { e ->
-            Log.w(TAG, "music attempt failed for $videoId: ${e.message}")
-            null
-        }
-        if (!fromMusic.isNullOrBlank()) {
-            Log.d(TAG, "resolved via music: ${fromMusic.take(80)}...")
-            return@withContext fromMusic
-        }
-
-        if (!titleHint.isNullOrBlank()) {
-            val altId = runCatching { findBestMatchVideoId(titleHint, artistHint) }.getOrNull()
-            if (altId != null && altId != videoId) {
-                val fromAlt = runCatching {
-                    extractFromUrl("https://www.youtube.com/watch?v=$altId")
-                }.getOrNull()
-                if (!fromAlt.isNullOrBlank()) {
-                    Log.d(TAG, "resolved via fallback $altId: ${fromAlt.take(80)}...")
-                    return@withContext fromAlt
-                }
+        val formats = streaming.optJSONArray("formats")
+        if (formats != null && (isVideo || allowFallbackStreams)) {
+            for (i in 0 until formats.length()) {
+                val f = formats.optJSONObject(i) ?: continue
+                val url = f.optString("url").takeIf { it.isNotBlank() } ?: continue
+                return url
             }
         }
-
-        Log.e(TAG, "NO STREAMS for $videoId")
-        null
+        return null
     }
 
     /**
@@ -884,63 +914,37 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    private fun extractFromUrl(url: String): String {
+    private fun extractFromUrl(
+        url: String,
+        allowFallbackStreams: Boolean = true,
+        videoOnly: Boolean = false,
+    ): String {
         val extractor = ServiceList.YouTube.getStreamExtractor(url)
         extractor.fetchPage()
 
-        val audioStreams = extractor.audioStreams
-        val bestAudio: AudioStream? = audioStreams
-            .filter { !it.content.isNullOrBlank() }
-            .sortedWith(compareByDescending<AudioStream> { scoreNewPipeAudio(it) }.thenByDescending { it.averageBitrate })
-            .firstOrNull()
-            ?: audioStreams.firstOrNull()
-        if (bestAudio?.content?.isNotBlank() == true) return bestAudio.content
+        if (!videoOnly) {
+            val audioStreams = extractor.audioStreams
+            val bestAudio: AudioStream? = audioStreams
+                .filter { !it.content.isNullOrBlank() }
+                .sortedWith(compareByDescending<AudioStream> { scoreNewPipeAudio(it) }.thenByDescending { it.averageBitrate })
+                .firstOrNull()
+            if (bestAudio?.content?.isNotBlank() == true) return bestAudio.content
+        }
 
-        extractor.hlsUrl?.takeIf { it.isNotBlank() }?.let { return it }
+        if (allowFallbackStreams) {
+            extractor.hlsUrl?.takeIf { it.isNotBlank() }?.let { return it }
 
-        val progressive = extractor.videoStreams
-            .filter { !it.isVideoOnly }
-            .minByOrNull {
-                it.resolution.removeSuffix("p").toIntOrNull() ?: Int.MAX_VALUE
-            }
-        if (progressive?.content?.isNotBlank() == true) return progressive.content
+            val progressive = extractor.videoStreams
+                .filter { !it.isVideoOnly && !it.content.isNullOrBlank() }
+                .minByOrNull {
+                    it.resolution.removeSuffix("p").toIntOrNull() ?: Int.MAX_VALUE
+                }
+            if (progressive?.content?.isNotBlank() == true) return progressive.content
+        }
 
         throw Exception("No streams available for $url")
     }
 
-    private fun findBestMatchVideoId(title: String, artist: String?): String? {
-        val query = buildString {
-            append(title)
-            if (!artist.isNullOrBlank()) {
-                append(" ")
-                append(artist)
-            }
-        }
-        val extractor = ServiceList.YouTube.getSearchExtractor(query)
-        extractor.fetchPage()
-
-        val titleWords = title.lowercase()
-            .split(Regex("\\s+"))
-            .map { it.trim { c -> !c.isLetterOrDigit() } }
-            .filter { it.length > 2 }
-            .toSet()
-        val artistLower = artist?.lowercase()?.trim().orEmpty()
-
-        return extractor.initialPage.items
-            .asSequence()
-            .filterIsInstance<StreamInfoItem>()
-            .mapNotNull { stream ->
-                val videoId = extractVideoId(stream.url) ?: return@mapNotNull null
-                val name = stream.name?.lowercase() ?: return@mapNotNull null
-                val uploader = stream.uploaderName?.lowercase().orEmpty()
-                var score = titleWords.count { name.contains(it) } * 10
-                if (artistLower.isNotBlank() && uploader.contains(artistLower)) score += 40
-                videoId to score
-            }
-            .filter { it.second >= 20 }
-            .maxByOrNull { it.second }
-            ?.first
-    }
 
     // ================= FALLBACK THUMBNAIL =================
 

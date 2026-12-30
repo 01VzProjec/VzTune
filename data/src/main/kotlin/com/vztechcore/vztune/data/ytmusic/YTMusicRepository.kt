@@ -796,6 +796,27 @@ class YTMusicRepository @Inject constructor(
      *    entende source=YOUTUBE como "canal" e carrega os vídeos DELE via NewPipe,
      *    em vez de chutar um artista do YT Music com nome parecido.
      */
+    /** Public metadata lookup for a single YouTube Music song by video ID. */
+    suspend fun getSongById(videoId: String): Track? = withContext(Dispatchers.IO) {
+        val playerJson = runCatching { InnerTube.player(videoId) }.getOrNull()
+            ?: return@withContext null
+        val details = playerJson.optJSONObject("videoDetails")
+            ?: return@withContext null
+        val title = details.optString("title").takeIf { it.isNotBlank() && it != "null" }
+            ?: return@withContext null
+        val author = details.optString("author").takeIf { it.isNotBlank() && it != "null" }
+            .orEmpty()
+        val durationSeconds = details.optString("lengthSeconds").toLongOrNull() ?: 0L
+        Track(
+            id = videoId,
+            title = title,
+            artist = YTMusicTextUtils.cleanArtistName(author),
+            durationSeconds = durationSeconds,
+            thumbnailUrl = YTMusicThumbnailUtils.extractThumbnailFromPlayer(playerJson),
+            source = Source.YOUTUBE_MUSIC,
+        )
+    }
+
     suspend fun getArtistFromVideo(videoId: String): Artist? =
         withContext(Dispatchers.IO) {
             val playerJson = runCatching { InnerTube.player(videoId) }.getOrNull()

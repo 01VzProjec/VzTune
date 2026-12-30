@@ -69,6 +69,7 @@ fun SearchBar(
     onSing: () -> Unit = {},
     extraTab: String? = null,
     onExtraTab: (String) -> Unit = {},
+    lockedFilterLabel: String? = null,
 ) {
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(query, selection = TextRange(query.length)))
@@ -134,7 +135,7 @@ fun SearchBar(
         }
         if (showFilters) {
             Spacer(Modifier.height(12.dp))
-            FilterChipRow(selectedFilter, onFilterSelect, extraTab, onExtraTab)
+            FilterChipRow(selectedFilter, onFilterSelect, extraTab, onExtraTab, lockedFilterLabel)
         }
     }
 }
@@ -143,19 +144,27 @@ fun SearchBar(
 private fun FilterChipRow(
     selected: SearchFilter, onSelect: (SearchFilter) -> Unit,
     extraTab: String?, onExtraTab: (String) -> Unit,
+    lockedLabel: String? = null,
 ) {
-    val tabs = listOf(
+    val allTabs = listOf(
         SearchFilter.ALL.label to SearchFilter.ALL, SearchFilter.SONGS.label to SearchFilter.SONGS,
         SearchFilter.ALBUMS.label to SearchFilter.ALBUMS, SearchFilter.ARTISTS.label to SearchFilter.ARTISTS,
         SearchFilter.PLAYLISTS.label to SearchFilter.PLAYLISTS, "Canais" to null,
         SearchFilter.VIDEOS.label to SearchFilter.VIDEOS, "Shorts" to null,
     )
+    val tabs = if (lockedLabel != null) allTabs.filter { it.first == lockedLabel } else allTabs
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(tabs, key = { it.first }) { (label, filter) ->
-            val isSelected = if (extraTab != null) label == extraTab else filter == selected
+            val isSelected = if (lockedLabel != null) true else if (extraTab != null) label == extraTab else filter == selected
             val bg = if (isSelected) Color.White else Color.White.copy(alpha = 0.08f)
             val fg = if (isSelected) Color.Black else Color.White.copy(alpha = 0.75f)
-            Box(Modifier.clip(RoundedCornerShape(50)).background(bg).clickable { if (filter != null) onSelect(filter) else onExtraTab(label) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(bg)
+                    .clickable(enabled = lockedLabel == null) { if (filter != null) onSelect(filter) else onExtraTab(label) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = fg, fontWeight = FontWeight.Bold)
             }
         }

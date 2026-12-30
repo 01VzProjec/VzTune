@@ -651,6 +651,12 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
+    /** Public metadata lookup for a single YouTube video or Short by ID. */
+    suspend fun getVideoMetadataById(videoId: String): VideoMetadata? = withContext(Dispatchers.IO) {
+        if (videoId.isBlank() || !NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
+        extractMetadataForId(videoId)
+    }
+
     /**
      * Direct lookup by videoId via getStreamExtractor — no scoring needed.
      * Falls back to null on any error (removed video, private, etc).

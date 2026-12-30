@@ -165,6 +165,9 @@ fun SearchScreen(
         )
     }
     var extraTab by rememberSaveable(state.query) { mutableStateOf<String?>(null) }
+    val isShortLink = state.linkMode == SearchLinkMode.SHORT
+    val activeExtraTab = if (isShortLink) "Shorts" else extraTab
+    val lockedFilterLabel = state.linkMode?.label
     val extrasCurrent = state.extrasQuery == state.query.trim()
     val featured = state.featured.takeIf { extrasCurrent }
     val shortHits = if (extrasCurrent) state.shorts else emptyList()
@@ -264,15 +267,16 @@ fun SearchScreen(
             onSubmit = onSubmit,
             selectedFilter = state.selectedFilter,
             onFilterSelect = { extraTab = null; onFilterSelect(it) },
-            extraTab = extraTab,
-            onExtraTab = { extraTab = it },
+            extraTab = activeExtraTab,
+            onExtraTab = { if (state.linkMode == null) extraTab = it },
+            lockedFilterLabel = lockedFilterLabel,
             showFilters = state.hasSearched,
             onHome = { focus.clearFocus(); onHome() },
             onVoice = { focus.clearFocus(); audioMode = false },
             onSing = { focus.clearFocus(); audioMode = true },
         )
 
-        if (state.hasSearched && !state.showHomeState && !state.showSuggestionsState && extraTab == null && state.selectedFilter == SearchFilter.PLAYLISTS) {
+        if (state.hasSearched && !state.showHomeState && !state.showSuggestionsState && activeExtraTab == null && state.linkMode == null && state.selectedFilter == SearchFilter.PLAYLISTS) {
             SearchPlaylistFilterTab(
                 selected = playlistFilter,
                 onSelect = { playlistFilter = it }
@@ -312,13 +316,13 @@ fun SearchScreen(
                 },
                 onPickSong = { track -> onHitClick(SearchHit.SongHit(track)) },
             )
-            extraTab != null && state.extrasLoading -> SearchLoadingState(video = false)
-            extraTab == "Canais" -> {
+            activeExtraTab != null && (state.extrasLoading || (isShortLink && state.isLoading)) -> SearchLoadingState(video = false)
+            activeExtraTab == "Canais" -> {
                 if (accountHits.isEmpty()) SearchNoResultsState(query = state.query)
                 else SearchResultsContent(accountHits, false, state.isRefreshing, onRefresh, {},
                     onHitClick, onPlayNextClick, onTrackMoreClick = { selectedTrackForMenu = it }, listState = channelsScroll)
             }
-            extraTab == "Shorts" -> {
+            activeExtraTab == "Shorts" -> {
                 if (shortHits.isEmpty()) SearchNoResultsState(query = state.query)
                 else ShortsGridContent(shortHits.take(60), false, state.isRefreshing, onRefresh, {},
                     onHitClick, onTrackMoreClick = { searchShortMenu = it }, columns = 3, channelStyle = true)

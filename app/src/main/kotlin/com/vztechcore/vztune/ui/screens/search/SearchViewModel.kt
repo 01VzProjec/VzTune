@@ -15,6 +15,7 @@ import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.search.SearchFilter
@@ -196,6 +197,7 @@ class SearchViewModel @Inject constructor(
         searchJob?.cancel()
         filterCache.clear()
         _uiState.update {
+            val exitingLinkMode = it.linkMode != null
             it.copy(
                 query = value,
                 errorMessage = null,
@@ -205,9 +207,24 @@ class SearchViewModel @Inject constructor(
                 isLoading = false,
                 isLoadingMore = false,
                 isRefreshing = false,
+                linkMode = null,
+                shorts = if (exitingLinkMode) emptyList() else it.shorts,
+                accounts = if (exitingLinkMode) emptyList() else it.accounts,
+                featured = if (exitingLinkMode) null else it.featured,
+                extrasQuery = if (exitingLinkMode) "" else it.extrasQuery,
+                extrasLoading = if (exitingLinkMode) false else it.extrasLoading,
             )
         }
         val trimmed = value.trim()
+        if (looksLikeSearchLink(trimmed)) {
+            _uiState.update {
+                it.copy(
+                    suggestions = SearchSuggestions(),
+                    suggestionSources = emptyMap(),
+                )
+            }
+            return
+        }
         val k = trimmed.lowercase()
         val local = _uiState.value.history.filter { it.startsWith(trimmed, true) && !it.equals(trimmed, true) }.take(5)
         val saved = getCachedSuggestion(k)
@@ -288,6 +305,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onFilterSelect(filter: SearchFilter) {
+        if (_uiState.value.linkMode != null) return
         if (filter == _uiState.value.selectedFilter) return
         searchJob?.cancel()
         _uiState.update { it.copy(isLoading = false, isLoadingMore = false, isRefreshing = false) }
@@ -311,6 +329,10 @@ class SearchViewModel @Inject constructor(
     fun onSubmit() {
         val query = _uiState.value.query.trim()
         if (query.isEmpty()) return
+        if (looksLikeSearchLink(query)) {
+            handleLinkSubmit(query)
+            return
+        }
         _uiState.update { it.copy(isFocused = false) }
         visits.recordQuery(query)
         loadSearchExtras(query)
@@ -322,10 +344,247 @@ class SearchViewModel @Inject constructor(
 
     fun onRefresh() {
         if (_uiState.value.query.isBlank()) return
+        if (_uiState.value.linkMode != null) {
+            handleLinkSubmit(_uiState.value.query.trim(), isRefresh = true)
+            return
+        }
         loadSearchExtras(_uiState.value.query.trim())
         filterCache.clear()
         val selected = _uiState.value.selectedFilter
         runSearch(_uiState.value.query, selected, isRefresh = true, loadMore = false)
+    }
+
+    private fun handleLinkSubmit(query: String, isRefresh: Boolean = false) {
+        suggestJob?.cancel()
+        searchJob?.cancel()
+        val parsed = parseSearchLink(query)
+        if (parsed == null) {
+            showLinkError()
+            return
+        }
+
+        when (parsed) {
+            is SearchLink.Playlist -> {
+                _uiState.update {
+                    it.copy(
+                        isFocused = false,
+                        errorMessage = null,
+                        isLoading = true,
+                        isRefreshing = false,
+                        isLoadingMore = false,
+                        linkMode = null,
+                        hasSearched = false,
+                        hits = emptyList(),
+                        shorts = emptyList(),
+                        hasMore = false,
+                        extrasQuery = "",
+                        extrasLoading = false,
+                    )
+                }
+                searchJob = viewModelScope.launch {
+                    var title = parsed.listId
+                    var owner: String? = null
+                    var thumbnailUrl: String? = null
+                    var sourceName = if (parsed.isMusicDomain) Source.YOUTUBE_MUSIC.name else Source.YOUTUBE.name
+                    if (parsed.isMusicDomain) {
+                        val page = searchOr(null) { ytMusicRepository.browsePlaylist(parsed.listId) }
+                        if (page != null) {
+                            title = page.title?.takeIf { it.isNotBlank() } ?: title
+                            owner = page.owner?.takeIf { it.isNotBlank() }
+                            thumbnailUrl = page.coverUrl
+                        }
+                    } else {
+                        val page = searchOr(null) { musicRepository.browseYouTubePlaylist(parsed.listId) }
+                        if (page != null) {
+                            title = page.title?.takeIf { it.isNotBlank() } ?: title
+                            owner = page.owner?.takeIf { it.isNotBlank() }
+                            thumbnailUrl = page.coverUrl
+                        }
+                    }
+                    if (_uiState.value.query.trim() != query) return@launch
+                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = null) }
+                    _navigationEvent.emit(
+                        NavigationEvent.OpenPlaylist(
+                            id = parsed.listId,
+                            title = title,
+                            owner = owner,
+                            thumbnailUrl = thumbnailUrl,
+                            mosaic = emptyList(),
+                            sourceName = sourceName,
+                        )
+                    )
+                }
+            }
+
+            is SearchLink.Channel -> {
+                _uiState.update {
+                    it.copy(
+                        isFocused = false,
+                        errorMessage = null,
+                        isLoading = parsed.needsResolve,
+                        isRefreshing = false,
+                        isLoadingMore = false,
+                        linkMode = null,
+                        hasSearched = false,
+                        hits = emptyList(),
+                        shorts = emptyList(),
+                        hasMore = false,
+                        extrasQuery = "",
+                        extrasLoading = false,
+                    )
+                }
+                if (!parsed.needsResolve) {
+                    searchJob = viewModelScope.launch {
+                        _navigationEvent.emit(
+                            NavigationEvent.OpenArtist(
+                                id = parsed.rawId,
+                                name = parsed.rawId,
+                                thumbnailUrl = null,
+                                isYouTubeChannel = !parsed.isMusicDomain,
+                            )
+                        )
+                    }
+                } else {
+                    searchJob = viewModelScope.launch {
+                        val channel = searchOr(null) { musicRepository.browseChannel(parsed.rawId) }
+                        if (_uiState.value.query.trim() != query) return@launch
+                        if (channel == null) {
+                            showLinkError()
+                            return@launch
+                        }
+                        _uiState.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = null) }
+                        _navigationEvent.emit(
+                            NavigationEvent.OpenArtist(
+                                id = parsed.rawId,
+                                name = channel.channelName?.takeIf { it.isNotBlank() } ?: parsed.rawId,
+                                thumbnailUrl = channel.avatarUrl,
+                                isYouTubeChannel = !parsed.isMusicDomain,
+                                verifiedKind = channel.verifiedKind,
+                            )
+                        )
+                    }
+                }
+            }
+
+            is SearchLink.Video -> resolveMediaLink(query, SearchLinkMode.VIDEO, parsed.videoId, isRefresh)
+            is SearchLink.Song -> resolveMediaLink(query, SearchLinkMode.SONG, parsed.videoId, isRefresh)
+            is SearchLink.Short -> resolveMediaLink(query, SearchLinkMode.SHORT, parsed.videoId, isRefresh)
+        }
+    }
+
+    private fun resolveMediaLink(
+        query: String,
+        mode: SearchLinkMode,
+        videoId: String,
+        isRefresh: Boolean,
+    ) {
+        val targetFilter = when (mode) {
+            SearchLinkMode.SONG -> SearchFilter.SONGS
+            SearchLinkMode.VIDEO, SearchLinkMode.SHORT -> SearchFilter.VIDEOS
+        }
+        _uiState.update {
+            it.copy(
+                isFocused = false,
+                errorMessage = null,
+                hasSearched = true,
+                linkMode = mode,
+                selectedFilter = targetFilter,
+                hits = emptyList(),
+                shorts = emptyList(),
+                accounts = emptyList(),
+                featured = null,
+                hasMore = false,
+                isLoading = !isRefresh,
+                isRefreshing = isRefresh,
+                isLoadingMore = false,
+                extrasQuery = if (mode == SearchLinkMode.SHORT) query else "",
+                extrasLoading = false,
+            )
+        }
+        searchJob = viewModelScope.launch {
+            val resolvedTrack = when (mode) {
+                SearchLinkMode.SONG -> searchOr(null) { ytMusicRepository.getSongById(videoId) }
+                SearchLinkMode.VIDEO -> searchOr(null) { youTubeRepository.getVideoMetadataById(videoId) }?.let { meta ->
+                    Track(
+                        id = meta.videoId,
+                        title = meta.title.ifBlank { meta.videoId },
+                        artist = meta.channelName,
+                        durationSeconds = meta.durationSeconds,
+                        thumbnailUrl = meta.thumbnailUrl,
+                        source = Source.YOUTUBE,
+                    )
+                }
+                SearchLinkMode.SHORT -> searchOr(null) { youTubeRepository.getVideoMetadataById(videoId) }?.let { meta ->
+                    Track(
+                        id = meta.videoId,
+                        title = meta.title.ifBlank { meta.videoId },
+                        artist = meta.channelName,
+                        durationSeconds = meta.durationSeconds,
+                        thumbnailUrl = meta.thumbnailUrl,
+                        source = Source.YOUTUBE,
+                        libraryKind = LibraryMediaKind.SHORT,
+                    )
+                }
+            }
+            if (_uiState.value.query.trim() != query) return@launch
+            if (resolvedTrack == null) {
+                showLinkError()
+                return@launch
+            }
+            _uiState.update {
+                when (mode) {
+                    SearchLinkMode.VIDEO -> it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        errorMessage = null,
+                        hits = listOf(SearchHit.VideoHit(resolvedTrack)),
+                        shorts = emptyList(),
+                        extrasQuery = "",
+                        extrasLoading = false,
+                        hasMore = false,
+                    )
+                    SearchLinkMode.SONG -> it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        errorMessage = null,
+                        hits = listOf(SearchHit.SongHit(resolvedTrack)),
+                        shorts = emptyList(),
+                        extrasQuery = "",
+                        extrasLoading = false,
+                        hasMore = false,
+                    )
+                    SearchLinkMode.SHORT -> it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        errorMessage = null,
+                        hits = emptyList(),
+                        shorts = listOf(SearchHit.ShortHit(resolvedTrack)),
+                        extrasQuery = query,
+                        extrasLoading = false,
+                        hasMore = false,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun showLinkError() {
+        _uiState.update {
+            it.copy(
+                isFocused = false,
+                isLoading = false,
+                isRefreshing = false,
+                isLoadingMore = false,
+                linkMode = null,
+                hasSearched = true,
+                hasMore = false,
+                hits = emptyList(),
+                shorts = emptyList(),
+                extrasQuery = "",
+                extrasLoading = false,
+                errorMessage = LINK_ERROR_MESSAGE,
+            )
+        }
     }
 
     fun onRemoveHistory(query: String) { viewModelScope.launch { historyStore.remove(query) } }
@@ -453,10 +712,12 @@ class SearchViewModel @Inject constructor(
         const val SUGGESTION_CACHE_FILE = "vztune_suggestions_cache.json"
         const val SUGGESTION_CACHE_MAX_ENTRIES = 250
         const val SUGGESTION_CACHE_TTL_MS = 24L * 60 * 60 * 1000L
+        const val LINK_ERROR_MESSAGE = "Não foi possível abrir esse link. Confira o link e tente de novo."
     }
 
     fun onLoadMore() {
         val state = _uiState.value
+        if (state.linkMode != null) return
         if (state.isLoadingMore || state.isLoading || !state.hasMore) return
         if (state.query.isBlank()) return
         _uiState.update { it.copy(isLoadingMore = true) }

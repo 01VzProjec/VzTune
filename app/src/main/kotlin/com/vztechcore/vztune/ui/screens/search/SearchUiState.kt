@@ -35,6 +35,7 @@ data class SearchUiState(
     val accounts: List<SearchHit.ArtistHit> = emptyList(),
     val shorts: List<SearchHit.ShortHit> = emptyList(),
     val featured: SearchFeaturedProfile? = null,
+    val linkMode: SearchLinkMode? = null,
 ) {
     val isEmptyResult: Boolean
         get() = hasSearched && !isLoading && errorMessage == null &&

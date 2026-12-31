@@ -72,7 +72,7 @@ import com.vztechcore.vztune.ui.icons.actions.ExclamationCircle
 
 enum class InfoType { SUCCESS, WARNING, ERROR }
 
-enum class InfoAction { COMMENT, LIKE_COMMENT, LIKE, SUBSCRIBE, PLAYLIST, YTMUSIC, GENERIC }
+enum class InfoAction { COMMENT, LIKE_COMMENT, LIKE, SUBSCRIBE, PLAYLIST, YTMUSIC, PLAYBACK, GENERIC }
 
 data class InfoMessage(
     val id: Long,

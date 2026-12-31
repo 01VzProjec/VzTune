@@ -138,6 +138,7 @@ internal fun ShortsScreen(
     isFollowingCommentAuthor: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)? = null,
     onFollowCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
     onOpenCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
+    isFeedMode: Boolean = false,
 ) {
     val context = LocalContext.current
     val shouldHandleLifecycle by androidx.compose.runtime.rememberUpdatedState(isCurrentDestination)
@@ -156,10 +157,24 @@ internal fun ShortsScreen(
     }
     if (state.items.isEmpty()) {
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Nenhum Short para mostrar", color = Color.White.copy(alpha = 0.7f))
-                Spacer(Modifier.height(12.dp))
-                TextButton(onClick = onBackClick) { Text("Voltar", color = Color.White) }
+            if (isFeedMode && state.isLoading) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Loading()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Carregando Feed...", color = Color.White.copy(alpha = 0.75f))
+                }
+            } else if (isFeedMode) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 32.dp)) {
+                    Text(state.feedError ?: "Nenhum Short encontrado agora.", color = Color.White.copy(alpha = 0.85f))
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = onRetry) { Text("Tentar de novo", color = Color.White, fontWeight = FontWeight.Bold) }
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Nenhum Short para mostrar", color = Color.White.copy(alpha = 0.7f))
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = onBackClick) { Text("Voltar", color = Color.White) }
+                }
             }
         }
         return
@@ -199,6 +214,7 @@ internal fun ShortsScreen(
     val zoomed = scale > 1.01f
     val interfaceVisible = !interfaceHidden && !zoomed && !showComments
     val currentTrack = state.items.getOrElse(pagerState.settledPage) { state.items.first() }
+    val feedBottomInset = if (isFeedMode) 56.dp else 0.dp
     val commentsHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
     val panelTotal = ((state.commentsTotalCount.takeIf { state.commentsVideoId == currentTrack.id })
         ?: state.info?.commentCount)?.takeIf { it >= 0 }
@@ -340,7 +356,9 @@ internal fun ShortsScreen(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ShortsCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
+                    if (!isFeedMode) {
+                        ShortsCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
+                    }
                     Spacer(Modifier.weight(1f))
                     ShortsCircleButton(
                         icon = if (state.isMuted) AppIcons.VolumeMute else AppIcons.VolumeUp,
@@ -352,7 +370,7 @@ internal fun ShortsScreen(
                 }
 
                 Column(
-                    Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 46.dp),
+                    Modifier.align(Alignment.BottomEnd).let { if (isFeedMode) it.navigationBarsPadding() else it }.padding(end = 10.dp, bottom = 46.dp + feedBottomInset),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -389,7 +407,7 @@ internal fun ShortsScreen(
 
                 Column(
                     Modifier.align(Alignment.BottomStart).navigationBarsPadding()
-                        .padding(start = 14.dp, end = 84.dp, bottom = 45.dp)
+                        .padding(start = 14.dp, end = 84.dp, bottom = 45.dp + feedBottomInset)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -438,7 +456,7 @@ internal fun ShortsScreen(
 
             if (!interfaceVisible && !showComments) {
                 Row(
-                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 46.dp)
+                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 46.dp + feedBottomInset)
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.7f))
                         .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
@@ -453,7 +471,7 @@ internal fun ShortsScreen(
             }
 
             if (!showComments) ShortsProgressBar(player = player, videoId = currentTrack.id,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = feedBottomInset))
             AnimatedVisibility(
                 visible = showComments,
                 modifier = Modifier.align(Alignment.BottomCenter),

@@ -48,6 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -106,10 +109,32 @@ internal fun InfoBar(message: InfoMessage, onIconClick: () -> Unit, onDismiss: (
     }
 }
 
+enum class NetworkStatus { ONLINE, WEAK, OFFLINE }
+
+/** Verifica estado da rede usando ACCESS_NETWORK_STATE (já declarado no Manifest). */
+fun checkNetworkStatus(context: Context): NetworkStatus = runCatching {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return NetworkStatus.ONLINE
+    val net = cm.activeNetwork ?: return NetworkStatus.OFFLINE
+    val caps = cm.getNetworkCapabilities(net) ?: return NetworkStatus.OFFLINE
+    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+        return NetworkStatus.OFFLINE
+    }
+    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+        return NetworkStatus.WEAK
+    }
+    val downKbps = caps.linkDownstreamBandwidthKbps
+    if (downKbps in 1..400) NetworkStatus.WEAK else NetworkStatus.ONLINE
+}.getOrDefault(NetworkStatus.ONLINE)
+
 data class ErrorReason(val title: String, val body: String)
 
 /** Motivos possíveis — são possibilidades, não certeza. Ordem: código HTTP primeiro. */
-fun errorReasons(action: InfoAction, code: String?): List<ErrorReason> {
+fun errorReasons(
+    action: InfoAction,
+    code: String?,
+    networkStatus: NetworkStatus = NetworkStatus.ONLINE,
+): List<ErrorReason> {
     val list = mutableListOf<ErrorReason>()
     when (code) {
         "400" -> list += ErrorReason(
@@ -203,6 +228,27 @@ fun errorReasons(action: InfoAction, code: String?): List<ErrorReason> {
                 "Copie o log de diagnóstico logo abaixo para saber exatamente se foi HTTP 429, 403, 5xx ou tempo esgotado.",
             )
         }
+        InfoAction.PLAYBACK -> {
+            when (networkStatus) {
+                NetworkStatus.OFFLINE -> list += ErrorReason(
+                    "Sem conexão com a internet",
+                    "O celular está sem Wi-Fi e sem dados móveis ativos. Ative a internet e tente novamente.",
+                )
+                NetworkStatus.WEAK -> list += ErrorReason(
+                    "Conexão fraca ou instável",
+                    "A sua rede está lenta ou oscilando, o que impediu o carregamento dessa faixa. Melhore o sinal ou troque de rede e tente novamente.",
+                )
+                NetworkStatus.ONLINE -> Unit
+            }
+            list += ErrorReason(
+                "Não encontrado após 3 tentativas",
+                "O app tentou buscar essa faixa em múltiplas fontes (InnerTube, NewPipe e alternativas), mas nenhuma retornou um áudio reproduzível.",
+            )
+            list += ErrorReason(
+                "Tente novamente pelo player",
+                "Toque no ícone laranja de alerta no mini player ou na faixa para fazer uma nova tentativa manual.",
+            )
+        }
         InfoAction.GENERIC -> {
             list += ErrorReason(
                 "Sem conexão",
@@ -222,7 +268,8 @@ fun errorReasons(action: InfoAction, code: String?): List<ErrorReason> {
 internal fun ErrorReasonsSheet(message: InfoMessage, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
-    val reasons = remember(message) { errorReasons(message.action, message.errorCode) }
+    val networkStatus = remember(message) { checkNetworkStatus(context) }
+    val reasons = remember(message, networkStatus) { errorReasons(message.action, message.errorCode, networkStatus) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -248,6 +295,18 @@ internal fun ErrorReasonsSheet(message: InfoMessage, onDismiss: () -> Unit) {
                         Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFFF8A80), fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            if (message.action == InfoAction.PLAYBACK && networkStatus != NetworkStatus.ONLINE) {
+                Spacer(Modifier.height(10.dp))
+                val netLabel = if (networkStatus == NetworkStatus.OFFLINE) "Sem conexão" else "Conexão fraca"
+                Surface(shape = RoundedCornerShape(50), color = Color(0xFFFF9F0A).copy(alpha = 0.18f)) {
+                    Text(
+                        netLabel,
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFFFB74D), fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -299,15 +358,23 @@ internal fun ErrorReasonsSheet(message: InfoMessage, onDismiss: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Text("O que tentar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            val tips = if (message.action == InfoAction.YTMUSIC) {
-                listOf(
+            val tips = when (message.action) {
+                InfoAction.YTMUSIC -> listOf(
                     "Aguarda alguns segundos antes de fazer outra busca.",
                     "Evita trocar rápido demais entre abas para não gerar rajadas.",
                     "Se estiver nos dados móveis, testa no Wi-Fi (ou ativa/desativa modo avião para renovar o IP).",
                     "Copia o log acima para ver o motivo exato devolvido pelo servidor.",
                 )
-            } else {
-                listOf(
+                InfoAction.PLAYBACK -> buildList {
+                    if (networkStatus == NetworkStatus.OFFLINE) {
+                        add("Ative o Wi-Fi ou os dados móveis e tente novamente.")
+                    } else if (networkStatus == NetworkStatus.WEAK) {
+                        add("Sua conexão parece fraca: aproxime-se do Wi-Fi ou troque de rede.")
+                    }
+                    add("Toque no ícone laranja de alerta no player (ou na faixa) para tentar novamente.")
+                    add("Se continuar falhando, o áudio pode estar indisponível ou restrito no momento.")
+                }
+                else -> listOf(
                     "Espera um pouco e tenta de novo.",
                     "Tenta sem link ou número no texto.",
                     "Reconecta a conta, se ela tiver desconectado.",

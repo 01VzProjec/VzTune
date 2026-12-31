@@ -234,9 +234,71 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                         Placeholder("Home — coming soon")
                     }
                 }
-                composable<Routes.Feed> {
+                composable<Routes.Feed> { feedEntry ->
                     ScreenSlideIn(fromLeft = tabFromLeft(AppTab.FEED)) {
-                        com.vztechcore.vztune.ui.screens.feed.FeedScreen()
+                        val vm: ShortsViewModel = hiltViewModel()
+                        val state by vm.uiState.collectAsStateWithLifecycle()
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val activity = remember(context) {
+                            generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                                .filterIsInstance<com.vztechcore.vztune.MainActivity>().first()
+                        }
+                        LaunchedEffect(backStackEntry, activity.isInShortsPiP) {
+                            if (backStackEntry == feedEntry && !activity.isShortsPiPActive() &&
+                                activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                vm.resumeFromRemembered()
+                            }
+                        }
+                        ShortsScreen(
+                            activityLifecycle = activity.lifecycle,
+                            isCurrentDestination = { navController.currentBackStackEntry == feedEntry },
+                            isInPiP = activity.isInShortsPiP,
+                            isPiPActive = activity::isShortsPiPActive,
+                            onPauseAndRemember = vm::pauseAndRememberPosition,
+                            onResumeRemembered = vm::resumeFromRemembered,
+                            onEnterPiP = { if (vm.player.isPlaying) activity.requestShortsPiP(vm::pauseAndRememberPosition) },
+                            state = state,
+                            player = vm.player,
+                            onBackClick = { },
+                            onPageSettled = vm::onPageSettled,
+                            onTogglePlayPause = vm::togglePlayPause,
+                            onToggleMute = vm::toggleMute,
+                            onSpeedChange = vm::setSpeed,
+                            onQualityModeSelect = vm::selectQualityMode,
+                            onToggleFavorite = vm::toggleFavorite,
+                            onToggleFollow = vm::toggleFollow,
+                            onRetry = vm::retryCurrent,
+                            onLoadComments = vm::loadComments,
+                            onLoadMoreComments = vm::loadMoreComments,
+                            onRetryComments = vm::retryComments,
+                            onReplies = vm::loadShortReplies,
+                            onSortComments = vm::sortComments,
+                            onLoadCommentAuthor = vm::loadCommentAuthor,
+                            isFollowingCommentAuthor = vm::isFollowingCommentAuthor,
+                            onFollowCommentAuthor = vm::toggleCommentAuthor,
+                            onOpenCommentAuthor = { id, name, avatar ->
+                                vm.pauseAndRememberPosition()
+                                navController.navigate(Routes.Artist(id = id, name = name, thumbnailUrl = avatar, isYouTubeChannel = true))
+                            },
+                            onOpenChannel = {
+                                if (state.channelId.isNotBlank()) {
+                                    vm.pauseAndRememberPosition()
+                                    navController.navigate(
+                                        Routes.Artist(
+                                            id = state.channelId,
+                                            name = state.channelName,
+                                            thumbnailUrl = state.channelAvatarUrl,
+                                            isYouTubeChannel = true,
+                                            initialTab = 3,
+                                        )
+                                    )
+                                }
+                            },
+                            onPostComment = vm::postShortComment,
+                            onLikeComment = vm::toggleShortCommentLike,
+                            commentPosting = state.commentPosting,
+                            isFeedMode = true,
+                        )
                     }
                 }
 

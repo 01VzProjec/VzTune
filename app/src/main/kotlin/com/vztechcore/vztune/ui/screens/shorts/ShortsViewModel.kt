@@ -52,6 +52,15 @@ import com.vztechcore.vztune.data.prefs.store.MostPlayedStore
 import com.vztechcore.vztune.data.prefs.store.LibraryCache
 import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
 import com.vztechcore.vztune.data.prefs.store.FollowedArtistsStore
+import com.vztechcore.vztune.data.prefs.store.SearchHistoryStore
+import com.vztechcore.vztune.data.prefs.store.SeenShortsStore
+import com.vztechcore.vztune.data.prefs.store.ShortInterestStore
+import com.vztechcore.vztune.data.prefs.store.ShortSignal
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlin.random.Random
 import com.vztechcore.vztune.ui.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -100,6 +109,9 @@ data class ShortsUiState(
     val commentPostedSerial: Int = 0,
     val commentPostedVideoId: String? = null,
     val verifiedKind: VerifiedKind = VerifiedKind.NONE,
+    val isFeedMode: Boolean = false,
+    val isFeedLoadingMore: Boolean = false,
+    val feedError: String? = null,
 )
 
 /**
@@ -117,11 +129,32 @@ class ShortsViewModel @Inject constructor(
     private val libraryHistory: PlayHistoryStore,
     private val libraryMostPlayed: MostPlayedStore,
     private val libraryCache: LibraryCache,
+    private val youTubeRepository: YouTubeRepository,
+    private val seenShortsStore: SeenShortsStore,
+    private val interestStore: ShortInterestStore,
+    private val searchHistoryStore: SearchHistoryStore,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val route = savedStateHandle.toRoute<Routes.Shorts>()
-    private var items: List<Track> = ShortsFeed.get(route.feedKey)
+    private val shortsRoute: Routes.Shorts? = runCatching { savedStateHandle.toRoute<Routes.Shorts>() }.getOrNull()
+    private val isFeedMode: Boolean = shortsRoute == null
+    private val route: Routes.Shorts = shortsRoute ?: Routes.Shorts(
+        feedKey = "",
+        startIndex = 0,
+        channelId = "",
+        channelName = "",
+    )
+    private var items: List<Track> = if (isFeedMode) emptyList() else ShortsFeed.get(route.feedKey)
+    private val feedSessionIds = LinkedHashSet<String>()
+    private val feedExhaustedQueries = mutableSetOf<String>()
+    private val feedLoadedQueryPages = mutableMapOf<String, Int>()
+    private var feedExploreCursor = Random.nextInt(FEED_EXPLORE_SEEDS.size)
+    private var feedSignalJob: Job? = null
+    private var feedCurrentEnteredAtMs: Long = 0L
+    private var feedReportedHalf: Boolean = false
+    private var feedReportedCompleted: Boolean = false
+    private var feedReportedRewatch: Boolean = false
+    private var feedLastTrack: Track? = null
     private var channelPageJob: Job? = null
     private var accountCheckJob: Job? = null
     private var channelFeedEnded = false
@@ -231,8 +264,9 @@ class ShortsViewModel @Inject constructor(
             channelHandle = route.channelHandle,
             items = items,
             index = route.startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
-            isLoading = items.isNotEmpty(),
+            isLoading = isFeedMode || items.isNotEmpty(),
             qualityMode = loadMode(),
+            isFeedMode = isFeedMode,
         )
     )
     val uiState: StateFlow<ShortsUiState> = _state.asStateFlow()
@@ -297,9 +331,17 @@ class ShortsViewModel @Inject constructor(
         }
 
     init {
-        viewModelScope.launch {
-            followedStore.isFollowing(route.channelId).collect { f ->
-                _state.update { it.copy(isFollowing = f) }
+        if (isFeedMode) {
+            viewModelScope.launch {
+                seenShortsStore.ensureLoaded()
+                interestStore.ensureLoaded()
+                loadNextFeedBatch(initial = true)
+            }
+        } else {
+            viewModelScope.launch {
+                followedStore.isFollowing(route.channelId).collect { f ->
+                    _state.update { it.copy(isFollowing = f) }
+                }
             }
         }
         viewModelScope.launch {
@@ -318,8 +360,8 @@ class ShortsViewModel @Inject constructor(
      *  Quando o usuario desliza, o cache ja tem tudo -> toca sem delay de busca. */
     // SHORTS_PREFETCH_V2
     private fun prefetchAround(index: Int) {
-        // SINGLE: sem feed, sem prefetch. So carrega o Short atual.
-        return
+        // Prefetch ativo apenas no modo Feed; Shorts normal mantem carregamento unico.
+        if (!isFeedMode) return
         pruneCache(index)
         // -1 e -2: ja estao guardados, nao faz nada.
         // +1: FULL, +2: PEEK. Nada de getShortPlaybackInfo pesado no prefetch.
@@ -406,6 +448,10 @@ class ShortsViewModel @Inject constructor(
 
     /** Tentar de novo DE VERDADE: limpa cache quebrado, para o player, zera erro e recarrega do zero. */
     fun retryCurrent() {
+        if (isFeedMode && items.isEmpty()) {
+            loadNextFeedBatch(initial = true)
+            return
+        }
         val idx = _state.value.index
         val track = items.getOrNull(idx) ?: return
         ShortsCacheHolder.clearFor(track.id)
@@ -602,6 +648,21 @@ class ShortsViewModel @Inject constructor(
                 ?: musicRepository.getChannelForVideo(videoId)?.channelId?.also { shortChannelIds[videoId] = it }
             if (id == null) return@launch
             val kind = musicRepository.browseChannelVerifiedKind(id)
+            if (isFeedMode) {
+                _state.update { current ->
+                    if (current.index == index && items.getOrNull(index)?.id == videoId) {
+                        current.copy(channelId = id)
+                    } else current
+                }
+                viewModelScope.launch {
+                    val following = runCatching { followedStore.isFollowing(id).first() }.getOrDefault(false)
+                    _state.update { current ->
+                        if (current.index == index && items.getOrNull(index)?.id == videoId) {
+                            current.copy(isFollowing = following)
+                        } else current
+                    }
+                }
+            }
             fun showVerification(kind: VerifiedKind) {
                 _state.update { current ->
                     if (current.index == index && items.getOrNull(index)?.id == videoId) {
@@ -650,6 +711,7 @@ class ShortsViewModel @Inject constructor(
         _state.update {
             it.copy(
                 index = index,
+                channelId = if (isFeedMode) (shortChannelIds[track.id] ?: "") else it.channelId,
                 channelName = if (route.channelId.isBlank()) track.artist else it.channelName,
                 verifiedKind = (route.channelId.takeIf { id -> id.startsWith("UC") } ?: shortChannelIds[track.id])
                     ?.let { id -> musicRepository.channelVerification.value[id] } ?: VerifiedKind.NONE,
@@ -667,6 +729,25 @@ class ShortsViewModel @Inject constructor(
                 isFavorite = keyOf(index) in favKeys,
 selectedQuality = pickStream(cached?.streams.orEmpty(), _state.value.qualityMode)?.qualityLabel,
             )
+        }
+        if (isFeedMode) {
+            val prev = feedLastTrack
+            if (prev != null && prev.id != track.id) {
+                val watchedMs = System.currentTimeMillis() - feedCurrentEnteredAtMs
+                if (watchedMs < 2_000L && !feedReportedHalf) {
+                    viewModelScope.launch { interestStore.recordSignal(prev, ShortSignal.SKIP_FAST) }
+                }
+            }
+            feedLastTrack = track
+            feedCurrentEnteredAtMs = System.currentTimeMillis()
+            feedReportedHalf = false
+            feedReportedCompleted = false
+            feedReportedRewatch = false
+            viewModelScope.launch { seenShortsStore.markSeen(track.id) }
+            if (items.size - index <= FEED_PREFETCH_THRESHOLD) {
+                loadNextFeedBatch(initial = false)
+            }
+            startFeedSignalObserver(track)
         }
         loadChannelVerification(track.id, index)
 loadJob?.cancel()
@@ -787,28 +868,269 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
 
     fun toggleFavorite() {
         val track = items.getOrNull(_state.value.index) ?: return
-        viewModelScope.launch { favoriteTracksStore.toggle(track.copy(libraryKind = LibraryMediaKind.SHORT)) }
+        val wasFav = keyOf(_state.value.index) in favKeys
+        viewModelScope.launch {
+            favoriteTracksStore.toggle(track.copy(libraryKind = LibraryMediaKind.SHORT))
+            if (isFeedMode && !wasFav) {
+                interestStore.recordSignal(track, ShortSignal.LIKED)
+            }
+        }
     }
 
     fun toggleFollow() {
-        if (route.channelId.isBlank()) return
+        val targetId = if (isFeedMode) _state.value.channelId else route.channelId
+        val targetName = if (isFeedMode) _state.value.channelName else route.channelName
+        val targetAvatar = if (isFeedMode) _state.value.channelAvatarUrl else route.channelAvatarUrl
+        if (targetId.isBlank()) return
         viewModelScope.launch {
             followedStore.toggle(
                 FollowedArtist(
-                    id = route.channelId,
-                    name = route.channelName,
-                    thumbnailUrl = route.channelAvatarUrl,
+                    id = targetId,
+                    name = targetName,
+                    thumbnailUrl = targetAvatar,
                     isYouTubeChannel = true,
                 )
             )
+            if (isFeedMode) {
+                val nowFollowing = runCatching { followedStore.isFollowing(targetId).first() }.getOrDefault(false)
+                _state.update { it.copy(isFollowing = nowFollowing) }
+            }
         }
     }
 
     override fun onCleared() {
+        feedSignalJob?.cancel()
         loadJob?.cancel()
         libraryCache.unpin("shorts")
         player.release() // devolve o foco de audio -> musica principal retoma.
         super.onCleared()
+    }
+
+    private fun startFeedSignalObserver(track: Track) {
+        feedSignalJob?.cancel()
+        feedSignalJob = viewModelScope.launch {
+            var lastPos = 0L
+            while (currentVideoId == track.id || items.getOrNull(_state.value.index)?.id == track.id) {
+                delay(500L)
+                val dur = player.duration
+                val pos = player.currentPosition
+                if (dur > 0L) {
+                    if (!feedReportedHalf && pos >= dur * 0.5) {
+                        feedReportedHalf = true
+                        interestStore.recordSignal(track, ShortSignal.HALF_WATCH)
+                    }
+                    if (!feedReportedCompleted && pos >= dur * 0.92) {
+                        feedReportedCompleted = true
+                        interestStore.recordSignal(track, ShortSignal.COMPLETED)
+                    }
+                    if (feedReportedCompleted && !feedReportedRewatch && lastPos > dur * 0.7 && pos < dur * 0.2) {
+                        feedReportedRewatch = true
+                        interestStore.recordSignal(track, ShortSignal.REWATCHED)
+                    }
+                }
+                lastPos = pos
+            }
+        }
+    }
+
+    private fun loadNextFeedBatch(initial: Boolean) {
+        val current = _state.value
+        if (current.isFeedLoadingMore) return
+        _state.update {
+            it.copy(
+                isLoading = initial && it.items.isEmpty(),
+                isFeedLoadingMore = !initial,
+                feedError = null,
+            )
+        }
+        viewModelScope.launch {
+            val queries = buildFeedBatchQueries()
+            val fetched = coroutineScope {
+                queries.map { (bucket, query) ->
+                    async { bucket to fetchFeedShortsForQuery(query) }
+                }.awaitAll()
+            }
+            val byBucket = mutableMapOf<FeedBucket, MutableList<Track>>()
+            FeedBucket.entries.forEach { byBucket[it] = mutableListOf() }
+            for ((bucket, tracks) in fetched) {
+                for (t in tracks) {
+                    if (t.id.isBlank() || t.id in feedSessionIds || seenShortsStore.hasSeen(t.id)) continue
+                    byBucket[bucket]?.add(t)
+                }
+            }
+            // Mix ratios: 30% Explore/Novelty, 30% Topics, 25% Channels, 15% Related
+            val mixed = mixFeedWithDiversity(
+                explore = byBucket[FeedBucket.EXPLORE].orEmpty().shuffled(),
+                topics = byBucket[FeedBucket.TOPICS].orEmpty().shuffled(),
+                channels = byBucket[FeedBucket.CHANNELS].orEmpty().shuffled(),
+                related = byBucket[FeedBucket.RELATED].orEmpty().shuffled(),
+            )
+            mixed.forEach { feedSessionIds.add(it.id) }
+            val wasEmpty = items.isEmpty()
+            items = items + mixed
+            _state.update { state ->
+                state.copy(
+                    items = items,
+                    isLoading = if (wasEmpty && items.isNotEmpty()) true else false,
+                    isFeedLoadingMore = false,
+                    feedError = if (items.isEmpty()) "Não foi possível carregar o Feed agora." else null,
+                )
+            }
+            if (wasEmpty && items.isNotEmpty()) {
+                onPageSettled(0, forceReload = true)
+            }
+        }
+    }
+
+    private suspend fun buildFeedBatchQueries(): List<Pair<FeedBucket, String>> {
+        val result = mutableListOf<Pair<FeedBucket, String>>()
+        repeat(2) { result += FeedBucket.EXPLORE to nextFeedExploreSeed() }
+
+        val topTopics = interestStore.topTopics(limit = 6).filter { it !in feedExhaustedQueries }
+        if (topTopics.isNotEmpty()) {
+            topTopics.shuffled().take(2).forEach { topic ->
+                result += FeedBucket.TOPICS to "#$topic shorts"
+            }
+        } else {
+            result += FeedBucket.EXPLORE to nextFeedExploreSeed()
+        }
+
+        val followedNames = runCatching { followedStore.items.first().map { it.name } }.getOrDefault(emptyList())
+        val channelSeeds = (interestStore.topChannels(limit = 4) + followedNames)
+            .filter { it.isNotBlank() && it !in feedExhaustedQueries }
+            .distinct()
+        if (channelSeeds.isNotEmpty()) {
+            channelSeeds.shuffled().take(2).forEach { ch ->
+                result += FeedBucket.CHANNELS to "$ch shorts"
+            }
+        } else {
+            result += FeedBucket.EXPLORE to nextFeedExploreSeed()
+        }
+
+        val recentQueries = runCatching { searchHistoryStore.history.first() }
+            .getOrDefault(emptyList())
+            .filter { it.isNotBlank() && it !in feedExhaustedQueries }
+        if (recentQueries.isNotEmpty()) {
+            result += FeedBucket.RELATED to "${recentQueries.random()} shorts"
+        } else {
+            result += FeedBucket.EXPLORE to nextFeedExploreSeed()
+        }
+        return result.distinctBy { it.second.lowercase() }
+    }
+
+    private suspend fun fetchFeedShortsForQuery(query: String): List<Track> {
+        val key = "feed-v1:${query.lowercase()}"
+        val pageIndex = feedLoadedQueryPages[key] ?: 0
+        val res = runCatching {
+            youTubeRepository.searchShorts(
+                query = query,
+                loadMore = pageIndex > 0,
+                pageSize = 30,
+                searchId = key,
+            )
+        }.getOrNull() ?: return emptyList()
+        feedLoadedQueryPages[key] = pageIndex + 1
+        if (!res.hasMore && res.items.isEmpty()) {
+            feedExhaustedQueries.add(query)
+        }
+        return res.items.map { it.track }
+    }
+
+    private fun mixFeedWithDiversity(
+        explore: List<Track>,
+        topics: List<Track>,
+        channels: List<Track>,
+        related: List<Track>,
+    ): List<Track> {
+        val pattern = listOf(
+            FeedBucket.EXPLORE,
+            FeedBucket.TOPICS,
+            FeedBucket.CHANNELS,
+            FeedBucket.EXPLORE,
+            FeedBucket.TOPICS,
+            FeedBucket.RELATED,
+            FeedBucket.EXPLORE,
+            FeedBucket.CHANNELS,
+            FeedBucket.TOPICS,
+            FeedBucket.RELATED,
+        )
+        val queues = mapOf(
+            FeedBucket.EXPLORE to ArrayDeque(explore),
+            FeedBucket.TOPICS to ArrayDeque(topics),
+            FeedBucket.CHANNELS to ArrayDeque(channels),
+            FeedBucket.RELATED to ArrayDeque(related),
+        )
+        val output = mutableListOf<Track>()
+        val seenHere = mutableSetOf<String>()
+        val recentChannels = ArrayDeque<String>()
+        var idx = 0
+        while (queues.values.any { it.isNotEmpty() } && output.size < FEED_MAX_BATCH_SIZE) {
+            val preferred = pattern[idx % pattern.size]
+            idx++
+            val candidate = pickFeedNext(queues[preferred]!!, seenHere, recentChannels)
+                ?: queues.values.firstNotNullOfOrNull { q -> pickFeedNext(q, seenHere, recentChannels) }
+                ?: queues.values.firstOrNull { it.isNotEmpty() }?.removeFirstOrNull()
+                ?: break
+            if (seenHere.add(candidate.id)) {
+                output.add(candidate)
+                val ch = candidate.artist.trim().lowercase()
+                if (ch.isNotBlank()) {
+                    recentChannels.addLast(ch)
+                    if (recentChannels.size > 3) recentChannels.removeFirst()
+                }
+            }
+        }
+        return output
+    }
+
+    private fun pickFeedNext(
+        queue: ArrayDeque<Track>,
+        seenHere: Set<String>,
+        recentChannels: ArrayDeque<String>,
+    ): Track? {
+        val iterator = queue.iterator()
+        while (iterator.hasNext()) {
+            val t = iterator.next()
+            if (t.id in seenHere) {
+                iterator.remove()
+                continue
+            }
+            val ch = t.artist.trim().lowercase()
+            if (ch.isBlank() || ch !in recentChannels) {
+                iterator.remove()
+                return t
+            }
+        }
+        return null
+    }
+
+    private fun nextFeedExploreSeed(): String {
+        val seed = FEED_EXPLORE_SEEDS[feedExploreCursor % FEED_EXPLORE_SEEDS.size]
+        feedExploreCursor++
+        return seed
+    }
+
+    private enum class FeedBucket { EXPLORE, TOPICS, CHANNELS, RELATED }
+
+    private companion object {
+        const val FEED_PREFETCH_THRESHOLD = 8
+        const val FEED_MAX_BATCH_SIZE = 32
+        val FEED_EXPLORE_SEEDS = listOf(
+            "viral shorts brasil",
+            "engraçado shorts",
+            "curiosidades shorts",
+            "tecnologia shorts",
+            "musica shorts brasil",
+            "gaming shorts brasil",
+            "esportes shorts",
+            "receitas rapidas shorts",
+            "ciência shorts",
+            "dicas celular shorts",
+            "filmes series shorts",
+            "viagem shorts brasil",
+            "carros shorts",
+            "fitness shorts",
+        )
     }
 }
 

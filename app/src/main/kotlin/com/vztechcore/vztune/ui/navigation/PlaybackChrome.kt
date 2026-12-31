@@ -40,7 +40,6 @@ import com.vztechcore.vztune.core.domain.player.PlaybackState
 import com.vztechcore.vztune.ui.components.notifications.DownloadStartedBanner
 import com.vztechcore.vztune.ui.components.layout.AppBottomBar
 import com.vztechcore.vztune.ui.components.player.MiniPlayerBar
-import com.vztechcore.vztune.ui.components.player.PlaybackErrorDrawer
 import com.vztechcore.vztune.ui.screens.main.MiniPlayerViewModel
 
 /**
@@ -86,13 +85,6 @@ fun BoxScope.PlaybackChrome(
             onViewClick = onViewDownloadsClick,
         )
         if (!isTrackInfoScreen) {
-            if (track != null) {
-                PlaybackErrorDrawer(
-                    hasFailed = playback.hasFailed,
-                    failureId = playback.failureId,
-                    onRetryClick = miniPlayerVm::retry,
-                )
-            }
             when {
                 track != null && isDetailScreen -> {
                     MiniPlayerBar(

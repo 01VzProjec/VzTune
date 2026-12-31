@@ -53,7 +53,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
@@ -481,5 +485,46 @@ private fun CompactMiniPlayerContent(
                 )
             }
         }
+    }
+}
+
+val PlaybackWarningOrange: Color = Color(0xFFFF8C1A)
+
+@Composable
+fun StarAlertIcon(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    color: Color = PlaybackWarningOrange,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val outerR = this.size.minDimension * 0.48f
+        val innerR = this.size.minDimension * 0.30f
+        val points = 8
+        val path = Path()
+        for (i in 0 until points * 2) {
+            val angle = (i * PI / points) - (PI / 2.0)
+            val r = if (i % 2 == 0) outerR else innerR
+            val x = cx + (r * cos(angle)).toFloat()
+            val y = cy + (r * sin(angle)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        drawPath(path = path, color = color)
+
+        val strokeWidth = (this.size.minDimension * 0.11f).coerceAtLeast(2f)
+        drawLine(
+            color = Color(0xFF1A1410),
+            start = Offset(cx, cy - outerR * 0.34f),
+            end = Offset(cx, cy + outerR * 0.10f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+        drawCircle(
+            color = Color(0xFF1A1410),
+            radius = strokeWidth * 0.58f,
+            center = Offset(cx, cy + outerR * 0.34f),
+        )
     }
 }

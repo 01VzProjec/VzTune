@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +121,11 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
     val isFeedScreen = backStackEntry?.destination?.hasRoute<Routes.Feed>() == true
     val isTrackInfoScreen = backStackEntry?.destination?.hasRoute<Routes.TrackInfo>() == true
+    val navContext = androidx.compose.ui.platform.LocalContext.current
+    val rootActivity = remember(navContext) {
+        generateSequence(navContext) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<com.vztechcore.vztune.MainActivity>().firstOrNull()
+    }
 
     val playback = LocalNowPlaying.current
     val track = playback.currentTrack
@@ -247,6 +253,15 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             if (backStackEntry == feedEntry && !activity.isShortsPiPActive() &&
                                 activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                                 vm.resumeFromRemembered()
+                            } else if (backStackEntry != feedEntry && !activity.isShortsPiPActive()) {
+                                vm.pauseAndRememberPosition()
+                            }
+                        }
+                        DisposableEffect(feedEntry) {
+                            onDispose {
+                                if (!activity.isShortsPiPActive()) {
+                                    vm.pauseAndRememberPosition()
+                                }
                             }
                         }
                         ShortsScreen(
@@ -739,6 +754,7 @@ composable<Routes.TrackInfo> {
 isTrackInfoScreen = isTrackInfoScreen,
 isShortsScreen = isShortsScreen,
                 isFeedScreen = isFeedScreen,
+                isInPiP = rootActivity?.isInShortsPiP == true,
                 bannerTrack = bannerTrack,
                 onDismissBanner = bannerVm::dismissBanner,
                 onViewDownloadsClick = { navController.navigate(Routes.Downloads) },

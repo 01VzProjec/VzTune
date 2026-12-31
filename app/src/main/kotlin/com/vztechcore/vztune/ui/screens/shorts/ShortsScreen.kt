@@ -103,7 +103,7 @@ private val SheetColor = Color(0xFF121829)
 internal val HashtagBlue = Color(0xFF5AB0FF)
 private val ShortLineBreak = Char(10)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ShortsScreen(
     state: ShortsUiState,
@@ -214,12 +214,18 @@ internal fun ShortsScreen(
     val zoomed = scale > 1.01f
     val interfaceVisible = !interfaceHidden && !zoomed && !showComments
     val currentTrack = state.items.getOrElse(pagerState.settledPage) { state.items.first() }
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
     val feedBottomInset = if (isFeedMode) 56.dp else 0.dp
-    val commentsHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
+    val commentsHeight = (screenHeightDp * 0.62f).coerceAtMost(screenHeightDp - feedBottomInset - 140.dp)
+    val descriptionMaxHeight = (screenHeightDp * 0.56f).coerceIn(300.dp, 500.dp)
     val panelTotal = ((state.commentsTotalCount.takeIf { state.commentsVideoId == currentTrack.id })
         ?: state.info?.commentCount)?.takeIf { it >= 0 }
     val bottomPad by animateDpAsState(
-        targetValue = if (showComments) commentsHeight else if (showDescription) 460.dp else 0.dp,
+        targetValue = when {
+            showComments -> commentsHeight + feedBottomInset
+            showDescription -> descriptionMaxHeight
+            else -> 0.dp
+        },
         animationSpec = tween(250),
         label = "shortsDescPad",
     )
@@ -377,7 +383,14 @@ internal fun ShortsScreen(
                     ShortActionLabeled(
                         icon = if (activeVideoId != null && Auth.isLiked(activeVideoId)) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                         label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
-                        onClick = { Auth.openLike(activeVideoId) },
+                        onClick = {
+                            if (!Auth.isLoggedIn) {
+                                loginGateTitle = "Não dá pra curtir sem conta"
+                                showLoginGate = true
+                            } else {
+                                Auth.openLike(activeVideoId)
+                            }
+                        },
                     )
                     ShortActionLabeled(
                         icon = AppIcons.Comment,
@@ -474,7 +487,9 @@ internal fun ShortsScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = feedBottomInset))
             AnimatedVisibility(
                 visible = showComments,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .let { if (isFeedMode) it.navigationBarsPadding().padding(bottom = feedBottomInset) else it },
                 enter = slideInVertically(tween(250)) { it },
                 exit = slideOutVertically(tween(220)) { it },
             ) {
@@ -622,7 +637,7 @@ internal fun ShortsScreen(
             scrimColor = Color.Transparent,
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())
+                Modifier.fillMaxWidth().heightIn(max = descriptionMaxHeight).verticalScroll(rememberScrollState())
                     .navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -673,12 +688,36 @@ internal fun ShortsScreen(
                     DescStatColumn(shortAgo(state.info?.publishedText), "Atrás")
                 }
                 val descText = state.info?.description?.takeIf { it.isNotBlank() } ?: currentTrack.title
+                val hashtags = remember(descText) {
+                    Regex("#[A-Za-z0-9_À-ÿ]+").findAll(descText).map { it.value }.distinct().toList()
+                }
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .background(Color.White.copy(alpha = 0.08f))
                         .padding(12.dp)
                 ) {
                     ShortDescriptionText(descText)
+                }
+                if (hashtags.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        hashtags.forEach { tag ->
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = HashtagBlue,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.1f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

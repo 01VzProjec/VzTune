@@ -59,11 +59,12 @@ fun BoxScope.PlaybackChrome(
     isTrackInfoScreen: Boolean,
     isShortsScreen: Boolean = false,
     isFeedScreen: Boolean = false,
+    isInPiP: Boolean = false,
     bannerTrack: Track? = null,
     onDismissBanner: () -> Unit = {},
     onViewDownloadsClick: () -> Unit = {},
 ) {
-    if (isShortsScreen) return
+    if (isShortsScreen || isInPiP) return
     Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)

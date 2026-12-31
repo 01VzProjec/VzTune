@@ -59,6 +59,8 @@ import com.vztechcore.vztune.data.prefs.store.ShortSignal
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.first
 import kotlin.random.Random
 import com.vztechcore.vztune.ui.navigation.Routes
@@ -203,20 +205,25 @@ class ShortsViewModel @Inject constructor(
     }
 
     private fun pruneCache(current: Int) {
-        val keep = (current - 2..current + 2).mapNotNull { items.getOrNull(it)?.id }.toSet()
         val now = System.currentTimeMillis()
         val toRemove = infoCache.keys.filter { id ->
             val expired = (now - (infoCacheAt[id] ?: 0L)) > SHORTS_INFO_TTL_MS
-            val far = id !in keep && infoCache.size > 12
-            expired || far
+            val idx = items.indexOfFirst { t -> t.id == id }
+            // Remove everything 3+ positions behind current (or outside current loaded list).
+            // LibraryCache is NEVER touched here.
+            val passedThreeBehind = idx != -1 && idx <= current - 3
+            val orphaned = idx == -1 && infoCache.size > 12
+            expired || passedThreeBehind || orphaned
         }
-        toRemove.forEach { infoCache.remove(it); infoCacheAt.remove(it) }
+        toRemove.forEach { id ->
+            infoCache.remove(id)
+            infoCacheAt.remove(id)
+        }
         val it = prefetchJobs.entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
             val idx = items.indexOfFirst { t -> t.id == e.key }
-            val farJob = idx == -1 || idx < current - 2 || idx > current + 2
-            if (farJob) {
+            if (idx == -1 || idx <= current - 3) {
                 e.value.cancel()
                 it.remove()
             }
@@ -360,11 +367,9 @@ class ShortsViewModel @Inject constructor(
      *  Quando o usuario desliza, o cache ja tem tudo -> toca sem delay de busca. */
     // SHORTS_PREFETCH_V2
     private fun prefetchAround(index: Int) {
-        // Prefetch ativo apenas no modo Feed; Shorts normal mantem carregamento unico.
-        if (!isFeedMode) return
         pruneCache(index)
-        // -1 e -2: ja estao guardados, nao faz nada.
-        // +1: FULL, +2: PEEK. Nada de getShortPlaybackInfo pesado no prefetch.
+        if (items.size <= 1) return
+        // +1: FULL bytes warm, +2: PEEK bytes warm
         val fullTrack = items.getOrNull(index + 1)
         if (fullTrack != null && getValidCached(fullTrack.id) == null && prefetchJobs[fullTrack.id]?.isActive != true) {
             prefetchJobs[fullTrack.id] = viewModelScope.launch {
@@ -374,9 +379,11 @@ class ShortsViewModel @Inject constructor(
         val peekTrack = items.getOrNull(index + 2)
         if (peekTrack != null && getValidCached(peekTrack.id) == null && prefetchJobs[peekTrack.id]?.isActive != true) {
             prefetchJobs[peekTrack.id] = viewModelScope.launch {
-                prefetchOne(peekTrack.id, maxBytes = 300L * 1024L, delayMs = 800L)
+                prefetchOne(peekTrack.id, maxBytes = 300L * 1024L, delayMs = 600L)
             }
         }
+        // Batch pre-resolve stream URLs for upcoming loaded Shorts (kept up to 30 min, evicted at index - 3)
+        scheduleBatchPrefetch(fromIndex = index + 1)
     }
 
     private fun pickPrefetchStream(streams: List<YouTubeRepository.ShortVideoStream>): YouTubeRepository.ShortVideoStream? {
@@ -639,19 +646,48 @@ class ShortsViewModel @Inject constructor(
 
     private var channelVerificationJob: Job? = null
     private val shortChannelIds = mutableMapOf<String, String>()
+    private val shortChannelHandles = mutableMapOf<String, String>()
+    private val shortChannelAvatars = mutableMapOf<String, String>()
+    private var batchPrefetchJob: Job? = null
+    private val batchPrefetchSemaphore = Semaphore(3)
 
     private fun loadChannelVerification(videoId: String, index: Int) {
         channelVerificationJob?.cancel()
         channelVerificationJob = viewModelScope.launch {
-            val id = route.channelId.takeIf { it.startsWith("UC") }
-                ?: shortChannelIds[videoId]
-                ?: musicRepository.getChannelForVideo(videoId)?.channelId?.also { shortChannelIds[videoId] = it }
+            val fixedId = route.channelId.takeIf { it.startsWith("UC") }
+            var id = fixedId ?: shortChannelIds[videoId]
+            var handle = shortChannelHandles[videoId]
+            var avatar = shortChannelAvatars[videoId]
+            if (id == null || (isFeedMode && handle.isNullOrBlank())) {
+                val ch = musicRepository.getChannelForVideo(videoId)
+                if (ch != null) {
+                    if (id == null) {
+                        id = ch.channelId
+                        shortChannelIds[videoId] = id
+                    }
+                    ch.channelUrl?.let { url ->
+                        val parsed = Regex("/@([A-Za-z0-9._-]{3,})").find(url)?.groupValues?.getOrNull(1)
+                        if (!parsed.isNullOrBlank()) {
+                            handle = "@$parsed"
+                            shortChannelHandles[videoId] = handle
+                        }
+                    }
+                    ch.avatarUrl?.takeIf { it.isNotBlank() }?.let {
+                        avatar = it
+                        shortChannelAvatars[videoId] = it
+                    }
+                }
+            }
             if (id == null) return@launch
             val kind = musicRepository.browseChannelVerifiedKind(id)
             if (isFeedMode) {
                 _state.update { current ->
                     if (current.index == index && items.getOrNull(index)?.id == videoId) {
-                        current.copy(channelId = id)
+                        current.copy(
+                            channelId = id,
+                            channelHandle = handle ?: current.channelHandle,
+                            channelAvatarUrl = current.channelAvatarUrl?.takeIf { it.isNotBlank() } ?: avatar,
+                        )
                     } else current
                 }
                 viewModelScope.launch {
@@ -712,6 +748,7 @@ class ShortsViewModel @Inject constructor(
             it.copy(
                 index = index,
                 channelId = if (isFeedMode) (shortChannelIds[track.id] ?: "") else it.channelId,
+                channelHandle = if (isFeedMode) shortChannelHandles[track.id] else it.channelHandle,
                 channelName = if (route.channelId.isBlank()) track.artist else it.channelName,
                 verifiedKind = (route.channelId.takeIf { id -> id.startsWith("UC") } ?: shortChannelIds[track.id])
                     ?.let { id -> musicRepository.channelVerification.value[id] } ?: VerifiedKind.NONE,
@@ -898,7 +935,36 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
         }
     }
 
+    private fun scheduleBatchPrefetch(fromIndex: Int) {
+        if (items.size <= 1) return
+        if (batchPrefetchJob?.isActive == true) return
+        val start = fromIndex.coerceAtLeast(0)
+        if (start >= items.size) return
+        val snapshot = items.drop(start).map { it.id }
+        batchPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            snapshot.forEach { vid ->
+                if (getValidCached(vid) != null) return@forEach
+                val idxNow = items.indexOfFirst { it.id == vid }
+                if (idxNow == -1 || idxNow <= _state.value.index - 3) return@forEach
+                launch {
+                    batchPrefetchSemaphore.withPermit {
+                        if (getValidCached(vid) != null) return@withPermit
+                        val idxCheck = items.indexOfFirst { it.id == vid }
+                        if (idxCheck == -1 || idxCheck <= _state.value.index - 3) return@withPermit
+                        runCatching {
+                            val fast = musicRepository.getShortStreamsFast(vid)
+                            if (fast.isNotEmpty()) {
+                                putCached(vid, YouTubeRepository.ShortPlaybackInfo(streams = fast))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
+        batchPrefetchJob?.cancel()
         feedSignalJob?.cancel()
         loadJob?.cancel()
         libraryCache.unpin("shorts")
@@ -979,6 +1045,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
             if (wasEmpty && items.isNotEmpty()) {
                 onPageSettled(0, forceReload = true)
             }
+            scheduleBatchPrefetch(fromIndex = (_state.value.index + 1).coerceAtLeast(1))
         }
     }
 

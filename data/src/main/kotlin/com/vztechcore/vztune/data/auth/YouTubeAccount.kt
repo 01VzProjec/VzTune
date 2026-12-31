@@ -7,7 +7,7 @@ import java.util.UUID
 
 /**
  * One YouTube account signed in with cookies (WebView login).
- * Separate from the old OAuth account in VzAuth, which keeps working
+ * Separate from the old OAuth account in Auth, which keeps working
  * untouched. This model only holds what InnerTube needs: the cookie
  * jar + the channel identity shown in the UI.
  * SECURITY: [cookies] works like a password. Stored only in

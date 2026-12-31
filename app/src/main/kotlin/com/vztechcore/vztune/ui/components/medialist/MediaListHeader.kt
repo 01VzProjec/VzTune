@@ -48,7 +48,7 @@ import com.vztechcore.vztune.core.domain.search.SortOrder
 import com.vztechcore.vztune.ui.components.player.DefaultPlaylistCover
 import com.vztechcore.vztune.ui.components.player.PlaylistCoverPalette
 import com.vztechcore.vztune.ui.components.player.PlaylistMosaic
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 import com.vztechcore.vztune.ui.icons.actions.Share
 import com.vztechcore.vztune.ui.icons.actions.FavoriteFilled
@@ -156,18 +156,18 @@ internal fun MediaListExpandedHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MediaListCircleButton(VzIcons.ArrowBackIos, "Voltar", onBackClick)
+                MediaListCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Ordem igual as playlists: Lupa, Favoritar, 3 pontinhos
-                    MediaListCircleButton(VzIcons.Search, "Pesquisar", onSearchClick)
+                    MediaListCircleButton(AppIcons.Search, "Pesquisar", onSearchClick)
                     if (state.showFavorite) {
                         MediaListCircleButton(
-                            icon = if (state.isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                            icon = if (state.isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                             contentDescription = if (state.isFavorite) "Remover dos favoritos" else "Favoritar",
                             onClick = onFavoriteClick,
                         )
                     }
-                    MediaListCircleButton(VzIcons.MoreVert, "Mais opções", onMoreClick)
+                    MediaListCircleButton(AppIcons.MoreVert, "Mais opções", onMoreClick)
                 }
             }
         }
@@ -281,7 +281,7 @@ internal fun MediaListExpandedHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    VzIcons.Play,
+                    AppIcons.Play,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
@@ -306,7 +306,7 @@ internal fun MediaListExpandedHeader(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    VzIcons.Shuffle,
+                    AppIcons.Shuffle,
                     contentDescription = "Aleatório",
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
@@ -323,7 +323,7 @@ internal fun MediaListExpandedHeader(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = VzIcons.DownloadForOffline,
+                        imageVector = AppIcons.DownloadForOffline,
                         contentDescription = if (state.isAlbum) "Álbum baixado" else "Playlist baixada",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
@@ -336,7 +336,7 @@ internal fun MediaListExpandedHeader(
             if (state.isSortEnabled && state.sortOrder == SortOrder.SHUFFLE) {
                 IconButton(onClick = onShuffleToggle) {
                     Icon(
-                        imageVector = if (state.isShuffling) VzIcons.StopCircle else VzIcons.Sync,
+                        imageVector = if (state.isShuffling) AppIcons.StopCircle else AppIcons.Sync,
                         contentDescription = "Sortear animado",
                         tint = if (state.isShuffling) Color(0xFF1E40AF) else Color.White,
                     )
@@ -346,7 +346,7 @@ internal fun MediaListExpandedHeader(
             if (state.isSortEnabled) {
                 IconButton(onClick = onSortClick) {
                     Icon(
-                        VzIcons.Sort,
+                        AppIcons.Sort,
                         contentDescription = "Ordenar",
                         tint = Color.White,
                     )
@@ -392,7 +392,7 @@ internal fun MediaListCollapsedHeader(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MediaListCircleButton(VzIcons.ArrowBackIos, "Voltar", onBackClick)
+        MediaListCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
         Spacer(Modifier.width(12.dp))
         if (!thumbnailUrl.isNullOrBlank()) {
             AsyncImage(
@@ -414,14 +414,14 @@ internal fun MediaListCollapsedHeader(
         )
         if (onSearchClick != null) {
             IconButton(onClick = onSearchClick) {
-                Icon(VzIcons.Search, contentDescription = "Pesquisar", tint = Color.White)
+                Icon(AppIcons.Search, contentDescription = "Pesquisar", tint = Color.White)
             }
         }
         // Colapsado também fica Lupa, Favoritar, 3 pontinhos (quando tem favoritar)
         if (showFavorite && onFavoriteClick != null) {
             IconButton(onClick = onFavoriteClick) {
                 Icon(
-                    imageVector = if (isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                    imageVector = if (isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                     contentDescription = if (isFavorite) "Remover dos favoritos" else "Favoritar",
                     tint = if (isFavorite) Color(0xFFEF4444) else Color.White,
                 )
@@ -429,12 +429,12 @@ internal fun MediaListCollapsedHeader(
         }
         if (onShareClick != null) {
             IconButton(onClick = onShareClick) {
-                Icon(VzIcons.Share, contentDescription = "Compartilhar", tint = Color.White)
+                Icon(AppIcons.Share, contentDescription = "Compartilhar", tint = Color.White)
             }
         }
         if (onMoreClick != null) {
             IconButton(onClick = onMoreClick) {
-                Icon(VzIcons.MoreVert, contentDescription = "Mais opções", tint = Color.White)
+                Icon(AppIcons.MoreVert, contentDescription = "Mais opções", tint = Color.White)
             }
         }
     }

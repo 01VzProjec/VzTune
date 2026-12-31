@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.ui.components.sheets.PlaylistPickerSheet
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.actions.DeleteFilled
 import com.vztechcore.vztune.ui.icons.media.PlaylistAdd
@@ -35,9 +35,9 @@ internal fun PlaylistSelectionBar(count: Int, onRemove: () -> Unit, onCopy: () -
         Text(if (count == 1) "1 faixa selecionada" else "$count faixas selecionadas",
             Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        IconButton(onClick = onRemove) { Icon(VzIcons.DeleteFilled, "Remover da playlist", tint = Color(0xFFF87171)) }
-        IconButton(onClick = onCopy) { Icon(VzIcons.PlaylistAdd, "Adicionar a outra playlist", tint = Color.White) }
-        IconButton(onClick = onClose) { Icon(VzIcons.Close, "Sair da seleção", tint = Color.White) }
+        IconButton(onClick = onRemove) { Icon(AppIcons.DeleteFilled, "Remover da playlist", tint = Color(0xFFF87171)) }
+        IconButton(onClick = onCopy) { Icon(AppIcons.PlaylistAdd, "Adicionar a outra playlist", tint = Color.White) }
+        IconButton(onClick = onClose) { Icon(AppIcons.Close, "Sair da seleção", tint = Color.White) }
     }
 }
 

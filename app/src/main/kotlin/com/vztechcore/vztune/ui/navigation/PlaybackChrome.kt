@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.player.PlaybackState
-import com.vztechcore.vztune.ui.components.feedback.DownloadStartedBanner
+import com.vztechcore.vztune.ui.components.notifications.DownloadStartedBanner
 import com.vztechcore.vztune.ui.components.layout.AppBottomBar
 import com.vztechcore.vztune.ui.components.player.MiniPlayerBar
 import com.vztechcore.vztune.ui.components.player.PlaybackErrorDrawer

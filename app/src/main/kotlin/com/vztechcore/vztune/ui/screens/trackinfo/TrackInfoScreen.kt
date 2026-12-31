@@ -30,7 +30,7 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.data.prefs.models.LocalPlaylist
 import com.vztechcore.vztune.ui.components.AppCredits
 import com.vztechcore.vztune.ui.components.feedback.rememberDominantColor
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.ArrowBack
 import com.vztechcore.vztune.ui.icons.actions.FavoriteFilled
 import com.vztechcore.vztune.ui.icons.actions.FavoriteOutline
@@ -91,7 +91,7 @@ fun TrackInfoScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBackClick) {
-                    Icon(VzIcons.ArrowBack, "Voltar", tint = Color.White)
+                    Icon(AppIcons.ArrowBack, "Voltar", tint = Color.White)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text("Sobre a faixa", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
@@ -171,17 +171,17 @@ fun TrackInfoScreen(
             Spacer(Modifier.height(16.dp))
 
             TrackInfoAction(
-                icon = if (state.isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                icon = if (state.isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                 label = if (state.isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos",
                 onClick = onFavoriteClick,
             )
             TrackInfoAction(
-                icon = VzIcons.PlaylistAdd,
+                icon = AppIcons.PlaylistAdd,
                 label = "Adicionar à playlist",
                 onClick = { showPlaylistSheet = true },
             )
             TrackInfoAction(
-                icon = if (isDownloaded) VzIcons.DownloadDone else VzIcons.Download,
+                icon = if (isDownloaded) AppIcons.DownloadDone else AppIcons.Download,
                 iconTint = if (isDownloaded) Color(0xFF4ADE80) else Color.White,
                 label = if (isDownloaded) "Faixa baixada (toque para remover)" else "Baixar faixa em alta qualidade no dispositivo",
                 onClick = onDownloadClick,

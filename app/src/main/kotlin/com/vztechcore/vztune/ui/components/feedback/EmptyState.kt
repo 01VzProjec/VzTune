@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
  * [fillMaxSize] = true pra telas cheias (Downloads/Search), false pra linhas em lista (Library).
  */
 @Composable
-fun VzEmptyState(
+fun EmptyState(
     text: String,
     modifier: Modifier = Modifier,
     fillMaxSize: Boolean = false,

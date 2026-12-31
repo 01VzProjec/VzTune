@@ -33,20 +33,20 @@ import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.components.player.MediaThumbnail
 import com.vztechcore.vztune.ui.components.player.PlaylistMosaic
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 
 /**
  * Card generico de linha: thumbnail + titulo + subtitulo + duracao + botao •••.
  * Era o RowCard privado do Search. Agora e compartilhado.
  *
- * TAMANHO = IGUAL ao VzTrackRow (card das playlists):
+ * TAMANHO = IGUAL ao TrackRow (card das playlists):
  * thumbnail 52dp, canto 6dp, padding 16dp esq / 8dp dir / 6dp cima-baixo,
  * botao ••• 40dp. Antes era 56dp + 8dp, por isso o Search parecia maior.
  * Altura total: 52 + 12 = 64dp, igual a playlist.
  */
 @Composable
-fun VzRowCard(
+fun RowCard(
     imageUrl: String?,
     shape: ThumbnailShape,
     title: String,
@@ -87,7 +87,7 @@ fun VzRowCard(
         }
         if (showMoreButton) {
             IconButton(onClick = onMoreClick, modifier = Modifier.size(40.dp)) {
-                Icon(imageVector = VzIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
+                Icon(imageVector = AppIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
             }
         }
     }

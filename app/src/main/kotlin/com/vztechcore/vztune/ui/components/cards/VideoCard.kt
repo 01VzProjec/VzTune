@@ -37,7 +37,7 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.player.MediaThumbnail
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 import com.vztechcore.vztune.ui.icons.media.ArtistIcon
 import com.vztechcore.vztune.ui.icons.player.PlayArrow
@@ -50,7 +50,7 @@ import com.vztechcore.vztune.ui.icons.player.PlayArrow
  * [showChannelRow]=false -> [nome][play_arrow views data]  ("Para voce")
  */
 @Composable
-fun VzVideoCard(
+fun VideoCard(
     track: Track,
     isPlaying: Boolean,
     isPaused: Boolean,
@@ -107,7 +107,7 @@ fun VzVideoCard(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = VzIcons.ArtistIcon,
+                                    imageVector = AppIcons.ArtistIcon,
                                     contentDescription = null,
                                     tint = Color.White.copy(alpha = 0.5f),
                                     modifier = Modifier.size(11.dp),
@@ -127,7 +127,7 @@ fun VzVideoCard(
                     if (!viewsDate.isNullOrBlank()) {
                         Spacer(Modifier.width(6.dp))
                         Icon(
-                            imageVector = VzIcons.PlayArrow,
+                            imageVector = AppIcons.PlayArrow,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.6f),
                             modifier = Modifier.size(13.dp),
@@ -145,7 +145,7 @@ fun VzVideoCard(
             }
             IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
                 Icon(
-                    imageVector = VzIcons.MoreVert,
+                    imageVector = AppIcons.MoreVert,
                     contentDescription = "Mais",
                     tint = Color.White.copy(alpha = 0.7f),
                     modifier = Modifier.size(18.dp),

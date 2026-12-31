@@ -58,7 +58,7 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.text.TrackSubtitle
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.player.Pause
 import com.vztechcore.vztune.ui.icons.player.Play
 import com.vztechcore.vztune.ui.icons.player.SkipNext
@@ -163,7 +163,7 @@ fun MiniPlayerBar(
         Spacer(Modifier.width(4.dp))
 
         IconButton(onClick = onPrevClick, modifier = Modifier.size(34.dp)) {
-            Icon(VzIcons.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(22.dp))
+            Icon(AppIcons.SkipPrevious, "Anterior", tint = Color.White, modifier = Modifier.size(22.dp))
         }
         IconButton(
             onClick = { if (hasFailed) onRetryClick() else onPlayPauseClick() },
@@ -172,11 +172,11 @@ fun MiniPlayerBar(
             when {
                 isLoading -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                 hasFailed -> StarAlertIcon(size = 24.dp)
-                else -> Icon(if (isPlaying) VzIcons.Pause else VzIcons.Play, if (isPlaying) "Pausar" else "Tocar", tint = Color.White, modifier = Modifier.size(26.dp))
+                else -> Icon(if (isPlaying) AppIcons.Pause else AppIcons.Play, if (isPlaying) "Pausar" else "Tocar", tint = Color.White, modifier = Modifier.size(26.dp))
             }
         }
         IconButton(onClick = onNextClick, modifier = Modifier.size(34.dp)) {
-            Icon(VzIcons.SkipNext, "Próxima", tint = Color.White, modifier = Modifier.size(22.dp))
+            Icon(AppIcons.SkipNext, "Próxima", tint = Color.White, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -446,7 +446,7 @@ private fun CompactMiniPlayerContent(
                     )
                     hasFailed -> StarAlertIcon(size = 22.dp)
                     else -> Icon(
-                        imageVector = if (isPlaying) VzIcons.Pause else VzIcons.Play,
+                        imageVector = if (isPlaying) AppIcons.Pause else AppIcons.Play,
                         contentDescription = if (isPlaying) "Pausar" else "Tocar",
                         tint = Color.White,
                         modifier = Modifier.size(24.dp),
@@ -456,7 +456,7 @@ private fun CompactMiniPlayerContent(
 
             IconButton(onClick = onNextClick, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = VzIcons.SkipNext,
+                    imageVector = AppIcons.SkipNext,
                     contentDescription = "Próxima",
                     tint = Color.White,
                     modifier = Modifier.size(24.dp),

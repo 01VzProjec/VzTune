@@ -1,7 +1,7 @@
 // Copyright (C) 2026 VzTechCore - Vtzin x
 // ViewModel for LoginScreen: WebView cookies, manual paste,
 // account switch / logout, and Library sync via LibraryAccountBridge.
-// Does NOT touch VzAuth (OAuth) - both logins can coexist.
+// Does NOT touch Auth (OAuth) - both logins can coexist.
 package com.vztechcore.vztune.ui.screens.login
 
 import androidx.lifecycle.ViewModel

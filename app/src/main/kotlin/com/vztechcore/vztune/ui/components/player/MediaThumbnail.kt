@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.R
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.player.Pause
 import com.vztechcore.vztune.ui.theme.VzSecondary
 
@@ -169,7 +169,7 @@ internal fun PlayingOverlayPaused(clipShape: Shape) {
             .background(Color.Black.copy(alpha = 0.5f)),
     ) {
         Icon(
-            imageVector = VzIcons.Pause,
+            imageVector = AppIcons.Pause,
             contentDescription = "Pausado",
             tint = Color.White,
             modifier = Modifier

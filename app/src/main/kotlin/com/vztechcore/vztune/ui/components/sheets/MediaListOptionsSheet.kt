@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.AddToQueue
 import com.vztechcore.vztune.ui.icons.actions.DeleteFilled
 import com.vztechcore.vztune.ui.icons.actions.Edit
@@ -195,7 +195,7 @@ fun MediaListOptionsSheet(
 
             // 1. Salvar na biblioteca
             MediaListSheetRow(
-                icon = if (state.isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                icon = if (state.isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                 iconTint = if (state.isFavorite) Color(0xFFEC4899) else Color.White,
                 label = if (state.isLocal) {
                     if (state.isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos"
@@ -204,14 +204,14 @@ fun MediaListOptionsSheet(
             )
             // 2. Reproduzir a seguir
             MediaListSheetRow(
-                icon = VzIcons.PlayNext,
+                icon = AppIcons.PlayNext,
                 label = "Reproduzir a seguir",
                 subtitle = "Toca a playlist depois da atual",
                 onClick = { onDismiss(); onPlayNextAll() },
             )
             // 3. Adicionar a fila
             MediaListSheetRow(
-                icon = VzIcons.AddToQueue,
+                icon = AppIcons.AddToQueue,
                 label = "Adicionar à fila",
                 subtitle = "Toca no final da fila",
                 onClick = { onDismiss(); onAddToQueueAll() },
@@ -219,7 +219,7 @@ fun MediaListOptionsSheet(
             // 4. Baixar playlist / album
             if (allTracksDownloaded) {
                 MediaListSheetRow(
-                    icon = VzIcons.DownloadDone,
+                    icon = AppIcons.DownloadDone,
                     iconTint = DownloadGreen,
                     label = if (state.isAlbum) "Álbum baixado" else "Playlist baixada",
                     subtitle = "Ver em Downloads",
@@ -227,14 +227,14 @@ fun MediaListOptionsSheet(
                 )
             } else if (isDownloadingBatch) {
                 MediaListSheetRow(
-                    icon = VzIcons.Download,
+                    icon = AppIcons.Download,
                     label = "Baixando...",
                     subtitle = "${(batchDownloadProgress * 100).toInt()}%",
                     onClick = { onDismiss(); onOpenDownloadsScreen() },
                 )
             } else {
                 MediaListSheetRow(
-                    icon = VzIcons.Download,
+                    icon = AppIcons.Download,
                     label = if (state.isAlbum) "Baixar álbum" else "Baixar playlist",
                     subtitle = "Baixar todas as faixas",
                     onClick = { onDismiss(); onDownloadAll() },
@@ -243,21 +243,21 @@ fun MediaListOptionsSheet(
             // 5. Ir para a pagina do canal / artista
             if (!state.isLocal && (!ownerName.isNullOrBlank() || !state.artistId.isNullOrBlank())) {
                 MediaListSheetRow(
-                    icon = if (isYouTubePlaylist) VzIcons.Person else VzIcons.ArtistIcon,
+                    icon = if (isYouTubePlaylist) AppIcons.Person else AppIcons.ArtistIcon,
                     label = if (isYouTubePlaylist) "Ir para a página do canal" else "Ir para a página do artista",
                     subtitle = ownerName ?: state.subtitle,
                     onClick = { onDismiss(); onOpenChannel() },
                 )
             }
             if (state.isLocal) {
-                MediaListSheetRow(icon = VzIcons.Edit, label = "Editar playlist",
+                MediaListSheetRow(icon = AppIcons.Edit, label = "Editar playlist",
                     onClick = { onDismiss(); onEditLocalPlaylist() })
-                MediaListSheetRow(icon = VzIcons.DeleteFilled, iconTint = Color(0xFFF87171),
+                MediaListSheetRow(icon = AppIcons.DeleteFilled, iconTint = Color(0xFFF87171),
                     label = "Excluir playlist", onClick = { showDeleteConfirm = true })
             }
             // Compartilhar fica por ultimo.
             MediaListSheetRow(
-                icon = VzIcons.Share,
+                icon = AppIcons.Share,
                 label = "Compartilhar",
                 subtitle = if (state.isLocal) "Enviar a lista de faixas" else if (state.isAlbum) "Enviar o link do álbum" else "Enviar o link da playlist",
                 onClick = {

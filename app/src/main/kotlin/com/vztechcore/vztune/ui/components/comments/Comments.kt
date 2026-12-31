@@ -4,7 +4,7 @@
  */
 package com.vztechcore.vztune.ui.components.comments
 
-import com.vztechcore.vztune.ui.components.text.VzDescriptionText
+import com.vztechcore.vztune.ui.components.text.DescriptionText
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,38 +43,38 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.actions.Sort
 import com.vztechcore.vztune.ui.icons.actions.ThumbDownOutline
 import com.vztechcore.vztune.ui.icons.actions.ThumbUpOutline
 
-data class VzComment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<VzComment> = emptyList(), val isLiked: Boolean = false, val replyCount: Int = replies.size,
+data class Comment(val id: String, val avatarUrl: String?, val handle: String, val text: String, val timeLabel: String, val likeCount: Long, val replies: List<Comment> = emptyList(), val isLiked: Boolean = false, val replyCount: Int = replies.size,
     val channelId: String? = null, val parentId: String? = null,
     val hasReplies: Boolean = replyCount > 0,
 )
 
 // APENAS FALLBACK - comentarios reais agora vem de YouTubeRepository.getVideoComments via NewPipe. Mantido pra nao quebrar preview / teste.
-fun sampleCommentsFor(videoId: String): List<VzComment> {
+fun sampleCommentsFor(videoId: String): List<Comment> {
     return listOf(
-        VzComment("c1", null, "@jazzghost", "Esse Short ficou muito bom! Quem mais veio pelo VzTune? https://youtube.com", "ha 2 horas", 128, replies = listOf(
-            VzComment("c1r1", null, "@athos", "Eu vim! Muito bom mesmo", "ha 1 hora", 12),
-            VzComment("c1r2", null, "@vtzin", "Valeu! Tamo junto", "ha 50 min", 8)
+        Comment("c1", null, "@jazzghost", "Esse Short ficou muito bom! Quem mais veio pelo VzTune? https://youtube.com", "ha 2 horas", 128, replies = listOf(
+            Comment("c1r1", null, "@athos", "Eu vim! Muito bom mesmo", "ha 1 hora", 12),
+            Comment("c1r2", null, "@vtzin", "Valeu! Tamo junto", "ha 50 min", 8)
         )),
-        VzComment("c2", null, "@maria", "Alguem sabe o nome da musica? Me chama no whats (11) 99999-9999", "ha 5 horas", 45),
-        VzComment("c3", null, "@pedro", "Primeiro! #vztune #shorts", "ontem", 9)
+        Comment("c2", null, "@maria", "Alguem sabe o nome da musica? Me chama no whats (11) 99999-9999", "ha 5 horas", 45),
+        Comment("c3", null, "@pedro", "Primeiro! #vztune #shorts", "ontem", 9)
     )
 }
 
-enum class VzCommentSort { RECENT, TOP }
+enum class CommentSort { RECENT, TOP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<VzComment>, isLoading: Boolean, hasMore: Boolean, onLoadMore: () -> Unit, commentsError: String?, onRetryComments: () -> Unit, onDismiss: () -> Unit, onLikeClick: (VzComment) -> Unit, panelHeight: Dp = Dp.Unspecified, onReplies: (suspend (String, String) -> List<VzComment>)? = null) {
-    var sort by remember { mutableStateOf(VzCommentSort.RECENT) }
+fun CommentsSheet(videoId: String, commentCountLabel: String, comments: List<Comment>, isLoading: Boolean, hasMore: Boolean, onLoadMore: () -> Unit, commentsError: String?, onRetryComments: () -> Unit, onDismiss: () -> Unit, onLikeClick: (Comment) -> Unit, panelHeight: Dp = Dp.Unspecified, onReplies: (suspend (String, String) -> List<Comment>)? = null) {
+    var sort by remember { mutableStateOf(CommentSort.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var openRepliesFor by remember(videoId) { mutableStateOf<VzComment?>(null) }
-    val sorted = remember(comments, sort) { when (sort) { VzCommentSort.RECENT -> comments; VzCommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
+    var openRepliesFor by remember(videoId) { mutableStateOf<Comment?>(null) }
+    val sorted = remember(comments, sort) { when (sort) { CommentSort.RECENT -> comments; CommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
     // VzTune Patch 004
     val panelModifier = if (panelHeight != Dp.Unspecified) Modifier.height(panelHeight) else Modifier
     ModalBottomSheet(modifier = panelModifier, scrimColor = Color.Transparent, onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
@@ -84,7 +84,7 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("<", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.clickable { openRepliesFor = null }.padding(8.dp))
                     Text("Respostas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+                    IconButton(onClick = onDismiss) { Icon(AppIcons.Close, "Fechar", tint = Color.White) }
                 }
                 Spacer(Modifier.height(8.dp))
                 var replies by remember(videoId, parent.id) { mutableStateOf(parent.replies) }
@@ -106,8 +106,8 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                     }
                 }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                    item { VzCommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick) }
-                    itemsIndexed(replies) { _, reply -> VzCommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
+                    item { CommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick) }
+                    itemsIndexed(replies) { _, reply -> CommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
                     if (loading) item { Text("Carregando respostas…", Modifier.padding(16.dp)) }
                     else if (failed) item { androidx.compose.material3.TextButton(onClick = { attempt++ }) { Text("Tentar carregar respostas novamente") } }
                     else if (replies.isEmpty()) item { Text("Nenhuma resposta disponível.", Modifier.padding(16.dp)) }
@@ -123,15 +123,15 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                 }
                 Spacer(Modifier.width(8.dp))
                 Box {
-                    IconButton(onClick = { showSortMenu = !showSortMenu }) { Icon(VzIcons.Sort, "Ordenar", tint = Color.White) }
+                    IconButton(onClick = { showSortMenu = !showSortMenu }) { Icon(AppIcons.Sort, "Ordenar", tint = Color.White) }
                     if (showSortMenu) {
                         Column(Modifier.background(Color(0xFF1E2740)).padding(8.dp)) {
-                            Text("Mais recentes", color = if (sort == VzCommentSort.RECENT) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.RECENT) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.RECENT; showSortMenu = false }.padding(8.dp))
-                            Text("Mais famosos", color = if (sort == VzCommentSort.TOP) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.TOP) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.TOP; showSortMenu = false }.padding(8.dp))
+                            Text("Mais recentes", color = if (sort == CommentSort.RECENT) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == CommentSort.RECENT) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = CommentSort.RECENT; showSortMenu = false }.padding(8.dp))
+                            Text("Mais famosos", color = if (sort == CommentSort.TOP) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == CommentSort.TOP) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = CommentSort.TOP; showSortMenu = false }.padding(8.dp))
                         }
                     }
                 }
-                IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+                IconButton(onClick = onDismiss) { Icon(AppIcons.Close, "Fechar", tint = Color.White) }
             }
             if (commentsError != null && sorted.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -148,7 +148,7 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     itemsIndexed(sorted, key = { idx, c -> c.id + "#" + idx }) { _, comment ->
-                        VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
+                        CommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
                         if (comment.replyCount > 0 || comment.replies.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp)) {
                                 Box(Modifier.width(2.dp).height(24.dp).background(Color.White.copy(alpha = 0.25f)))
@@ -174,11 +174,11 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<VzComment>, onDismiss: () -> Unit, onLikeClick: (VzComment) -> Unit) {
-    var sort by remember { mutableStateOf(VzCommentSort.RECENT) }
+fun CommentsSheet(videoId: String, commentCountLabel: String, comments: List<Comment>, onDismiss: () -> Unit, onLikeClick: (Comment) -> Unit) {
+    var sort by remember { mutableStateOf(CommentSort.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var openRepliesFor by remember { mutableStateOf<VzComment?>(null) }
-    val sorted = remember(comments, sort) { when (sort) { VzCommentSort.RECENT -> comments; VzCommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
+    var openRepliesFor by remember { mutableStateOf<Comment?>(null) }
+    val sorted = remember(comments, sort) { when (sort) { CommentSort.RECENT -> comments; CommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
         if (openRepliesFor != null) {
             val parent = openRepliesFor!!
@@ -186,12 +186,12 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("<", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.clickable { openRepliesFor = null }.padding(8.dp))
                     Text("Respostas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+                    IconButton(onClick = onDismiss) { Icon(AppIcons.Close, "Fechar", tint = Color.White) }
                 }
                 Spacer(Modifier.height(8.dp))
-                VzCommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick)
+                CommentRow(comment = parent, indent = 0, onLikeClick = onLikeClick)
                 Spacer(Modifier.height(12.dp))
-                parent.replies.forEach { reply -> VzCommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
+                parent.replies.forEach { reply -> CommentRow(comment = reply, indent = 1, onLikeClick = onLikeClick) }
             }
             return@ModalBottomSheet
         }
@@ -201,29 +201,29 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
                 Text(commentCountLabel, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
                 Spacer(Modifier.width(8.dp))
                 Box {
-                    IconButton(onClick = { showSortMenu = !showSortMenu }) { Icon(VzIcons.Sort, "Ordenar", tint = Color.White) }
+                    IconButton(onClick = { showSortMenu = !showSortMenu }) { Icon(AppIcons.Sort, "Ordenar", tint = Color.White) }
                     if (showSortMenu) {
                         Column(Modifier.background(Color(0xFF1E2740)).padding(8.dp)) {
-                            Text("Mais recentes", color = if (sort == VzCommentSort.RECENT) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.RECENT) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.RECENT; showSortMenu = false }.padding(8.dp))
-                            Text("Mais famosos", color = if (sort == VzCommentSort.TOP) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == VzCommentSort.TOP) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = VzCommentSort.TOP; showSortMenu = false }.padding(8.dp))
+                            Text("Mais recentes", color = if (sort == CommentSort.RECENT) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == CommentSort.RECENT) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = CommentSort.RECENT; showSortMenu = false }.padding(8.dp))
+                            Text("Mais famosos", color = if (sort == CommentSort.TOP) Color.White else Color.White.copy(alpha = 0.6f), fontWeight = if (sort == CommentSort.TOP) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clickable { sort = CommentSort.TOP; showSortMenu = false }.padding(8.dp))
                         }
                     }
                 }
-                IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar", tint = Color.White) }
+                IconButton(onClick = onDismiss) { Icon(AppIcons.Close, "Fechar", tint = Color.White) }
             }
             if (sorted.isEmpty()) {
                 Text("Nenhum comentario ainda. Seja o primeiro!", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(16.dp))
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     itemsIndexed(sorted, key = { idx, c -> c.id + "#" + idx }) { _, comment ->
-                        VzCommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
+                        CommentRow(comment = comment, indent = 0, onLikeClick = onLikeClick)
                         if (comment.replies.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp)) {
                                 Box(Modifier.width(2.dp).height(24.dp).background(Color.White.copy(alpha = 0.25f)))
                                 Spacer(Modifier.width(8.dp))
                                 Text("${comment.replies.size} Respostas >", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { openRepliesFor = comment }.padding(vertical = 4.dp))
                             }
-                            VzCommentRow(comment = comment.replies.first(), indent = 1, onLikeClick = onLikeClick)
+                            CommentRow(comment = comment.replies.first(), indent = 1, onLikeClick = onLikeClick)
                         }
                     }
                 }
@@ -233,7 +233,7 @@ fun VzCommentsSheet(videoId: String, commentCountLabel: String, comments: List<V
 }
 
 @Composable
-fun VzCommentRow(comment: VzComment, indent: Int, onLikeClick: (VzComment) -> Unit) {
+fun CommentRow(comment: Comment, indent: Int, onLikeClick: (Comment) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = (16 + indent * 24).dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
             if (!comment.avatarUrl.isNullOrBlank()) {
@@ -246,14 +246,14 @@ fun VzCommentRow(comment: VzComment, indent: Int, onLikeClick: (VzComment) -> Un
         Column(Modifier.weight(1f)) {
             Text(comment.handle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
             Spacer(Modifier.height(2.dp))
-            VzDescriptionText(text = comment.text, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            DescriptionText(text = comment.text, style = MaterialTheme.typography.bodyMedium, color = Color.White)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(VzIcons.ThumbUpOutline, "Curtir comentario", tint = if (comment.isLiked) Color(0xFF5AB0FF) else Color(0xFFE3E3E3), modifier = Modifier.size(20.dp).clickable { onLikeClick(comment) })
+                Icon(AppIcons.ThumbUpOutline, "Curtir comentario", tint = if (comment.isLiked) Color(0xFF5AB0FF) else Color(0xFFE3E3E3), modifier = Modifier.size(20.dp).clickable { onLikeClick(comment) })
                 Spacer(Modifier.width(4.dp))
                 Text(if (comment.likeCount > 0) comment.likeCount.toString() else "", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
                 Spacer(Modifier.width(12.dp))
-                Icon(VzIcons.ThumbDownOutline, "Desgostei", tint = Color(0xFFE3E3E3), modifier = Modifier.size(20.dp).clickable { onLikeClick(comment) })
+                Icon(AppIcons.ThumbDownOutline, "Desgostei", tint = Color(0xFFE3E3E3), modifier = Modifier.size(20.dp).clickable { onLikeClick(comment) })
                 Spacer(Modifier.width(12.dp))
                 Text(comment.timeLabel, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f))
             }

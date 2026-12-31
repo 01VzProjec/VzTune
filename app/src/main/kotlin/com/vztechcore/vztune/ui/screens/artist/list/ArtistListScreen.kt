@@ -44,7 +44,7 @@ import com.vztechcore.vztune.ui.components.cards.CoverCard
 import com.vztechcore.vztune.ui.components.layout.DetailTopBar
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.player.playbackOf
 import com.vztechcore.vztune.ui.components.medialist.MediaListVideoCard
 
@@ -77,7 +77,7 @@ fun ArtistListScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    VzLoading(Modifier.size(160.dp))
+                    Loading(Modifier.size(160.dp))
                 }
 
                 state.errorMessage != null -> Box(
@@ -211,7 +211,7 @@ private fun LoadingMoreIndicator() {
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        VzLoading(Modifier.size(96.dp))
+        Loading(Modifier.size(96.dp))
     }
 }
 

@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.VerifiedArtist
 import com.vztechcore.vztune.ui.icons.actions.VerifiedCheck
 
@@ -16,7 +16,7 @@ import com.vztechcore.vztune.ui.icons.actions.VerifiedCheck
 fun VerifiedBadge(verifiedKind: VerifiedKind, size: Dp = 16.dp, modifier: Modifier = Modifier) {
     if (verifiedKind == VerifiedKind.NONE) return
     Icon(
-        imageVector = if (verifiedKind == VerifiedKind.OFFICIAL_ARTIST) VzIcons.VerifiedArtist else VzIcons.VerifiedCheck,
+        imageVector = if (verifiedKind == VerifiedKind.OFFICIAL_ARTIST) AppIcons.VerifiedArtist else AppIcons.VerifiedCheck,
         contentDescription = if (verifiedKind == VerifiedKind.OFFICIAL_ARTIST) "Artista oficial" else "Canal verificado",
         tint = Color.Unspecified,
         modifier = modifier.size(size)

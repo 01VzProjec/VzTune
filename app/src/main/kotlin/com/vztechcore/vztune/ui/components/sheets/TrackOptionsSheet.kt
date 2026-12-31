@@ -45,7 +45,7 @@ import com.vztechcore.vztune.ui.icons.actions.Add
 import com.vztechcore.vztune.ui.icons.actions.Check
 import com.vztechcore.vztune.ui.components.rows.SheetDownloadProgressRow
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.theme.DownloadGreen
 import com.vztechcore.vztune.ui.icons.actions.Delete
 import com.vztechcore.vztune.ui.icons.actions.DeleteFilled
@@ -212,32 +212,32 @@ fun TrackOptionsSheet(
         val isLocal = menuContext == TrackMenuContext.LOCAL_PLAYLIST
         val isRecent = menuContext == TrackMenuContext.RECENT_HISTORY
         if (isLocal) {
-            TopActionCard(icon = VzIcons.RemoveFromPlaylist, label = "Excluir da playlist", iconTint = Color(0xFFFF6B6B), onClick = { onRemoveFromLocalPlaylist(track); onDismiss() })
+            TopActionCard(icon = AppIcons.RemoveFromPlaylist, label = "Excluir da playlist", iconTint = Color(0xFFFF6B6B), onClick = { onRemoveFromLocalPlaylist(track); onDismiss() })
         } else if (isRecent) {
-            TopActionCard(icon = VzIcons.DeleteFilled, label = "Apagar", iconTint = Color(0xFFFF6B6B), onClick = { onRemoveFromRecentHistory(track); onDismiss() })
+            TopActionCard(icon = AppIcons.DeleteFilled, label = "Apagar", iconTint = Color(0xFFFF6B6B), onClick = { onRemoveFromRecentHistory(track); onDismiss() })
         } else if (isDownloading) {
-            TopActionCard(icon = VzIcons.Download, label = "Baixando...", iconTint = DownloadGreen, onClick = { onOpenDownloadsScreen(); onDismiss() })
+            TopActionCard(icon = AppIcons.Download, label = "Baixando...", iconTint = DownloadGreen, onClick = { onOpenDownloadsScreen(); onDismiss() })
         } else if (isDownloaded) {
-            TopActionCard(icon = VzIcons.DownloadDone, label = "Baixada", iconTint = DownloadGreen, onClick = { showRemoveDownloadSheet = true })
+            TopActionCard(icon = AppIcons.DownloadDone, label = "Baixada", iconTint = DownloadGreen, onClick = { showRemoveDownloadSheet = true })
         } else {
-            TopActionCard(icon = VzIcons.Download, label = "Baixar faixa", iconTint = Color.White, onClick = { onDownload(track); onDismiss() })
+            TopActionCard(icon = AppIcons.Download, label = "Baixar faixa", iconTint = Color.White, onClick = { onDownload(track); onDismiss() })
         }
-        TopActionCard(icon = VzIcons.PlaylistAdd, label = "Adicionar a uma playlist", iconTint = Color.White, onClick = { showPlaylistPicker = true })
-        TopActionCard(icon = VzIcons.Share, label = "Compartilhar", iconTint = Color.White, onClick = { shareTrack(context, track); onDismiss() })
+        TopActionCard(icon = AppIcons.PlaylistAdd, label = "Adicionar a uma playlist", iconTint = Color.White, onClick = { showPlaylistPicker = true })
+        TopActionCard(icon = AppIcons.Share, label = "Compartilhar", iconTint = Color.White, onClick = { shareTrack(context, track); onDismiss() })
     }
     // 1. Baixar (somente playlist local / recentemente tocadas: vira primeiro da lista)
     if (menuContext == TrackMenuContext.LOCAL_PLAYLIST || menuContext == TrackMenuContext.RECENT_HISTORY) {
         if (isDownloading) {
             SheetDownloadProgressRow(progress = downloadProgressTop, label = "Baixando...", onClick = { onOpenDownloadsScreen(); onDismiss() })
         } else if (isDownloaded) {
-            SheetOptionRow(icon = VzIcons.DownloadDone, label = "Baixada", subtitle = "Ver em Downloads", iconTint = DownloadGreen, onClick = { onOpenDownloadsScreen(); onDismiss() })
+            SheetOptionRow(icon = AppIcons.DownloadDone, label = "Baixada", subtitle = "Ver em Downloads", iconTint = DownloadGreen, onClick = { onOpenDownloadsScreen(); onDismiss() })
         } else {
-            SheetOptionRow(icon = VzIcons.Download, label = "Baixar faixa", subtitle = "Ouvir offline", onClick = { onDownload(track); onDismiss() })
+            SheetOptionRow(icon = AppIcons.Download, label = "Baixar faixa", subtitle = "Ouvir offline", onClick = { onDownload(track); onDismiss() })
         }
     }
     // 2. Salvar aos favoritos
     SheetOptionRow(
-        icon = if (isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+        icon = if (isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
         label = if (isFavorite) "Remover dos favoritos" else "Salvar aos favoritos",
         iconTint = if (isFavorite) Color(0xFFEC4899) else Color.White,
         // Fecha PRIMEIRO e depois alterna: se a troca de estado recompor a tela,
@@ -245,15 +245,15 @@ fun TrackOptionsSheet(
         onClick = { onDismiss(); onToggleFavorite(track) },
     )
     // 3. Reproduzir como proxima faixa
-    SheetOptionRow(icon = VzIcons.PlayNext, label = "Reproduzir como proxima faixa", subtitle = "Toca logo depois da atual", onClick = { onPlayNext(track); onDismiss() })
+    SheetOptionRow(icon = AppIcons.PlayNext, label = "Reproduzir como proxima faixa", subtitle = "Toca logo depois da atual", onClick = { onPlayNext(track); onDismiss() })
     // 4. Adicionar a fila
-    SheetOptionRow(icon = VzIcons.AddToQueue, label = "Adicionar a fila", subtitle = "Toca no final da fila", onClick = { onAddToQueue(track); onDismiss() })
+    SheetOptionRow(icon = AppIcons.AddToQueue, label = "Adicionar a fila", subtitle = "Toca no final da fila", onClick = { onAddToQueue(track); onDismiss() })
     // 5. Iniciar radio
-    SheetOptionRow(icon = VzIcons.Radio, label = "Iniciar radio", subtitle = "Baseada nesta faixa", onClick = { onStartRadio(track); onDismiss() })
+    SheetOptionRow(icon = AppIcons.Radio, label = "Iniciar radio", subtitle = "Baseada nesta faixa", onClick = { onStartRadio(track); onDismiss() })
     // 6. Ir para o album
     if (resolvedAlbum != null || !track.album.isNullOrBlank()) {
         SheetOptionRow(
-            icon = VzIcons.AlbumIcon,
+            icon = AppIcons.AlbumIcon,
             label = "Ir para o album",
             subtitle = resolvedAlbum?.title ?: track.album,
             onClick = {
@@ -272,21 +272,21 @@ fun TrackOptionsSheet(
         val hasMultipleArtists = artists.size > 1 && !isYouTubeVideoTop
         if (hasMultipleArtists) {
             SheetOptionRow(
-                icon = VzIcons.Groups,
+                icon = AppIcons.Groups,
                 label = "Ir para a página do artista...",
                 subtitle = artists.joinToString(", "),
                 onClick = { showArtistPicker = true },
             )
         } else if (isYouTubeVideoTop) {
             SheetOptionRow(
-                icon = VzIcons.Person,
+                icon = AppIcons.Person,
                 label = "Ir para a página do canal",
                 subtitle = "Canal que postou este vídeo",
                 onClick = { onDismiss(); onOpenChannelForTrack(track) },
             )
         } else {
             SheetOptionRow(
-                icon = VzIcons.ArtistIcon,
+                icon = AppIcons.ArtistIcon,
                 label = "Ir para a página do artista",
                 subtitle = artists.first(),
                 onClick = { onDismiss(); onOpenArtistForTrack(track, artists.first()) },
@@ -296,11 +296,11 @@ fun TrackOptionsSheet(
     // 8. Mostrar creditos (somente musica ou video clipe da musica)
     val showCreditsOption = track.source == Source.YOUTUBE_MUSIC || (track.source == Source.YOUTUBE && !track.album.isNullOrBlank())
     if (showCreditsOption) {
-        SheetOptionRow(icon = VzIcons.Credits, label = "Mostrar creditos da musica", subtitle = "Compositores, produtores e mais", onClick = { showCredits = true })
+        SheetOptionRow(icon = AppIcons.Credits, label = "Mostrar creditos da musica", subtitle = "Compositores, produtores e mais", onClick = { showCredits = true })
     }
     // 9. Track details
             SheetOptionRow(
-                icon = VzIcons.Info,
+                icon = AppIcons.Info,
                 label = "Ver informações da faixa",
                 onClick = {
                     onDismiss()

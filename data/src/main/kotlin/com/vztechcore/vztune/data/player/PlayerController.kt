@@ -50,7 +50,7 @@ class PlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
     private val downloadedTracksStore: DownloadedTracksStore,
-    private val libraryCache: com.vztechcore.vztune.data.prefs.store.VzLibraryCache,
+    private val libraryCache: com.vztechcore.vztune.data.prefs.store.LibraryCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 

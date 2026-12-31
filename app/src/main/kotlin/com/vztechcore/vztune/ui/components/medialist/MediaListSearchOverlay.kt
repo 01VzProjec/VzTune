@@ -26,7 +26,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.AppCredits
-import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
+import com.vztechcore.vztune.ui.components.feedback.EmptyState
 import com.vztechcore.vztune.ui.components.search.SearchBar
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 
@@ -74,7 +74,7 @@ internal fun MediaListSearchOverlay(
         )
 
         if (filteredTracks.isEmpty()) {
-            VzEmptyState(text = "Nenhuma faixa encontrada para \"$query\"", fillMaxSize = true)
+            EmptyState(text = "Nenhuma faixa encontrada para \"$query\"", fillMaxSize = true)
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(top = 4.dp, bottom = 140.dp),

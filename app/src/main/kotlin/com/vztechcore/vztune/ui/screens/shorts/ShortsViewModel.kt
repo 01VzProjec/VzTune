@@ -15,12 +15,12 @@ import androidx.lifecycle.viewModelScope
 import com.vztechcore.vztune.data.youtube.YouTubeRepository
 import com.vztechcore.vztune.ui.components.comments.ShortReplyBatch
 import com.vztechcore.vztune.ui.components.comments.ShortAuthorProfile
-import com.vztechcore.vztune.ui.components.comments.VzComment
+import com.vztechcore.vztune.ui.components.comments.Comment
 import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.data.auth.AccountResult
-import com.vztechcore.vztune.ui.components.feedback.VzInfoAction
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
-import com.vztechcore.vztune.ui.components.feedback.vzExtractHttpCode
+import com.vztechcore.vztune.ui.components.notifications.InfoAction
+import com.vztechcore.vztune.ui.components.notifications.InfoCenter
+import com.vztechcore.vztune.ui.components.notifications.extractHttpCode
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -49,7 +49,7 @@ import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.core.domain.music.LibraryMediaKind
 import com.vztechcore.vztune.data.prefs.store.PlayHistoryStore
 import com.vztechcore.vztune.data.prefs.store.MostPlayedStore
-import com.vztechcore.vztune.data.prefs.store.VzLibraryCache
+import com.vztechcore.vztune.data.prefs.store.LibraryCache
 import com.vztechcore.vztune.data.prefs.store.FavoriteTracksStore
 import com.vztechcore.vztune.data.prefs.store.FollowedArtistsStore
 import com.vztechcore.vztune.ui.navigation.Routes
@@ -116,7 +116,7 @@ class ShortsViewModel @Inject constructor(
     private val favoriteTracksStore: FavoriteTracksStore,
     private val libraryHistory: PlayHistoryStore,
     private val libraryMostPlayed: MostPlayedStore,
-    private val libraryCache: VzLibraryCache,
+    private val libraryCache: LibraryCache,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -495,7 +495,7 @@ class ShortsViewModel @Inject constructor(
         if (firstCommentsLoaded && current.hasMoreComments) loadMoreComments()
         else requestFirstComments(vid, current.commentsNewest)
     }
-    /** Comentar / responder dentro do app, com o login unico do VzAuth. Sem abrir o YouTube. */
+    /** Comentar / responder dentro do app, com o login unico do Auth. Sem abrir o YouTube. */
     fun postShortComment(text: String, parentId: String? = null) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -508,20 +508,20 @@ class ShortsViewModel @Inject constructor(
             when (result) {
                 is AccountResult.Success -> {
                     _state.update { it.copy(commentPosting = false, commentPostedSerial = it.commentPostedSerial + 1, commentPostedVideoId = vid) }
-                    VzInfoCenter.showSuccess(VzInfoCenter.COMMENTS, "Comentário publicado.", VzInfoAction.COMMENT)
+                    InfoCenter.showSuccess(InfoCenter.COMMENTS, "Comentário publicado.", InfoAction.COMMENT)
                     if (items.getOrNull(_state.value.index)?.id == vid) requestFirstComments(vid, _state.value.commentsNewest)
                 }
                 is AccountResult.NeedsLogin -> {
                     _state.update { it.copy(commentPosting = false) }
-                    VzInfoCenter.showWarning(VzInfoCenter.COMMENTS, "Entre para comentar.", VzInfoAction.COMMENT)
+                    InfoCenter.showWarning(InfoCenter.COMMENTS, "Entre para comentar.", InfoAction.COMMENT)
                 }
                 is AccountResult.NoConnection -> {
                     _state.update { it.copy(commentPosting = false) }
-                    VzInfoCenter.showError(VzInfoCenter.COMMENTS, "Sem conexão. Tente de novo.", VzInfoAction.COMMENT)
+                    InfoCenter.showError(InfoCenter.COMMENTS, "Sem conexão. Tente de novo.", InfoAction.COMMENT)
                 }
                 is AccountResult.Failure -> {
                     _state.update { it.copy(commentPosting = false) }
-                    VzInfoCenter.showError(VzInfoCenter.COMMENTS, result.message, VzInfoAction.COMMENT, vzExtractHttpCode(result.message))
+                    InfoCenter.showError(InfoCenter.COMMENTS, result.message, InfoAction.COMMENT, extractHttpCode(result.message))
                 }
                 else -> _state.update { it.copy(commentPosting = false) }
             }
@@ -529,7 +529,7 @@ class ShortsViewModel @Inject constructor(
     }
 
     /** Curtir / descurtir comentario, otimista: muda na hora, desfaz se falhar. */
-    fun toggleShortCommentLike(comment: VzComment) {
+    fun toggleShortCommentLike(comment: Comment) {
         val id = comment.id
         if (id.isBlank()) return
         val was = id in _state.value.commentLikedIds || comment.isLiked
@@ -550,9 +550,9 @@ class ShortsViewModel @Inject constructor(
                     st.copy(commentLikedIds = if (was) st.commentLikedIds + id else st.commentLikedIds - id)
                 }
                 // Erro vira barra vermelha com o (!) — tocar no ícone abre os motivos.
-                VzInfoCenter.showError(
-                    VzInfoCenter.COMMENTS, msg, VzInfoAction.LIKE_COMMENT,
-                    vzExtractHttpCode((result as? AccountResult.Failure)?.message),
+                InfoCenter.showError(
+                    InfoCenter.COMMENTS, msg, InfoAction.LIKE_COMMENT,
+                    extractHttpCode((result as? AccountResult.Failure)?.message),
                 )
             }
         }
@@ -812,7 +812,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
     }
 }
 
-internal fun YouTubeRepository.YtComment.toVzShortComment(likedIds: Set<String> = emptySet()): VzComment = VzComment(
+internal fun YouTubeRepository.YtComment.toVzShortComment(likedIds: Set<String> = emptySet()): Comment = Comment(
     id, avatarUrl, handle, text, timeLabel, likeCount,
     replyCount = replyCount, channelId = channelId, parentId = parentId, hasReplies = hasReplies,
     isLiked = id in likedIds,

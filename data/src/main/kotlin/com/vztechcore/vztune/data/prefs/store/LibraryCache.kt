@@ -22,19 +22,19 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class VzCacheRecord(val track: StoredTrack, val bucket: String, val hashes: List<String>, val touched: Long) {
+data class CacheRecord(val track: StoredTrack, val bucket: String, val hashes: List<String>, val touched: Long) {
     val key: String get() = "$bucket:${track.key}"
 }
 
-data class VzCachePolicy(val hours: Int = 24, val items: Int = 200, val mib: Int = 384)
-data class VzCachedMedia(val track: Track, val bytes: Long)
+data class CachePolicy(val hours: Int = 24, val items: Int = 200, val mib: Int = 384)
+data class CachedMedia(val track: Track, val bytes: Long)
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Singleton
-class VzLibraryCache @Inject constructor(@ApplicationContext context: Context) {
-    private val store = object : JsonListStore<VzCacheRecord>(context, "vztune_library_cache_index", "entries",
-        VzCacheRecord.serializer(), { it.key }) {
-        suspend fun touch(record: VzCacheRecord) = edit { current ->
+class LibraryCache @Inject constructor(@ApplicationContext context: Context) {
+    private val store = object : JsonListStore<CacheRecord>(context, "vztune_library_cache_index", "entries",
+        CacheRecord.serializer(), { it.key }) {
+        suspend fun touch(record: CacheRecord) = edit { current ->
             val previous = current.firstOrNull { it.key == record.key }
             val merged = (record.hashes + previous?.hashes.orEmpty()).distinct().take(32)
             (listOf(record.copy(hashes = merged)) + current.filterNot { it.key == record.key }).take(2400)
@@ -45,13 +45,13 @@ class VzLibraryCache @Inject constructor(@ApplicationContext context: Context) {
     private val mutex = Mutex()
     private val caches = ConcurrentHashMap<String, SimpleCache>()
     private val active = ConcurrentHashMap<String, String>()
-    private val _policy = MutableStateFlow(VzCachePolicy(
+    private val _policy = MutableStateFlow(CachePolicy(
         prefs.getInt("hours", 24).takeIf { it in listOf(24, 72, 168) } ?: 24,
         prefs.getInt("items", 200).takeIf { it in listOf(100, 200, 300, 500, 700, 1000) } ?: 200,
         prefs.getInt("mib", 384).takeIf { it in listOf(128, 256, 384) } ?: 384,
     ))
     val policy = _policy.asStateFlow()
-    private val _entries = MutableStateFlow<List<VzCachedMedia>>(emptyList())
+    private val _entries = MutableStateFlow<List<CachedMedia>>(emptyList())
     val entries = _entries.asStateFlow()
 
     init {
@@ -72,12 +72,12 @@ class VzLibraryCache @Inject constructor(@ApplicationContext context: Context) {
         active[bucket] = key
         scope.launch {
             mutex.withLock {
-                store.touch(VzCacheRecord(stored, bucket, urls.map(::hash), System.currentTimeMillis()))
+                store.touch(CacheRecord(stored, bucket, urls.map(::hash), System.currentTimeMillis()))
             }
         }
     }
 
-    fun setPolicy(value: VzCachePolicy) {
+    fun setPolicy(value: CachePolicy) {
         if (value.hours !in listOf(24, 72, 168) || value.items !in listOf(100, 200, 300, 500, 700, 1000) || value.mib !in listOf(128, 256, 384)) return
         _policy.value = value
         prefs.edit().putInt("hours", value.hours).putInt("items", value.items).putInt("mib", value.mib).apply()
@@ -91,7 +91,7 @@ class VzLibraryCache @Inject constructor(@ApplicationContext context: Context) {
         val snapshots = caches.entries.associate { (bucket, cache) -> bucket to cache.keys.associateBy(::hash) }
         var used = 0L
         var count = 0
-        val visible = mutableListOf<VzCachedMedia>()
+        val visible = mutableListOf<CachedMedia>()
         for (record in records) {
             val cache = caches[record.bucket] ?: continue
             val keys = record.hashes.mapNotNull { snapshots[record.bucket]?.get(it) }
@@ -105,7 +105,7 @@ class VzLibraryCache @Inject constructor(@ApplicationContext context: Context) {
             } else if (size > 0) {
                 count++
                 used += size
-                record.track.toTrack()?.let { visible.add(VzCachedMedia(it, size)) }
+                record.track.toTrack()?.let { visible.add(CachedMedia(it, size)) }
             }
         }
         _entries.value = visible

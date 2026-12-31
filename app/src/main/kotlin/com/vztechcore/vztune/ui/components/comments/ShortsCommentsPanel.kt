@@ -17,9 +17,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import coil.request.ImageRequest
 import com.vztechcore.vztune.data.auth.AccountCacheStore
 import com.vztechcore.vztune.data.auth.AccountRepo
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
-import com.vztechcore.vztune.ui.components.text.VzDescriptionText
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.subscribe.SubscribeButton
+import com.vztechcore.vztune.ui.components.text.DescriptionText
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -30,7 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.theme.PlusJakartaSans
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.shape.CircleShape
@@ -54,7 +54,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.actions.Sort
 import com.vztechcore.vztune.ui.icons.actions.ThumbDownOutline
@@ -78,14 +78,14 @@ data class ShortAuthorProfile(
     val subscribers: String?, val joined: String?,
 )
 
-internal data class ShortReplyBatch(val comments: List<VzComment>, val hasMore: Boolean)
+internal data class ShortReplyBatch(val comments: List<Comment>, val hasMore: Boolean)
 data class ShortCommentSession(val avatarUrl: String? = null)
 private val ReplyCyan = Color(0xFF72DBFF)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShortsCommentsPanel(
-    modifier: Modifier, videoId: String, total: String, comments: List<VzComment>,
+    modifier: Modifier, videoId: String, total: String, comments: List<Comment>,
     loading: Boolean, hasMore: Boolean, error: String?, onMore: () -> Unit, onRetry: () -> Unit,
     onClose: () -> Unit, onAccount: () -> Unit,
     loadReplies: (suspend (String, String, Int) -> ShortReplyBatch)?,
@@ -96,11 +96,11 @@ internal fun ShortsCommentsPanel(
     onFollow: (String, String, String?) -> Unit,
     onOpenChannel: (String, String, String?) -> Unit,
     onPostComment: (String, String?) -> Unit = { _, _ -> },
-    onLikeComment: (VzComment) -> Unit = {},
+    onLikeComment: (Comment) -> Unit = {},
     commentPosting: Boolean = false,
     commentPostedSerial: Int = 0,
 ) {
-    var author by remember(videoId) { mutableStateOf<VzComment?>(null) }
+    var author by remember(videoId) { mutableStateOf<Comment?>(null) }
     var sortMenu by remember(videoId) { mutableStateOf(false) }
     val sorted = remember(comments, newest) { if (newest) comments else comments.sortedByDescending { it.likeCount } }
     val listState = key(videoId, newest) { rememberLazyListState() }
@@ -108,24 +108,24 @@ internal fun ShortsCommentsPanel(
     val expanded = remember(videoId, newest) { mutableStateMapOf<String, Int>() }
     val requestMore by rememberUpdatedState(onMore)
     var composerOpen by remember(videoId) { mutableStateOf(false) }
-    var composerText by rememberSaveable(videoId, VzAuth.accountRevision) { mutableStateOf("") }
-    var replyTo by remember(videoId, VzAuth.accountRevision) { mutableStateOf<VzComment?>(null) }
-    // FONTE DA VERDADE: VzAuth. O `session` nunca era passado pelo AppNavHost
+    var composerText by rememberSaveable(videoId, Auth.accountRevision) { mutableStateOf("") }
+    var replyTo by remember(videoId, Auth.accountRevision) { mutableStateOf<Comment?>(null) }
+    // FONTE DA VERDADE: Auth. O `session` nunca era passado pelo AppNavHost
     // (sempre null) -> o painel achava que estava deslogado mesmo com conta ligada,
     // e pedia pra conectar de novo em loop.
-    val loggedIn = VzAuth.isLoggedIn
+    val loggedIn = Auth.isLoggedIn
     val account by AccountRepo.account.collectAsState()
     val composerContext = androidx.compose.ui.platform.LocalContext.current
-    val cachedAvatar = remember(loggedIn, VzAuth.accountRevision, account.channelId) {
+    val cachedAvatar = remember(loggedIn, Auth.accountRevision, account.channelId) {
         if (loggedIn) AccountCacheStore.load(composerContext).let {
             it.avatarUrl.takeIf { _ -> account.channelId == null || it.channelId == account.channelId }
         } else null
     }
-    val avatar = listOf(VzAuth.channelAvatarUrl, account.avatarUrl, cachedAvatar).firstOrNull { !it.isNullOrBlank() }
-    LaunchedEffect(loggedIn, VzAuth.accountRevision) {
-        if (loggedIn && avatar == null) VzAuth.refreshAccountName(composerContext)
+    val avatar = listOf(Auth.channelAvatarUrl, account.avatarUrl, cachedAvatar).firstOrNull { !it.isNullOrBlank() }
+    LaunchedEffect(loggedIn, Auth.accountRevision) {
+        if (loggedIn && avatar == null) Auth.refreshAccountName(composerContext)
     }
-    val ownName = VzAuth.channelName ?: "Sua conta"
+    val ownName = Auth.channelName ?: "Sua conta"
     val focus = remember(videoId) { FocusRequester() }
     var seenPosted by remember(videoId) { mutableStateOf(commentPostedSerial) }
     LaunchedEffect(commentPostedSerial) {
@@ -154,7 +154,7 @@ internal fun ShortsCommentsPanel(
                 Text("Comentários", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (total.isNotBlank()) Text(total, style = MaterialTheme.typography.labelLarge)
                 Box {
-                    IconButton(onClick = { sortMenu = true }) { Icon(VzIcons.Sort, "Ordenar comentários") }
+                    IconButton(onClick = { sortMenu = true }) { Icon(AppIcons.Sort, "Ordenar comentários") }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         DropdownMenuItem(text = { Text(if (!newest) "Mais curtidos ✓" else "Mais curtidos") },
                             onClick = { sortMenu = false; onSort(false) })
@@ -162,12 +162,12 @@ internal fun ShortsCommentsPanel(
                             onClick = { sortMenu = false; onSort(true) })
                     }
                 }
-                IconButton(onClick = onClose) { Icon(VzIcons.Close, "Fechar comentários") }
+                IconButton(onClick = onClose) { Icon(AppIcons.Close, "Fechar comentários") }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
                 if (sorted.isEmpty()) item {
                     when {
-                        loading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VzLoading(Modifier.size(104.dp)) }
+                        loading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Loading(Modifier.size(104.dp)) }
                         error != null -> Column { Text(error, Modifier.padding(horizontal = 16.dp)); TextButton(onClick = onRetry) { Text("Tentar novamente") } }
                         else -> Text("Nenhum comentário disponível.", Modifier.padding(16.dp))
                     }
@@ -179,7 +179,7 @@ internal fun ShortsCommentsPanel(
                         { replyTo = it; composerOpen = true }, loggedIn)
                 }
                 if (sorted.isNotEmpty() && loading) item("loading") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VzLoading(Modifier.size(104.dp)) }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Loading(Modifier.size(104.dp)) }
                 }
                 if (sorted.isNotEmpty() && error != null) item("retry") {
                     TextButton(onClick = onRetry) { Text("Tentar carregar mais comentários") }
@@ -240,12 +240,12 @@ internal fun ShortsCommentsPanel(
                         if (handle != null && handle != name) Text(handle, style = MaterialTheme.typography.bodySmall)
                         if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall)
                     }
-                    IconButton(onClick = { author = null }) { Icon(VzIcons.Close, "Fechar perfil") }
+                    IconButton(onClick = { author = null }) { Icon(AppIcons.Close, "Fechar perfil") }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (channelId != null) VzSubscribeButton(
-                        vzSubscribed = following, ytSubscribed = VzAuth.isSubscribed(channelId), hasAccount = loggedIn,
+                    if (channelId != null) SubscribeButton(
+                        vzSubscribed = following, ytSubscribed = Auth.isSubscribed(channelId), hasAccount = loggedIn,
                         onVzToggle = { onFollow(channelId, name, avatar) },
                         onYtClick = { onYouTubeSubscribe(channelId) }, onNeedLogin = { author = null; onAccount() },
                     )
@@ -262,11 +262,11 @@ internal fun ShortsCommentsPanel(
 
 @Composable
 private fun ShortThread(
-    videoId: String, comment: VzComment, limit: Int, onLimit: (Int) -> Unit,
+    videoId: String, comment: Comment, limit: Int, onLimit: (Int) -> Unit,
     cached: ShortReplyBatch?, onCached: (ShortReplyBatch) -> Unit,
     load: (suspend (String, String, Int) -> ShortReplyBatch)?,
-    onAuthor: (VzComment) -> Unit, onAccount: () -> Unit,
-    onLikeComment: (VzComment) -> Unit = {}, onReply: (VzComment) -> Unit = {},
+    onAuthor: (Comment) -> Unit, onAccount: () -> Unit,
+    onLikeComment: (Comment) -> Unit = {}, onReply: (Comment) -> Unit = {},
     loggedIn: Boolean = false,
 ) {
     var failed by remember { mutableStateOf(false) }
@@ -332,7 +332,7 @@ private fun ShortThread(
                         Offset(x(row.depth), 41.dp.toPx()), Offset(x(row.depth), size.height), stroke)
                 }.padding(start = (row.depth * 34).dp)) { ShortCommentLine(row.comment, onAuthor, onAccount, onLikeComment, onReply, loggedIn) }
             } }
-            if (fetching) VzLoading(Modifier.padding(start = 46.dp).size(86.dp))
+            if (fetching) Loading(Modifier.padding(start = 46.dp).size(86.dp))
             else if (!failed && rows.isEmpty()) Text("Nenhuma resposta disponível.", Modifier.padding(start = 46.dp))
             Row(Modifier.fillMaxWidth().padding(start = 42.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (failed) TextButton(onClick = { failed = false; attempt++ }) { Text("Tentar novamente", color = ReplyCyan) }
@@ -346,24 +346,24 @@ private fun ShortThread(
     }
 }
 
-private fun hasExtraReplies(input: List<VzComment>, limit: Int) = replyRows("", input, limit + 1).size > limit
+private fun hasExtraReplies(input: List<Comment>, limit: Int) = replyRows("", input, limit + 1).size > limit
 
-private data class ShortReplyRow(val comment: VzComment, val depth: Int, val parentDepth: Int,
+private data class ShortReplyRow(val comment: Comment, val depth: Int, val parentDepth: Int,
     val through: List<Int>, val hasChildren: Boolean)
 
-private fun replyRows(root: String, input: List<VzComment>, limit: Int): List<ShortReplyRow> {
+private fun replyRows(root: String, input: List<Comment>, limit: Int): List<ShortReplyRow> {
     if (limit <= 0) return emptyList()
-    val nodes = linkedMapOf<String, VzComment>()
-    fun addNode(c: VzComment, parent: String?) {
+    val nodes = linkedMapOf<String, Comment>()
+    fun addNode(c: Comment, parent: String?) {
         if (c.id == root || c.id in nodes) return
         nodes[c.id] = c.copy(parentId = c.parentId ?: parent)
         c.replies.forEach { addNode(it, c.id) }
     }
     input.forEach { addNode(it, null) }
     val children = nodes.values.groupBy { it.parentId?.takeIf(nodes::containsKey) ?: root }
-    val order = mutableListOf<Triple<VzComment, String, Int>>()
+    val order = mutableListOf<Triple<Comment, String, Int>>()
     val visited = mutableSetOf<String>()
-    fun walk(c: VzComment, parent: String, depth: Int) {
+    fun walk(c: Comment, parent: String, depth: Int) {
         if (order.size == limit || !visited.add(c.id)) return
         order.add(Triple(c, parent, depth))
         children[c.id].orEmpty().forEach { walk(it, c.id, depth + 1) }
@@ -421,7 +421,7 @@ private fun ShortCommentComposer(
                 if (showSend || alphaAnimatedVisibility > 0f) {
                     IconButton(onClick = onSend, enabled = showSend && canSend, modifier = Modifier.fillMaxSize()) {
                         if (posting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Icon(VzIcons.SendAlt1, "Enviar comentário", tint = if (canSend) ReplyCyan else Color.White.copy(alpha = 0.38f))
+                        else Icon(AppIcons.SendAlt1, "Enviar comentário", tint = if (canSend) ReplyCyan else Color.White.copy(alpha = 0.38f))
                     }
                 }
             }
@@ -447,8 +447,8 @@ private fun ShortCommentAvatar(avatar: String?, name: String, size: Dp, click: (
 }
 
 @Composable
-private fun ShortCommentLine(comment: VzComment, onAuthor: (VzComment) -> Unit, onAccount: () -> Unit,
-    onLikeComment: (VzComment) -> Unit = {}, onReply: (VzComment) -> Unit = {},
+private fun ShortCommentLine(comment: Comment, onAuthor: (Comment) -> Unit, onAccount: () -> Unit,
+    onLikeComment: (Comment) -> Unit = {}, onReply: (Comment) -> Unit = {},
     loggedIn: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
         ShortCommentAvatar(comment.avatarUrl, comment.handle, 32.dp) { onAuthor(comment) }
@@ -459,14 +459,14 @@ private fun ShortCommentLine(comment: VzComment, onAuthor: (VzComment) -> Unit, 
             ShortExpandableText(comment.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (loggedIn) onLikeComment(comment) else onAccount() }, modifier = Modifier.size(36.dp)) {
-                    Icon(VzIcons.ThumbUpOutline, "Curtir comentário", Modifier.size(18.dp),
+                    Icon(AppIcons.ThumbUpOutline, "Curtir comentário", Modifier.size(18.dp),
                         tint = if (comment.isLiked) ReplyCyan else Color.White)
                 }
                 if (comment.likeCount > 0) Text(vzShortCount(comment.likeCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (comment.isLiked) ReplyCyan else Color.White)
                 // Descurtir = remover a curtida (o YouTube nao tem "nao gostei" em comentario).
-                IconButton(onClick = { if (!loggedIn) onAccount() else if (comment.isLiked) onLikeComment(comment) }, modifier = Modifier.size(36.dp)) { Icon(VzIcons.ThumbDownOutline, "Não gostei", Modifier.size(18.dp)) }
+                IconButton(onClick = { if (!loggedIn) onAccount() else if (comment.isLiked) onLikeComment(comment) }, modifier = Modifier.size(36.dp)) { Icon(AppIcons.ThumbDownOutline, "Não gostei", Modifier.size(18.dp)) }
                 Text("Responder", Modifier.clickable(role = Role.Button, onClick = { if (loggedIn) onReply(comment) else onAccount() }).padding(horizontal = 4.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
             }
@@ -495,7 +495,7 @@ private fun ShortExpandableText(text: String) {
             }
         }
         if (expanded) Column {
-            VzDescriptionText(text = text, style = style, color = Color.White)
+            DescriptionText(text = text, style = style, color = Color.White)
             TextButton(onClick = { expanded = false }) { Text("Ver menos") }
         } else if (preview != null) {
             val display = buildAnnotatedString {
@@ -505,6 +505,6 @@ private fun ShortExpandableText(text: String) {
                 pop()
             }
             Text(display, Modifier.clickable(role = Role.Button, onClickLabel = "Ver comentário inteiro") { expanded = true }, style = style, maxLines = 6)
-        } else VzDescriptionText(text = text, style = style, color = Color.White)
+        } else DescriptionText(text = text, style = style, color = Color.White)
     }
 }

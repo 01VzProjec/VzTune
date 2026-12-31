@@ -37,11 +37,11 @@ import com.vztechcore.vztune.data.download.TrackDownloadItem
 import com.vztechcore.vztune.data.download.TrackDownloader
 import com.vztechcore.vztune.data.prefs.models.DownloadedTrack
 import com.vztechcore.vztune.ui.components.AppCredits
-import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
+import com.vztechcore.vztune.ui.components.feedback.EmptyState
 import com.vztechcore.vztune.ui.theme.DownloadGreen
 import com.vztechcore.vztune.ui.components.layout.DetailTopBar
 import com.vztechcore.vztune.ui.components.sheets.RemoveDownloadSheet
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.actions.Delete
 import com.vztechcore.vztune.ui.icons.player.Pause
@@ -365,7 +365,7 @@ private fun ActiveDownloadCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (isPaused || isFailed) VzIcons.Play else VzIcons.Pause,
+                    imageVector = if (isPaused || isFailed) AppIcons.Play else AppIcons.Pause,
                     contentDescription = if (isPaused || isFailed) "Continuar download" else "Pausar download",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
@@ -384,7 +384,7 @@ private fun ActiveDownloadCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = VzIcons.Close,
+                    imageVector = AppIcons.Close,
                     contentDescription = "Parar download",
                     tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(18.dp),
@@ -505,7 +505,7 @@ private fun CompletedDownloadCard(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = VzIcons.Delete,
+                imageVector = AppIcons.Delete,
                 contentDescription = "Remover download",
                 tint = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.size(19.dp),
@@ -516,8 +516,8 @@ private fun CompletedDownloadCard(
 
 @Composable
 private fun EmptyDownloadsState(message: String) {
-    // Atalho fino: logica mora em components/feedback/VzEmptyState.kt
-    VzEmptyState(text = message, fillMaxSize = true)
+    // Atalho fino: logica mora em components/feedback/EmptyState.kt
+    EmptyState(text = message, fillMaxSize = true)
 }
 
 private fun formatBytes(bytes: Long): String? {

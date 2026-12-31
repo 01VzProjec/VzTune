@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import com.vztechcore.vztune.R
 import com.vztechcore.vztune.core.domain.music.Source
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 
 // Microphone by Yandex, MLP; see README for source and license.
 internal val SearchMicrophone by lazy {
@@ -26,7 +26,7 @@ internal val SearchMicrophone by lazy {
     }.build()
 }
 internal val SearchWaveform by lazy {
-    VzIcons.icon("SearchWaveform", "M5 8.75A1.25 1.25 0 0 1 6.25 10v4a1.25 1.25 0 0 1-2.5 0v-4A1.25 1.25 0 0 1 5 8.75Zm4.5-3A1.25 1.25 0 0 1 10.75 7v10a1.25 1.25 0 0 1-2.5 0V7A1.25 1.25 0 0 1 9.5 5.75Zm5-3A1.25 1.25 0 0 1 15.75 4v16a1.25 1.25 0 0 1-2.5 0V4A1.25 1.25 0 0 1 14.5 2.75Zm4.5 6A1.25 1.25 0 0 1 20.25 10v4a1.25 1.25 0 0 1-2.5 0v-4A1.25 1.25 0 0 1 19 8.75Z")
+    AppIcons.icon("SearchWaveform", "M5 8.75A1.25 1.25 0 0 1 6.25 10v4a1.25 1.25 0 0 1-2.5 0v-4A1.25 1.25 0 0 1 5 8.75Zm4.5-3A1.25 1.25 0 0 1 10.75 7v10a1.25 1.25 0 0 1-2.5 0V7A1.25 1.25 0 0 1 9.5 5.75Zm5-3A1.25 1.25 0 0 1 15.75 4v16a1.25 1.25 0 0 1-2.5 0V4A1.25 1.25 0 0 1 14.5 2.75Zm4.5 6A1.25 1.25 0 0 1 20.25 10v4a1.25 1.25 0 0 1-2.5 0v-4A1.25 1.25 0 0 1 19 8.75Z")
 }
 
 @Composable internal fun SearchSourceMark(source: Source) {

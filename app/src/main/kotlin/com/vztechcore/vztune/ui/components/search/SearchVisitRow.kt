@@ -12,8 +12,8 @@ import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.components.sheets.StandardTrackOptionsLayout
 import com.vztechcore.vztune.ui.components.sheets.TopActionCard
 import com.vztechcore.vztune.ui.components.sheets.TrackSheetHeader
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
 import com.vztechcore.vztune.ui.screens.artist.ArtistUiState
 import com.vztechcore.vztune.ui.components.subscribe.ArtistSubscriptionSheet
 import com.vztechcore.vztune.ui.screens.artist.rememberArtistSubscription
@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Shuffle
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.media.Radio
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -89,8 +89,8 @@ import kotlinx.coroutines.flow.Flow
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 TopActionCard(Icons.Filled.Shuffle, "Aleatório") { menu = false; onPlay(false) }
-                TopActionCard(VzIcons.Radio, "Criar Mix") { menu = false; onPlay(true) }
-                TopActionCard(VzIcons.Share, "Compartilhar") {
+                TopActionCard(AppIcons.Radio, "Criar Mix") { menu = false; onPlay(true) }
+                TopActionCard(AppIcons.Share, "Compartilhar") {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, "${visit.name}\n$profileUrl")
@@ -117,7 +117,7 @@ import kotlinx.coroutines.flow.Flow
                 checking = remote.checking,
                 onRecheck = remote.retry,
                 onVzToggle = onFollow,
-                onYtClick = { if (channelId != null) VzAuth.openSubscribe(channelId) },
+                onYtClick = { if (channelId != null) Auth.openSubscribe(channelId) },
                 onNeedLogin = {
                     if (channelId != null) showLogin = true
                     else try {
@@ -132,5 +132,5 @@ import kotlinx.coroutines.flow.Flow
             )
         }
     }
-    if (showLogin) VzLoginExplainerSheet(onDismiss = { showLogin = false })
+    if (showLogin) LoginExplainerSheet(onDismiss = { showLogin = false })
 }

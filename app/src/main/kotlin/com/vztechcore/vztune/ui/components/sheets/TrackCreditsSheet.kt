@@ -41,7 +41,7 @@ import androidx.lifecycle.viewModelScope
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -93,7 +93,7 @@ fun TrackCreditsSheet(track: Track, onDismiss: () -> Unit, viewModel: TrackCredi
             Text(text = "Creditos da musica", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             if (isLoading) {
-                Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { VzLoading(Modifier.size(96.dp)) }
+                Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Loading(Modifier.size(96.dp)) }
             } else if (credits == null) {
                 Text(text = "Creditos nao disponiveis para esta faixa.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
             } else {

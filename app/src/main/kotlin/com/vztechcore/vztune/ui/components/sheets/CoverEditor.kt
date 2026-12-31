@@ -49,7 +49,7 @@ private const val MAX_ZOOM = 6f
 
 /** Shared editor for creation and replacement of local playlist covers. */
 @Composable
-internal fun VzCoverEditor(source: Uri, onDismiss: () -> Unit, onConfirm: (Uri) -> Unit) {
+internal fun CoverEditor(source: Uri, onDismiss: () -> Unit, onConfirm: (Uri) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var image by remember(source) { mutableStateOf<Bitmap?>(null) }

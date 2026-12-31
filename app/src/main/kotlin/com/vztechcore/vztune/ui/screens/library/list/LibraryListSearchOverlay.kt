@@ -39,7 +39,7 @@ import com.vztechcore.vztune.data.prefs.models.FollowedArtist
 import com.vztechcore.vztune.ui.components.AppCredits
 import com.vztechcore.vztune.ui.components.cards.ArtistCircleCard
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
-import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
+import com.vztechcore.vztune.ui.components.feedback.EmptyState
 import com.vztechcore.vztune.ui.components.search.SearchBar
 
 @Composable
@@ -92,8 +92,8 @@ internal fun LibraryListSearchOverlay(
             )
 
             when {
-                isArtistMode && filteredArtists.isEmpty() -> VzEmptyState(text = if (query.isBlank()) "Nada por aqui." else "Nada encontrado para \"$query\"", fillMaxSize = true)
-                !isArtistMode && filteredTracks.isEmpty() -> VzEmptyState(text = if (query.isBlank()) "Nada por aqui." else "Nada encontrado para \"$query\"", fillMaxSize = true)
+                isArtistMode && filteredArtists.isEmpty() -> EmptyState(text = if (query.isBlank()) "Nada por aqui." else "Nada encontrado para \"$query\"", fillMaxSize = true)
+                !isArtistMode && filteredTracks.isEmpty() -> EmptyState(text = if (query.isBlank()) "Nada por aqui." else "Nada encontrado para \"$query\"", fillMaxSize = true)
 
                 isArtistMode -> LazyVerticalGrid(
                     columns = GridCells.Fixed(2),

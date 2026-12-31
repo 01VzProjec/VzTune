@@ -56,7 +56,7 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.screens.search.SearchProfileVisit
 import com.vztechcore.vztune.ui.components.search.SearchVisitRow
 import com.vztechcore.vztune.ui.components.AppCredits
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.navigation.Search
 
@@ -124,7 +124,7 @@ fun SearchHome(
                 ) {
                     Box(Modifier.weight(1f)) { SectionTitle("Histórico de pesquisa", horizontalPadding = 0) }
                     IconButton(onClick = { confirmClear = true }) {
-                        Icon(VzIcons.Delete, "Apagar histórico de pesquisa", tint = Color.White.copy(alpha = 0.85f))
+                        Icon(AppIcons.Delete, "Apagar histórico de pesquisa", tint = Color.White.copy(alpha = 0.85f))
                     }
                 }
             }

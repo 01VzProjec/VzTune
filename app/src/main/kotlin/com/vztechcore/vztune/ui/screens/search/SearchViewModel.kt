@@ -9,7 +9,7 @@ import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
+import com.vztechcore.vztune.ui.components.notifications.InfoCenter
 import kotlinx.coroutines.flow.combine
 import com.vztechcore.vztune.core.domain.music.mergeVerification
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
@@ -1137,19 +1137,19 @@ class SearchViewModel @Inject constructor(
                             val status = networkStatus ?: readSearchNetworkStatus().also { networkStatus = it }
                             val text = "$status • YouTube Music ainda buscando (${event.secondsLeft} s)."
                             val id = noticeId
-                            if (id == null) noticeId = VzInfoCenter.showSearchWarning(text)
-                            else VzInfoCenter.updateSearchWarning(id, text)
+                            if (id == null) noticeId = InfoCenter.showSearchWarning(text)
+                            else InfoCenter.updateSearchWarning(id, text)
                         }
                         is YTMusicRepository.SearchNetworkEvent.Finished -> {
                             val id = noticeId
                             if (event.timedOut || (event.failed && id != null)) {
                                 val text = if (event.timedOut) "A busca no YouTube Music demorou demais. Tente novamente."
                                     else "Não foi possível concluir a busca no YouTube Music. Tente novamente."
-                                if (id != null) VzInfoCenter.updateSearchWarning(id, text, timedOut = true)
-                                else VzInfoCenter.showError(VzInfoCenter.GLOBAL, text)
+                                if (id != null) InfoCenter.updateSearchWarning(id, text, timedOut = true)
+                                else InfoCenter.showError(InfoCenter.GLOBAL, text)
                                 noticeId = null
                             } else if (id != null) {
-                                VzInfoCenter.clearIfCurrent(VzInfoCenter.GLOBAL, id)
+                                InfoCenter.clearIfCurrent(InfoCenter.GLOBAL, id)
                                 noticeId = null
                             }
                         }
@@ -1157,7 +1157,7 @@ class SearchViewModel @Inject constructor(
                 }
             }
         } finally {
-            noticeId?.let { VzInfoCenter.clearIfCurrent(VzInfoCenter.GLOBAL, it) }
+            noticeId?.let { InfoCenter.clearIfCurrent(InfoCenter.GLOBAL, it) }
         }
     }
 

@@ -68,7 +68,7 @@ import com.vztechcore.vztune.data.prefs.store.SeenShortsStore
 import com.vztechcore.vztune.data.prefs.store.ShortInterestStore
 import com.vztechcore.vztune.data.prefs.store.ShortSignal
 import com.vztechcore.vztune.data.youtube.YouTubeRepository
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.FavoriteFilled
 import com.vztechcore.vztune.ui.icons.actions.FavoriteOutline
 import com.vztechcore.vztune.ui.icons.player.Play
@@ -616,7 +616,7 @@ private fun FeedShortPage(
                     .background(Color.Black.copy(alpha = 0.55f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(VzIcons.Play, "Retomar", tint = Color.White, modifier = Modifier.size(34.dp))
+                Icon(AppIcons.Play, "Retomar", tint = Color.White, modifier = Modifier.size(34.dp))
             }
         }
 
@@ -673,7 +673,7 @@ private fun FeedShortPage(
                         .background(Color.Black.copy(alpha = 0.4f)),
                 ) {
                     Icon(
-                        imageVector = if (isLiked) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                        imageVector = if (isLiked) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                         contentDescription = if (isLiked) "Descurtir" else "Curtir",
                         tint = if (isLiked) Color(0xFFFF4D6D) else Color.White,
                     )
@@ -686,7 +686,7 @@ private fun FeedShortPage(
                         .background(Color.Black.copy(alpha = 0.4f)),
                 ) {
                     Icon(
-                        imageVector = if (isMuted) VzIcons.VolumeMute else VzIcons.VolumeUp,
+                        imageVector = if (isMuted) AppIcons.VolumeMute else AppIcons.VolumeUp,
                         contentDescription = if (isMuted) "Ativar som" else "Silenciar",
                         tint = Color.White,
                     )

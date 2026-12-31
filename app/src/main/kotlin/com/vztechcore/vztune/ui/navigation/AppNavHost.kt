@@ -38,8 +38,8 @@ import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.data.prefs.models.isLocalPlaylistId
 import com.vztechcore.vztune.ui.components.AppCredits
 import com.vztechcore.vztune.ui.components.feedback.EclipseBackground
-import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
+import com.vztechcore.vztune.ui.components.notifications.InfoBarHost
+import com.vztechcore.vztune.ui.components.notifications.InfoCenter
 import com.vztechcore.vztune.ui.components.feedback.rememberDominantColor
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.sheets.TrackMenuContext
@@ -78,7 +78,7 @@ private data class ActiveTrackMenu(
 
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
-    com.vztechcore.vztune.ui.components.auth.VzYouTubeActions()
+    com.vztechcore.vztune.ui.components.auth.YouTubeActions()
     val navController = rememberNavController()
     fun openLibraryShort(track: Track, items: List<Track>) {
         val feed = (items.ifEmpty { listOf(track) }).distinctBy { it.id }
@@ -681,8 +681,8 @@ isShortsScreen = isShortsScreen,
                 onDismissBanner = bannerVm::dismissBanner,
                 onViewDownloadsClick = { navController.navigate(Routes.Downloads) },
             )
-            // Barra de informações global: qualquer tela pode mandar mensagem por VzInfoCenter.
-            VzInfoBarHost(VzInfoCenter.GLOBAL)
+            // Barra de informações global: qualquer tela pode mandar mensagem por InfoCenter.
+            InfoBarHost(InfoCenter.GLOBAL)
         }
     }
 }

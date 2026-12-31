@@ -34,7 +34,7 @@ class LibraryListViewModel @Inject constructor(
     followed: FollowedArtistsStore,
     downloads: DownloadedTracksStore,
     private val playerController: PlayerController,
-    private val cache: VzLibraryCache,
+    private val cache: LibraryCache,
     private val soundStore: SavedShortSoundsStore,
     accountBridge: LibraryAccountBridge,
     youTubeRepository: YouTubeRepository,
@@ -90,6 +90,6 @@ class LibraryListViewModel @Inject constructor(
         val index = queue.indexOfFirst { libraryTrackKey(it) == libraryTrackKey(track) }
         if (index >= 0) playerController.playQueue(queue, index) else playerController.playQueue(listOf(track), 0)
     }
-    fun changePolicy(value: VzCachePolicy) = cache.setPolicy(value)
+    fun changePolicy(value: CachePolicy) = cache.setPolicy(value)
     fun removeSound(id: String) { viewModelScope.launch { soundStore.remove(id) } }
 }

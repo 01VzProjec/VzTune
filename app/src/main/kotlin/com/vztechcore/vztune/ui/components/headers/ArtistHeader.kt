@@ -11,7 +11,7 @@ import com.vztechcore.vztune.ui.screens.artist.ArtistSubscriptionUi
 import com.vztechcore.vztune.ui.screens.artist.ArtistUiState
 
 import com.vztechcore.vztune.ui.components.subscribe.SubscribePlatform
-import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.subscribe.SubscribeButton
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,13 +51,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.auth.VzAuthGateSheet
-import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.AuthGateSheet
+import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.vztechcore.vztune.ui.components.feedback.fadeOutBottom
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 import com.vztechcore.vztune.ui.icons.media.ArtistIcon
@@ -99,8 +99,8 @@ fun ArtistHeader(
         ?.takeIf { it.any(Char::isDigit) && !it.contains('•') }
     var showLogin by remember { mutableStateOf(false) }
     var showExplainer by remember { mutableStateOf(false) }
-    if (showLogin) VzAuthGateSheet(title = "Entre para se inscrever no YT Music", onDismiss = { showLogin = false }, onGoLogin = { showLogin = false; showExplainer = true })
-    if (showExplainer) VzLoginExplainerSheet(onDismiss = { showExplainer = false })
+    if (showLogin) AuthGateSheet(title = "Entre para se inscrever no YT Music", onDismiss = { showLogin = false }, onGoLogin = { showLogin = false; showExplainer = true })
+    if (showExplainer) LoginExplainerSheet(onDismiss = { showExplainer = false })
 
     Column(
         modifier = modifier
@@ -138,8 +138,8 @@ fun ArtistHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MediaListCircleButton(VzIcons.ArrowBackIos, "Voltar", onBackClick)
-                MediaListCircleButton(VzIcons.MoreVert, "Mais opções", onMoreClick)
+                MediaListCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
+                MediaListCircleButton(AppIcons.MoreVert, "Mais opções", onMoreClick)
             }
 
             Column(
@@ -185,7 +185,7 @@ fun ArtistHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            VzSubscribeButton(
+            SubscribeButton(
                     platform = SubscribePlatform.ARTISTA,
                 vzSubscribed = state.isFollowing,
                 ytSubscribed = subscription?.subscribed,
@@ -193,7 +193,7 @@ fun ArtistHeader(
                 checking = subscription?.checking == true,
                 onRecheck = { subscription?.retry?.invoke() },
                 onVzToggle = onFollowClick,
-                onYtClick = { channelId?.let { VzAuth.openSubscribe(it) } },
+                onYtClick = { channelId?.let { Auth.openSubscribe(it) } },
                 onNeedLogin = { showLogin = true },
                 allowYouTube = channelId != null,
                 count = count,
@@ -201,7 +201,7 @@ fun ArtistHeader(
             if (hasPlayableItems) {
                 PillButton(
                     label = "Aleatório",
-                    icon = VzIcons.Shuffle,
+                    icon = AppIcons.Shuffle,
                     containerColor = Color.White,
                     contentColor = Color.Black,
                     onClick = onRandomClick,
@@ -225,7 +225,7 @@ private fun ArtistPhoto(imageUrl: String?, name: String) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = VzIcons.ArtistIcon,
+                imageVector = AppIcons.ArtistIcon,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.12f),
                 modifier = Modifier.size(140.dp),

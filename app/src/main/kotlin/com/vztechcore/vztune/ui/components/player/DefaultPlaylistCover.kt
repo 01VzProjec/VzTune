@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.data.prefs.store.LocalPlaylistsStore
-import com.vztechcore.vztune.ui.components.feedback.VzLogoStatic
+import com.vztechcore.vztune.ui.components.feedback.LogoStatic
 import kotlin.math.abs
 
 /**
@@ -76,7 +76,7 @@ object PlaylistCoverPalette {
 
 /**
  * Capa de playlist sem thumbnail: fundo com cor aleatoria (o sistema escolhe)
- * + logo OFICIAL da VzTechCore (VzLogoStatic de VzLoading: V azul gradiente + Z branco).
+ * + logo OFICIAL da VzTechCore (LogoStatic de Loading: V azul gradiente + Z branco).
  * Sem monograma inventado, sem pontinho em cima do z, sem z menor.
  */
 @Composable
@@ -106,10 +106,10 @@ fun DefaultPlaylistCover(
                     .padding(12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                VzLogoStatic(Modifier.fillMaxSize())
+                LogoStatic(Modifier.fillMaxSize())
             }
         } else {
-            VzLogoStatic(Modifier.fillMaxSize(0.62f))
+            LogoStatic(Modifier.fillMaxSize(0.62f))
         }
     }
 }

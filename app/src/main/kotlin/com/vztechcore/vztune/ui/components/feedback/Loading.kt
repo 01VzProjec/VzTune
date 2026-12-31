@@ -32,7 +32,7 @@ private const val ANIMATION_DURATION = 3200
  * The logo only fills ~30% of the square canvas, so give it a generous size (e.g. 96-160.dp).
  */
 @Composable
-fun VzLoading(
+fun Loading(
     modifier: Modifier = Modifier
 ) {
     val easing = remember {
@@ -40,7 +40,7 @@ fun VzLoading(
     }
 
     val transition = rememberInfiniteTransition(
-        label = "VzLoading"
+        label = "Loading"
     )
 
     // "V" letter animation
@@ -188,11 +188,11 @@ fun VzLoading(
  * Static version of the VzTechCore logo — no animation.
  * Used as a placeholder (e.g. an empty playlist without a cover).
  *
- * It draws the exact same V + Z as [VzLoading], so the brand stays consistent
+ * It draws the exact same V + Z as [Loading], so the brand stays consistent
  * between the loading screens and the empty cards.
  */
 @Composable
-fun VzLogoStatic(modifier: Modifier = Modifier) {
+fun LogoStatic(modifier: Modifier = Modifier) {
     val vPath = remember {
         Path().apply {
             moveTo(180f, 200f)

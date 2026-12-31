@@ -6,7 +6,7 @@
 package com.vztechcore.vztune.ui.navigation
 
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.navigation.HomeFilled
 import com.vztechcore.vztune.ui.icons.navigation.HomeOutline
 import com.vztechcore.vztune.ui.icons.player.PlayCircleFilled
@@ -19,8 +19,8 @@ enum class AppTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    HOME("Home", VzIcons.HomeFilled, VzIcons.HomeOutline),
-    FEED("Feed", VzIcons.PlayCircleFilled, VzIcons.PlayCircleFilled),
-    LIBRARY("Library", VzIcons.LibraryMusicFilled, VzIcons.LibraryMusicOutline),
-    SEARCH("Search", VzIcons.Search, VzIcons.Search),
+    HOME("Home", AppIcons.HomeFilled, AppIcons.HomeOutline),
+    FEED("Feed", AppIcons.PlayCircleFilled, AppIcons.PlayCircleFilled),
+    LIBRARY("Library", AppIcons.LibraryMusicFilled, AppIcons.LibraryMusicOutline),
+    SEARCH("Search", AppIcons.Search, AppIcons.Search),
 }

@@ -29,12 +29,12 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.*
 import com.vztechcore.vztune.ui.components.AppCredits
 import com.vztechcore.vztune.ui.components.cards.*
-import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
+import com.vztechcore.vztune.ui.components.feedback.EmptyState
 import com.vztechcore.vztune.ui.components.layout.SectionHeader
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.playbackOf
-import com.vztechcore.vztune.ui.components.text.VzChipRow
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.components.text.ChipRow
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
 
 @Composable
@@ -55,7 +55,7 @@ fun LibraryScreen(
     Column(modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
         Text("Sua Biblioteca", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = Color.White,
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-        VzChipRow(
+        ChipRow(
             items = tabs,
             selected = state.selectedTab,
             label = { it.label },
@@ -85,7 +85,7 @@ fun LibraryScreen(
 
 @Composable
 internal fun <T> LibraryChips(values: List<T>, selected: T, text: (T) -> String, choose: (T) -> Unit) {
-    VzChipRow(items = values, selected = selected, label = text, onSelect = choose)
+    ChipRow(items = values, selected = selected, label = text, onSelect = choose)
 }
 
 private fun LazyListScope.libraryOverview(state: LibraryUiState, shortcut: (LibraryShortcut) -> Unit,
@@ -116,7 +116,7 @@ private fun LazyListScope.libraryOverview(state: LibraryUiState, shortcut: (Libr
             else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(videos, key = ::libraryTrackKey) { track ->
                     val playback = LocalNowPlaying.current.playbackOf(track)
-                    VzVideoCard(track, playback.isPlaying, playback.isPaused, { play(track) }, { more(track) },
+                    VideoCard(track, playback.isPlaying, playback.isPaused, { play(track) }, { more(track) },
                         modifier = Modifier.width(248.dp), horizontalPadding = 0.dp)
                 }
             }
@@ -136,7 +136,7 @@ private fun LazyListScope.libraryOverview(state: LibraryUiState, shortcut: (Libr
     item("history-music") { SectionHeader(title = "Músicas") }
     if (music.isEmpty()) item("no-music") { HistoryEmpty("Nenhuma música tocada.") }
     items(music, key = { "music:${libraryTrackKey(it)}" }, contentType = { "music" }) { track ->
-        VzTrackRow(track, { play(track) }, { more(track) })
+        TrackRow(track, { play(track) }, { more(track) })
     }
 }
 
@@ -253,7 +253,7 @@ private fun CreatePlaylistCard(onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                VzIcons.Add,
+                AppIcons.Add,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(32.dp),
@@ -272,6 +272,6 @@ private fun CreatePlaylistCard(onClick: () -> Unit) {
 
 @Composable
 internal fun EmptyMessage(text: String, modifier: Modifier = Modifier) {
-    // Atalho fino: logica mora em components/feedback/VzEmptyState.kt
-    VzEmptyState(text = text, modifier = modifier)
+    // Atalho fino: logica mora em components/feedback/EmptyState.kt
+    EmptyState(text = text, modifier = modifier)
 }

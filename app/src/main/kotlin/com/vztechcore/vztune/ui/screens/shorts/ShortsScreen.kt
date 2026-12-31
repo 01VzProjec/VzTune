@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalConfiguration
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -62,23 +62,23 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
-import com.vztechcore.vztune.ui.components.auth.VzAuthGateSheet
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.notifications.InfoBarHost
+import com.vztechcore.vztune.ui.components.notifications.InfoCenter
+import com.vztechcore.vztune.ui.components.auth.AuthGateSheet
 import com.vztechcore.vztune.ui.components.comments.ShortsCommentsPanel
 import com.vztechcore.vztune.ui.components.comments.ShortReplyBatch
 import com.vztechcore.vztune.ui.components.comments.ShortCommentSession
 import com.vztechcore.vztune.ui.components.comments.ShortAuthorProfile
-import com.vztechcore.vztune.ui.components.comments.VzComment
+import com.vztechcore.vztune.ui.components.comments.Comment
 import com.vztechcore.vztune.ui.components.comments.vzShortCount
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
-import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
+import com.vztechcore.vztune.ui.components.subscribe.SubscribeButton
 import com.vztechcore.vztune.ui.components.comments.sampleCommentsFor
-import com.vztechcore.vztune.ui.components.text.VzDescriptionText
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.components.text.DescriptionText
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 import com.vztechcore.vztune.ui.icons.actions.Bookmark
@@ -132,7 +132,7 @@ internal fun ShortsScreen(
     onSortComments: (Boolean) -> Unit = {},
     commentSession: ShortCommentSession? = null,
     onPostComment: (String, String?) -> Unit = { _, _ -> },
-    onLikeComment: (VzComment) -> Unit = {},
+    onLikeComment: (Comment) -> Unit = {},
     commentPosting: Boolean = false,
     onLoadCommentAuthor: (suspend (String) -> ShortAuthorProfile?)? = null,
     isFollowingCommentAuthor: ((String) -> kotlinx.coroutines.flow.Flow<Boolean>)? = null,
@@ -290,7 +290,7 @@ internal fun ShortsScreen(
                     if (!isInPiP && (!isSettled || !state.firstFrame) && state.playerError == null &&
                         (!isSettled || state.isLoading || state.info != null)) {
                         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                            VzLoading()
+                            Loading()
                         }
                     }
                     if (isSettled && !isInPiP) {
@@ -312,7 +312,7 @@ internal fun ShortsScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (state.cueIsPause) VzIcons.Pause else VzIcons.Play,
+                        imageVector = if (state.cueIsPause) AppIcons.Pause else AppIcons.Play,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(44.dp),
@@ -340,15 +340,15 @@ internal fun ShortsScreen(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ShortsCircleButton(VzIcons.ArrowBackIos, "Voltar", onBackClick)
+                    ShortsCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
                     Spacer(Modifier.weight(1f))
                     ShortsCircleButton(
-                        icon = if (state.isMuted) VzIcons.VolumeMute else VzIcons.VolumeUp,
+                        icon = if (state.isMuted) AppIcons.VolumeMute else AppIcons.VolumeUp,
                         contentDescription = if (state.isMuted) "Ativar áudio" else "Silenciar",
                         onClick = onToggleMute,
                     )
                     Spacer(Modifier.width(8.dp))
-                    ShortsCircleButton(VzIcons.MoreVert, "Mais opções") { showMenu = true }
+                    ShortsCircleButton(AppIcons.MoreVert, "Mais opções") { showMenu = true }
                 }
 
                 Column(
@@ -357,20 +357,20 @@ internal fun ShortsScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     ShortActionLabeled(
-                        icon = if (activeVideoId != null && VzAuth.isLiked(activeVideoId)) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline,
+                        icon = if (activeVideoId != null && Auth.isLiked(activeVideoId)) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                         label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
-                        onClick = { VzAuth.openLike(activeVideoId) },
+                        onClick = { Auth.openLike(activeVideoId) },
                     )
                     ShortActionLabeled(
-                        icon = VzIcons.Comment,
-                        label = if (VzAuth.isLoggedIn && com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
+                        icon = AppIcons.Comment,
+                        label = if (Auth.isLoggedIn && com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
                     ) {
                         showComments = true
                     }
-                    ShortActionLabeled(if (state.isFavorite) VzIcons.BookmarkFilled else VzIcons.Bookmark, "Salvar") {
+                    ShortActionLabeled(if (state.isFavorite) AppIcons.BookmarkFilled else AppIcons.Bookmark, "Salvar") {
                         onToggleFavorite()
                     }
-                    ShortActionLabeled(VzIcons.Share, "Compartilhar") {
+                    ShortActionLabeled(AppIcons.Share, "Compartilhar") {
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, "Olha esse Short no VzTune" + ShortLineBreak + currentTrack.title + ShortLineBreak + "https://www.youtube.com/shorts/" + currentTrack.id)
@@ -415,12 +415,12 @@ internal fun ShortsScreen(
                             VerifiedBadge(state.verifiedKind, 16.dp, Modifier.padding(start = 4.dp))
                         }
                         Spacer(Modifier.width(10.dp))
-                        VzSubscribeButton(
+                        SubscribeButton(
                             vzSubscribed = state.isFollowing,
-                            ytSubscribed = VzAuth.isSubscribed(activeVideoId?.let { VzAuth.shortChannels[it] } ?: activeVideoId),
-                            hasAccount = VzAuth.isLoggedIn,
+                            ytSubscribed = Auth.isSubscribed(activeVideoId?.let { Auth.shortChannels[it] } ?: activeVideoId),
+                            hasAccount = Auth.isLoggedIn,
                             onVzToggle = { onToggleFollow() },
-                            onYtClick = { activeVideoId?.let { id -> VzAuth.shortChannels[id]?.let { VzAuth.openSubscribe(it) } ?: VzAuth.openSubscribeFromVideo(id) } },
+                            onYtClick = { activeVideoId?.let { id -> Auth.shortChannels[id]?.let { Auth.openSubscribe(it) } ?: Auth.openSubscribeFromVideo(id) } },
                             onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
                         )
                     }
@@ -446,7 +446,7 @@ internal fun ShortsScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(VzIcons.Visibility, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.Visibility, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Mostrar interface", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -483,8 +483,8 @@ internal fun ShortsScreen(
                     commentPostedSerial = if (state.commentPostedVideoId == currentTrack.id) state.commentPostedSerial else 0,
                     loadReplies = onReplies, loadProfile = onLoadCommentAuthor,
                     newest = state.commentsNewest, onSort = onSortComments,
-                    session = commentSession ?: if (VzAuth.isLoggedIn) ShortCommentSession(null) else null,
-                    onYouTubeSubscribe = { id -> VzAuth.openSubscribe(id) },
+                    session = commentSession ?: if (Auth.isLoggedIn) ShortCommentSession(null) else null,
+                    onYouTubeSubscribe = { id -> Auth.openSubscribe(id) },
                     isFollowing = isFollowingCommentAuthor, onFollow = onFollowCommentAuthor,
                     onOpenChannel = onOpenCommentAuthor,
                 )
@@ -495,10 +495,10 @@ internal fun ShortsScreen(
     // Barra de informacoes dos comentarios (curtir / comentar / responder):
     // fica no TOPO DA TELA, por cima do painel, e nao dentro do painel.
     // Dentro do painel ela sumia atras do conteudo / passava despercebida.
-    VzInfoBarHost(VzInfoCenter.COMMENTS)
+    InfoBarHost(InfoCenter.COMMENTS)
 
-    if (!isInPiP && (showLoginGate && !VzAuth.isLoggedIn)) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
-    if (!isInPiP && (showLoginExplainer)) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
+    if (!isInPiP && (showLoginGate && !Auth.isLoggedIn)) { AuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (!isInPiP && (showLoginExplainer)) { LoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 
     if (!isInPiP && showMenu) {
         ModalBottomSheet(
@@ -508,10 +508,10 @@ internal fun ShortsScreen(
             contentColor = Color.White,
         ) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-                SheetOptionRow(icon = VzIcons.Info, label = "Descrição", onClick = { showMenu = false; showDescription = true })
-                SheetOptionRow(icon = VzIcons.Visibility, label = "Ocultar interface", onClick = { showMenu = false; interfaceHidden = true })
-                SheetOptionRow(icon = VzIcons.Tune, label = "Qualidade", subtitle = state.selectedQuality ?: "Automática", onClick = { showMenu = false; showQuality = true })
-                SheetOptionRow(icon = VzIcons.PictureInPicture, label = "Janela", onClick = {
+                SheetOptionRow(icon = AppIcons.Info, label = "Descrição", onClick = { showMenu = false; showDescription = true })
+                SheetOptionRow(icon = AppIcons.Visibility, label = "Ocultar interface", onClick = { showMenu = false; interfaceHidden = true })
+                SheetOptionRow(icon = AppIcons.Tune, label = "Qualidade", subtitle = state.selectedQuality ?: "Automática", onClick = { showMenu = false; showQuality = true })
+                SheetOptionRow(icon = AppIcons.PictureInPicture, label = "Janela", onClick = {
                     showMenu = false
                     showDescription = false
                     showComments = false
@@ -521,7 +521,7 @@ internal fun ShortsScreen(
                     showLoginExplainer = false
                     onEnterPiP()
                 })
-                SheetOptionRow(icon = VzIcons.Speed, label = "Velocidade de reprodução", subtitle = String.format("%.2fx", state.speed), onClick = { showMenu = false; showSpeed = true })
+                SheetOptionRow(icon = AppIcons.Speed, label = "Velocidade de reprodução", subtitle = String.format("%.2fx", state.speed), onClick = { showMenu = false; showSpeed = true })
             }
         }
     }
@@ -562,7 +562,7 @@ internal fun ShortsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ShortsCircleButton(VzIcons.Remove, "Diminuir 0.5") { onSpeedChange(state.speed - 0.5f) }
+                    ShortsCircleButton(AppIcons.Remove, "Diminuir 0.5") { onSpeedChange(state.speed - 0.5f) }
                     Slider(
                         value = state.speed,
                         onValueChange = onSpeedChange,
@@ -570,7 +570,7 @@ internal fun ShortsScreen(
                         colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFF60A5FA)),
                         modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                     )
-                    ShortsCircleButton(VzIcons.Add, "Aumentar 0.5") { onSpeedChange(state.speed + 0.5f) }
+                    ShortsCircleButton(AppIcons.Add, "Aumentar 0.5") { onSpeedChange(state.speed + 0.5f) }
                 }
                 Spacer(Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -618,7 +618,7 @@ internal fun ShortsScreen(
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = { showDescription = false }) {
-                        Icon(VzIcons.Close, "Fechar descrição", tint = Color.White)
+                        Icon(AppIcons.Close, "Fechar descrição", tint = Color.White)
                     }
                 }
                 Spacer(Modifier.height(10.dp))

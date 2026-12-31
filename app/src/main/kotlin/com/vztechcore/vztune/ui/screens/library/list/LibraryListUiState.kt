@@ -8,7 +8,7 @@ package com.vztechcore.vztune.ui.screens.library.list
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.prefs.models.FollowedArtist
 import com.vztechcore.vztune.data.prefs.store.SavedShortSound
-import com.vztechcore.vztune.data.prefs.store.VzCachePolicy
+import com.vztechcore.vztune.data.prefs.store.CachePolicy
 import com.vztechcore.vztune.ui.screens.library.LibraryShortcut
 import com.vztechcore.vztune.ui.screens.library.SubscriptionOrigin
 
@@ -22,7 +22,7 @@ data class LibraryListUiState(
     val youtubeConnected: Boolean = false,
     val counts: Map<String, Int> = emptyMap(),
     val cachedBytes: Map<String, Long> = emptyMap(),
-    val policy: VzCachePolicy = VzCachePolicy(),
+    val policy: CachePolicy = CachePolicy(),
     val sounds: List<SavedShortSound> = emptyList(),
 ) {
     val isArtistList: Boolean get() = shortcut == LibraryShortcut.FOLLOWED

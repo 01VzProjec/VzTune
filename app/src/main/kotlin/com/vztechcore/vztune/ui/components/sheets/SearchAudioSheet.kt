@@ -19,7 +19,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.vztechcore.vztune.ui.icons.actions.Close
-import com.vztechcore.vztune.ui.components.cards.VzTrackRow
+import com.vztechcore.vztune.ui.components.cards.TrackRow
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -54,7 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.media.PlaylistAdd
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -199,7 +199,7 @@ private class AudioCapture(private val context: Context) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (singing) "Encontrar música" else "Pesquisar por voz", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    if (singing) IconButton(onClick = onDismiss) { Icon(VzIcons.Close, "Fechar") }
+                    if (singing) IconButton(onClick = onDismiss) { Icon(AppIcons.Close, "Fechar") }
                 }
                 Text(when (phase) {
                     Capture.LISTENING -> if (elapsed >= 3 && singing) "Mais um pouco…" else "Escutando…"
@@ -218,9 +218,9 @@ private class AudioCapture(private val context: Context) {
                             if (matches.size > 1) item { Text("Outras possibilidades", style = MaterialTheme.typography.titleMedium) }
                             items(matches.drop(1).take(3), key = { it.id }) { track ->
                                 Column {
-                                    VzTrackRow(track = track, onClick = { onPlay(track) }, onMoreClick = { onSave(track) }, trailingAction = {
+                                    TrackRow(track = track, onClick = { onPlay(track) }, onMoreClick = { onSave(track) }, trailingAction = {
                                         IconButton(onClick = { onSave(track) }, modifier = Modifier.size(40.dp)) {
-                                            Icon(VzIcons.PlaylistAdd, "Adicionar à playlist")
+                                            Icon(AppIcons.PlaylistAdd, "Adicionar à playlist")
                                         }
                                     })
                                     Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +275,7 @@ private class AudioCapture(private val context: Context) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onPlay(track) }) { Icon(Icons.Filled.PlayArrow, null); Text("Tocar") }
-            Button(onClick = { onSave(track) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1E40AF))) { Icon(VzIcons.PlaylistAdd, null); Text("Salvar") }
+            Button(onClick = { onSave(track) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1E40AF))) { Icon(AppIcons.PlaylistAdd, null); Text("Salvar") }
         }
     }
 }

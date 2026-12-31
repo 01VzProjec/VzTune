@@ -11,7 +11,7 @@ import com.vztechcore.vztune.ui.components.search.SearchVisitRow
 import com.vztechcore.vztune.ui.components.sheets.SearchAudioSheet
 
 import com.vztechcore.vztune.ui.components.subscribe.SubscribePlatform
-import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.subscribe.SubscribeButton
 
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,7 +25,7 @@ import com.vztechcore.vztune.ui.components.cards.ShortCard
 import com.vztechcore.vztune.ui.components.cards.ShortsOptionsSheet
 import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.ui.components.cards.PlaylistOptionsSheet
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.ui.res.painterResource
@@ -43,8 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vztechcore.vztune.ui.components.feedback.rememberDominantColor
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
 import com.vztechcore.vztune.ui.screens.artist.ArtistUiState
 import com.vztechcore.vztune.ui.screens.artist.rememberArtistSubscription
 import com.vztechcore.vztune.ui.components.search.SearchResultCard
@@ -150,7 +150,7 @@ fun SearchYouTubePlaylistCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                IconButton(onClick = onMore) { Icon(VzIcons.MoreVert, "Opções de ${hit.playlist.title}", tint = Color.White) }
+                IconButton(onClick = onMore) { Icon(AppIcons.MoreVert, "Opções de ${hit.playlist.title}", tint = Color.White) }
             }
         }
         Spacer(modifier = Modifier.height(2.dp))
@@ -191,7 +191,7 @@ private fun SearchVerticalProfile(hit: SearchHit.ArtistHit, open: () -> Unit, mo
             }
         }
         if (more != null) IconButton(onClick = more, modifier = Modifier.align(Alignment.TopEnd)) {
-            Icon(VzIcons.MoreVert, "Opções de ${artist.name}", tint = Color.White)
+            Icon(AppIcons.MoreVert, "Opções de ${artist.name}", tint = Color.White)
         }
     }
 }
@@ -349,12 +349,12 @@ internal fun SearchFeaturedSection(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (profile.channel) {
-                VzSubscribeButton(
+                SubscribeButton(
                     vzSubscribed = following,
-                    ytSubscribed = VzAuth.isSubscribed(profile.id),
-                    hasAccount = VzAuth.isLoggedIn,
+                    ytSubscribed = Auth.isSubscribed(profile.id),
+                    hasAccount = Auth.isLoggedIn,
                     onVzToggle = { onFollow(profile) },
-                    onYtClick = { VzAuth.openSubscribe(profile.id) },
+                    onYtClick = { Auth.openSubscribe(profile.id) },
                     onNeedLogin = { login = true },
                 )
             } else {
@@ -362,11 +362,11 @@ internal fun SearchFeaturedSection(
                     ArtistUiState(artistId = profile.id, name = profile.name, subscriptionChannelId = featured.subscriptionChannelId)
                 }
                 val remote = rememberArtistSubscription(artistState)
-                VzSubscribeButton(
+                SubscribeButton(
                     platform = SubscribePlatform.ARTISTA,
                     vzSubscribed = following, ytSubscribed = remote.subscribed, hasAccount = remote.hasAccount,
                     checking = remote.checking, onRecheck = remote.retry, onVzToggle = { onFollow(profile) },
-                    onYtClick = { remote.channelId?.let(VzAuth::openSubscribe) }, onNeedLogin = { login = true },
+                    onYtClick = { remote.channelId?.let(Auth::openSubscribe) }, onNeedLogin = { login = true },
                     allowYouTube = remote.channelId != null,
                 )
             }
@@ -394,7 +394,7 @@ internal fun SearchFeaturedSection(
             }
         }
     }
-    if (login) VzLoginExplainerSheet(onDismiss = { login = false })
+    if (login) LoginExplainerSheet(onDismiss = { login = false })
 }
 
 @Composable

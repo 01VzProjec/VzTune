@@ -50,7 +50,7 @@ import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.MediaThumbnail
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.ui.components.player.playbackOf
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.FavoriteFilled
 import com.vztechcore.vztune.ui.icons.actions.FavoriteOutline
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
@@ -70,7 +70,7 @@ fun ChannelPlaylistCard(playlist: Playlist, onClick: () -> Unit, onMoreClick: ()
             if (thumb != null) AsyncImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(imageVector = VzIcons.Lists, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Icon(imageVector = AppIcons.Lists, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                     Text(text = if ((playlist.trackCount ?: 0) > 0) playlist.trackCount.toString() else "Playlist", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -84,7 +84,7 @@ fun ChannelPlaylistCard(playlist: Playlist, onClick: () -> Unit, onMoreClick: ()
             Text(text = sub, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onMoreClick, modifier = Modifier.size(36.dp)) {
-            Icon(imageVector = VzIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.75f))
+            Icon(imageVector = AppIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.75f))
         }
     }
 }

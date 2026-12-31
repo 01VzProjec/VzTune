@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.data.youtube.ChannelImageLink
-import com.vztechcore.vztune.ui.components.text.VzDescriptionText
+import com.vztechcore.vztune.ui.components.text.DescriptionText
 import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
 
 private val AboutLinkColor = Color(0xFF5AB0FF)
@@ -46,7 +46,7 @@ internal fun ChannelAboutSection(state: ArtistUiState, modifier: Modifier = Modi
         AboutBlock(title = "Descrição") {
             val description = state.description?.takeIf { it.isNotBlank() }
             if (description != null) {
-                VzDescriptionText(
+                DescriptionText(
                     text = description,
                     modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodyMedium,

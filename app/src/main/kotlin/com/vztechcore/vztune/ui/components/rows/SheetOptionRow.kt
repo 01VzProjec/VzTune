@@ -26,7 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.media.Download
 import com.vztechcore.vztune.ui.theme.DownloadGreen
 
@@ -75,7 +75,7 @@ fun SheetDownloadProgressRow(
             } else {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), color = DownloadGreen, trackColor = DownloadGreen.copy(alpha = 0.2f), strokeWidth = 2.5.dp)
             }
-            Icon(imageVector = VzIcons.Download, contentDescription = null, tint = DownloadGreen, modifier = Modifier.size(15.dp))
+            Icon(imageVector = AppIcons.Download, contentDescription = null, tint = DownloadGreen, modifier = Modifier.size(15.dp))
         }
         Spacer(Modifier.width(14.dp))
         Text(text = label, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.components.feedback.SkeletonColumn
-import com.vztechcore.vztune.ui.components.feedback.VzEmptyState
+import com.vztechcore.vztune.ui.components.feedback.EmptyState
 import com.vztechcore.vztune.ui.components.feedback.fadeOutBottom
 
 /** Loading state: skeleton cards (like YouTube / YT Music) that fade out at the bottom. */
@@ -75,6 +75,6 @@ fun SearchErrorState(
 /** Shown when the search returned no results. */
 @Composable
 fun SearchNoResultsState(query: String, modifier: Modifier = Modifier) {
-    // Atalho fino: logica mora em components/feedback/VzEmptyState.kt
-    VzEmptyState(text = "Nada encontrado para \"$query\"", modifier = modifier, fillMaxSize = true)
+    // Atalho fino: logica mora em components/feedback/EmptyState.kt
+    EmptyState(text = "Nada encontrado para \"$query\"", modifier = modifier, fillMaxSize = true)
 }

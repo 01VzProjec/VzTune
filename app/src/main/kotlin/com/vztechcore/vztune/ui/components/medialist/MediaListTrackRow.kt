@@ -25,14 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.core.domain.music.Track
-import com.vztechcore.vztune.ui.components.cards.VzTrackRow
-import com.vztechcore.vztune.ui.components.cards.VzVideoCard
+import com.vztechcore.vztune.ui.components.cards.TrackRow
+import com.vztechcore.vztune.ui.components.cards.VideoCard
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.playbackOf
-import com.vztechcore.vztune.ui.components.text.VzChipRow
+import com.vztechcore.vztune.ui.components.text.ChipRow
 
 /**
- * Atalhos finos. Logica mora em VzTrackRow / VzVideoCard (components/cards).
+ * Atalhos finos. Logica mora em TrackRow / VideoCard (components/cards).
  * Mesma assinatura pra nao quebrar MediaListScreen, ArtistScreen e overlays.
  */
 @Composable
@@ -51,7 +51,7 @@ internal fun MediaListTrackRow(
     onLongClick: (() -> Unit)? = null,
     selection: Boolean? = null,
 ) {
-    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onAddToQueue = onAddToQueue, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier, onLongClick = onLongClick, selection = selection)
+    TrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, onAddToQueue = onAddToQueue, onPlayNext = onPlayNext, index = index, isPlaying = isPlaying, isPaused = isPaused, showDragHandle = showDragHandle, dragHandleModifier = dragHandleModifier, modifier = modifier, onLongClick = onLongClick, selection = selection)
 }
 
 @Composable
@@ -69,12 +69,12 @@ internal fun MediaListVideoCard(
     val displayTrack = remember(track, avatar) {
         if (avatar == null) track else track.copy(channelAvatarUrl = avatar)
     }
-    VzVideoCard(track = displayTrack, isPlaying = isPlaying, isPaused = isPaused, onClick = onClick, onMoreClick = onMoreClick, modifier = modifier, horizontalPadding = horizontalPadding)
+    VideoCard(track = displayTrack, isPlaying = isPlaying, isPaused = isPaused, onClick = onClick, onMoreClick = onMoreClick, modifier = modifier, horizontalPadding = horizontalPadding)
 }
 
 @Composable
 internal fun MediaListTabs(selected: MediaListTab, onSelect: (MediaListTab) -> Unit) {
-    VzChipRow(items = MediaListTab.entries, selected = selected, label = { it.label }, onSelect = onSelect)
+    ChipRow(items = MediaListTab.entries, selected = selected, label = { it.label }, onSelect = onSelect)
 }
 
 @Composable

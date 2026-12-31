@@ -48,7 +48,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vztechcore.vztune.core.domain.search.SearchFilter
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.actions.ArrowBack
 import com.vztechcore.vztune.ui.components.search.SearchMicrophone
@@ -98,7 +98,7 @@ fun SearchBar(
                     .background(inputColor),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onHome) { Icon(VzIcons.ArrowBack, "Voltar à Home", tint = Color.White) }
+                IconButton(onClick = onHome) { Icon(AppIcons.ArrowBack, "Voltar à Home", tint = Color.White) }
                 BasicTextField(
                     value = textFieldValue,
                     onValueChange = { newValue ->
@@ -125,7 +125,7 @@ fun SearchBar(
                         textFieldValue = TextFieldValue("")
                         onQueryChange("")
                     }) {
-                        Icon(VzIcons.Close, "Limpar", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                        Icon(AppIcons.Close, "Limpar", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                     }
                 } else {
                     IconButton(onClick = onVoice) { Icon(SearchMicrophone, "Pesquisar por voz", tint = Color.White) }
@@ -185,7 +185,7 @@ fun SearchBar(
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (closeOnStart) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape).clickable { onClose() }, contentAlignment = Alignment.Center) {
-                Icon(VzIcons.Close, "Fechar busca", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(AppIcons.Close, "Fechar busca", tint = Color.White, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(8.dp))
         }
@@ -193,7 +193,7 @@ fun SearchBar(
             Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50)).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(VzIcons.Search, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
+            Icon(AppIcons.Search, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             BasicTextField(
                 value = query,
@@ -213,14 +213,14 @@ fun SearchBar(
             )
             if (query.isNotEmpty()) {
                 Box(Modifier.size(24.dp).clip(CircleShape).clickable { onQueryChange("") }, contentAlignment = Alignment.Center) {
-                    Icon(VzIcons.Close, "Limpar", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.Close, "Limpar", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                 }
             }
         }
         if (!closeOnStart) {
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape).clickable { onClose() }, contentAlignment = Alignment.Center) {
-                Icon(VzIcons.Close, "Fechar busca", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(AppIcons.Close, "Fechar busca", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
     }

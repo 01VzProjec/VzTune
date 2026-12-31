@@ -11,7 +11,7 @@ import com.vztechcore.vztune.core.domain.music.Track
 
 /**
  * Atalho fino, mantido pra nao quebrar as telas que ja usam TrackListRow.
- * Logica mora em VzTrackRow (mesma pasta). Codigo novo: use VzTrackRow direto.
+ * Logica mora em TrackRow (mesma pasta). Codigo novo: use TrackRow direto.
  */
 @Composable
 fun TrackListRow(
@@ -21,5 +21,5 @@ fun TrackListRow(
     modifier: Modifier = Modifier,
     number: Int? = null,
 ) {
-    VzTrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, number = number, modifier = modifier)
+    TrackRow(track = track, onClick = onClick, onMoreClick = onMoreClick, number = number, modifier = modifier)
 }

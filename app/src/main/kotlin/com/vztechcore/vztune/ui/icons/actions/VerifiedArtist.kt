@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 
 private val verifiedArtist by lazy {
     ImageVector.Builder("VerifiedArtist", 24.dp, 24.dp, 64f, 64f).apply {
@@ -29,4 +29,4 @@ private val verifiedArtist by lazy {
     }.build()
 }
 
-val VzIcons.VerifiedArtist: ImageVector get() = verifiedArtist
+val AppIcons.VerifiedArtist: ImageVector get() = verifiedArtist

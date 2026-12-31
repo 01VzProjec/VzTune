@@ -42,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 
 /**
@@ -58,7 +58,7 @@ import com.vztechcore.vztune.ui.icons.actions.Close
  * Nao duplica regex / cor / sheet em cada tela.
  */
 @Composable
-fun VzDescriptionText(
+fun DescriptionText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyMedium,
@@ -78,7 +78,7 @@ fun VzDescriptionText(
 
 /** Uma linha de stat da descricao: valor em cima, label embaixo. */
 @Composable
-fun VzDescStat(value: String, label: String) {
+fun DescStat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
         Spacer(Modifier.height(2.dp))
@@ -93,7 +93,7 @@ fun VzDescStat(value: String, label: String) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VzDescriptionSheet(
+fun DescriptionSheet(
     title: String,
     description: String,
     channelName: String = "",
@@ -127,7 +127,7 @@ fun VzDescriptionSheet(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onClose) {
-                    Icon(VzIcons.Close, "Fechar descricao", tint = Color.White)
+                    Icon(AppIcons.Close, "Fechar descricao", tint = Color.White)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -154,9 +154,9 @@ fun VzDescriptionSheet(
             }
             if (likeText != null || viewText != null || publishedText != null) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    VzDescStat(likeText ?: "\u2014", "Marcacoes Gostei")
-                    VzDescStat(viewText ?: "\u2014", "Visualizacoes")
-                    VzDescStat(publishedText ?: "\u2014", "Atras")
+                    DescStat(likeText ?: "\u2014", "Marcacoes Gostei")
+                    DescStat(viewText ?: "\u2014", "Visualizacoes")
+                    DescStat(publishedText ?: "\u2014", "Atras")
                 }
             }
             Box(
@@ -164,7 +164,7 @@ fun VzDescriptionSheet(
                     .background(Color.White.copy(alpha = 0.08f))
                     .padding(12.dp)
             ) {
-                VzDescriptionText(text = description)
+                DescriptionText(text = description)
             }
         }
     }

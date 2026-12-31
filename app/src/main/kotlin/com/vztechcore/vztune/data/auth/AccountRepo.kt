@@ -1,6 +1,6 @@
 // Copyright (C) 2026 VzTechCore
 // AccountRepo v2 - SUBSTITUI o antigo. Singleton que as telas usam.
-// Sem Hilt, pra nao quebrar DI. Init em VzTuneApplication apos VzAuth.init.
+// Sem Hilt, pra nao quebrar DI. Init em VzTuneApplication apos Auth.init.
 // Novos metodos:
 // - onEnterApp() -> chama em onResume da Main / onStart: se passou intervalo, sync.
 // - onEnterPage() -> mesma regra, pra canal / video / playlist.
@@ -9,7 +9,7 @@
 package com.vztechcore.vztune.data.auth
 
 import com.vztechcore.vztune.ui.components.auth.SyncSettings
-import com.vztechcore.vztune.ui.components.auth.VzAuth
+import com.vztechcore.vztune.ui.components.auth.Auth
 
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +59,6 @@ object AccountRepo {
     fun updateSettings(s: SyncSettings) { impl?.updateSettings(s) }
     fun onSessionChanged() {
         impl?.resetAccountState()
-        if (VzAuth.isLoggedIn) scope.launch { runCatching { impl?.sync(force = true) } }
+        if (Auth.isLoggedIn) scope.launch { runCatching { impl?.sync(force = true) } }
     }
 }

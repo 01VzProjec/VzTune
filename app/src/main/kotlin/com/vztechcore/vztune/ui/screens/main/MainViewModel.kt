@@ -13,8 +13,8 @@ import com.vztechcore.vztune.data.player.PlayerController
 import com.vztechcore.vztune.data.prefs.store.AppSettingsStore
 import com.vztechcore.vztune.data.prefs.store.DownloadedTracksStore
 import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
-import com.vztechcore.vztune.ui.components.feedback.VzInfoAction
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
+import com.vztechcore.vztune.ui.components.notifications.InfoAction
+import com.vztechcore.vztune.ui.components.notifications.InfoCenter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,10 +42,10 @@ class MainViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             ytMusicRepository.errorEvents.collect { event ->
-                VzInfoCenter.showError(
-                    channel = VzInfoCenter.GLOBAL,
+                InfoCenter.showError(
+                    channel = InfoCenter.GLOBAL,
                     text = event.userMessage,
-                    action = VzInfoAction.YTMUSIC,
+                    action = InfoAction.YTMUSIC,
                     errorCode = event.httpCode,
                     detailsLog = event.logText,
                 )

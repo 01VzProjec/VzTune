@@ -51,7 +51,7 @@ import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.MediaThumbnail
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.ui.components.player.playbackOf
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.FavoriteFilled
 import com.vztechcore.vztune.ui.icons.actions.FavoriteOutline
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
@@ -85,7 +85,7 @@ fun ShortCard(
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
             )
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable { onMoreClick() }.padding(6.dp)) {
-                Icon(imageVector = VzIcons.MoreVert, contentDescription = "Mais", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(imageVector = AppIcons.MoreVert, contentDescription = "Mais", tint = Color.White, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 8.dp)) {
                 if (track.title.isNotBlank()) {
@@ -133,7 +133,7 @@ fun ShortsOptionsSheet(track: Track, isFavorite: Boolean, onToggleFavorite: (Tra
                 }
             }
             Row(Modifier.fillMaxWidth().clickable { onDismiss(); onToggleFavorite(track) }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = if (isFavorite) VzIcons.FavoriteFilled else VzIcons.FavoriteOutline, contentDescription = null, tint = if (isFavorite) Color(0xFFEC4899) else Color.White, modifier = Modifier.size(24.dp))
+                Icon(imageVector = if (isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline, contentDescription = null, tint = if (isFavorite) Color(0xFFEC4899) else Color.White, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(text = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos", style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.Medium)
             }
@@ -143,7 +143,7 @@ fun ShortsOptionsSheet(track: Track, isFavorite: Boolean, onToggleFavorite: (Tra
                 context.startActivity(Intent.createChooser(send, "Compartilhar Short"))
                 onDismiss()
             }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = VzIcons.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(imageVector = AppIcons.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(text = "Compartilhar", style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.Medium)
             }
@@ -170,17 +170,17 @@ fun PlaylistOptionsSheet(playlist: Playlist, onDismiss: () -> Unit, onPlayNext: 
                 }
             }
             Row(Modifier.fillMaxWidth().clickable { onPlayNext(playlist); onDismiss() }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = VzIcons.PlayNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(imageVector = AppIcons.PlayNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(text = "Adicionar como proxima da fila", style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.Medium)
             }
             Row(Modifier.fillMaxWidth().clickable { onAddToQueue(playlist); onDismiss() }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = VzIcons.AddToQueue, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(imageVector = AppIcons.AddToQueue, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(text = "Adicionar ao final da fila", style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.Medium)
             }
             Row(Modifier.fillMaxWidth().clickable { onSaveToLibrary(playlist); onDismiss() }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = VzIcons.PlaylistAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(imageVector = AppIcons.PlaylistAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(text = "Salvar na biblioteca", style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.Medium)
             }
@@ -191,7 +191,7 @@ fun PlaylistOptionsSheet(playlist: Playlist, onDismiss: () -> Unit, onPlayNext: 
                 onShare(playlist)
                 onDismiss()
             }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = VzIcons.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(imageVector = AppIcons.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(text = "Compartilhar", style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.Medium)
             }

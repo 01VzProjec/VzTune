@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -29,7 +29,7 @@ internal fun ArtistLibraryUsageScreen(artist: String, entries: List<ArtistLibrar
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(VzIcons.ArrowBackIos, "Voltar", tint = Color.White) }
+            IconButton(onClick = onBack) { Icon(AppIcons.ArrowBackIos, "Voltar", tint = Color.White) }
             Column(Modifier.weight(1f)) {
                 Text("Usando em sua biblioteca", color = Color.White, style = MaterialTheme.typography.titleLarge)
                 Text(artist, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)

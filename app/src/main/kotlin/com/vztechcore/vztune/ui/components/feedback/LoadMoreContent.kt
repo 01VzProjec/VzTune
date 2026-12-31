@@ -37,14 +37,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.PersonAdd
 import com.vztechcore.vztune.ui.icons.actions.PersonCheck
 import com.vztechcore.vztune.ui.icons.navigation.Search
 import kotlinx.coroutines.delay
 
 @Composable
-fun VzLoadingDots() {
+fun LoadingDots() {
     var dots by remember { mutableStateOf(".") }
     LaunchedEffect(Unit) {
         var n = 1
@@ -58,16 +58,16 @@ fun VzLoadingDots() {
 }
 
 @Composable
-fun VzLoadMoreContent(isLoading: Boolean) {
+fun LoadMoreContent(isLoading: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (isLoading) {
             Text("Buscando", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(2.dp))
-            VzLoadingDots()
+            LoadingDots()
         } else {
             Text("Buscar mais", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(8.dp))
-            Icon(VzIcons.Search, "Buscar mais", tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.Search, "Buscar mais", tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }

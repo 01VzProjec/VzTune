@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-object VzIcons {
+object AppIcons {
     private val cache = HashMap<String, ImageVector>()
 
     fun icon(name: String, pathData: String): ImageVector {

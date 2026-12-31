@@ -18,7 +18,7 @@ package com.vztechcore.vztune.data.auth
 
 import com.vztechcore.vztune.ui.components.auth.SyncSettings
 import com.vztechcore.vztune.ui.components.auth.SyncSettingsStore
-import com.vztechcore.vztune.ui.components.auth.VzAuth
+import com.vztechcore.vztune.ui.components.auth.Auth
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +49,7 @@ class CookieAccountRepository(
     private val lastChannelCheck = mutableMapOf<String, Checked>()
 
     fun resetAccountState() {
-        stateFlow.value = AccountState(isLoggedIn = VzAuth.isLoggedIn, syncSettings = stateFlow.value.syncSettings)
+        stateFlow.value = AccountState(isLoggedIn = Auth.isLoggedIn, syncSettings = stateFlow.value.syncSettings)
     }
     companion object {
         private const val YT_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
@@ -67,8 +67,8 @@ class CookieAccountRepository(
         val settings = SyncSettingsStore.load(appContext)
         val cur = stateFlow.value
         stateFlow.value = cur.copy(
-            isLoggedIn = VzAuth.isLoggedIn,
-            channelName = VzAuth.channelName ?: cached.channelName ?: cur.channelName,
+            isLoggedIn = Auth.isLoggedIn,
+            channelName = Auth.channelName ?: cached.channelName ?: cur.channelName,
             channelId = cached.channelId ?: cur.channelId,
             avatarUrl = cached.avatarUrl ?: cur.avatarUrl,
             likedVideoIds = cached.likedVideoIds,
@@ -82,16 +82,16 @@ class CookieAccountRepository(
             allTags = cached.allTags,
             lastSyncMillis = cached.lastSyncMillis,
             syncSettings = settings,
-            connection = if (VzAuth.isLoggedIn) ConnectionState.ONLINE else ConnectionState.OFFLINE
+            connection = if (Auth.isLoggedIn) ConnectionState.ONLINE else ConnectionState.OFFLINE
         )
         pushToVzAuth(cached.likedVideoIds, cached.subscribedChannelIds)
     }
 
     private fun pushToVzAuth(liked: Set<String>, subscribed: Set<String>) {
-        try { VzAuth.liked.clear(); for (id in liked) VzAuth.liked[id] = true; VzAuth.subscriptions.clear(); for (id in subscribed) VzAuth.subscriptions[id] = true } catch (_: Exception) { }
+        try { Auth.liked.clear(); for (id in liked) Auth.liked[id] = true; Auth.subscriptions.clear(); for (id in subscribed) Auth.subscriptions[id] = true } catch (_: Exception) { }
     }
     private fun pullFromVzAuth(): Pair<Set<String>, Set<String>> {
-        return try { VzAuth.liked.filterValues { it }.keys.toSet() to VzAuth.subscriptions.filterValues { it }.keys.toSet() } catch (_: Exception) { emptySet<String>() to emptySet<String>() }
+        return try { Auth.liked.filterValues { it }.keys.toSet() to Auth.subscriptions.filterValues { it }.keys.toSet() } catch (_: Exception) { emptySet<String>() to emptySet<String>() }
     }
     private fun persistCurrent() {
         val s = stateFlow.value
@@ -105,7 +105,7 @@ class CookieAccountRepository(
     // ---------- SYNC ----------
     override suspend fun syncIfNeeded(): AccountResult {
         val cur = stateFlow.value
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         if (!cur.syncSettings.autoSyncEnabled) return AccountResult.AutoSyncDisabled
         if (!cur.shouldSync()) return AccountResult.AlreadyFresh
         return sync(force = false)
@@ -115,7 +115,7 @@ class CookieAccountRepository(
 
     override suspend fun sync(force: Boolean): AccountResult {
         return syncMutex.withLock {
-            if (!VzAuth.isLoggedIn) {
+            if (!Auth.isLoggedIn) {
                 stateFlow.value = stateFlow.value.copy(isLoggedIn = false, connection = ConnectionState.OFFLINE, isSyncing = false)
                 return@withLock AccountResult.NeedsLogin
             }
@@ -126,7 +126,7 @@ class CookieAccountRepository(
                 if (!cur.syncSettings.autoSyncEnabled) return@withLock AccountResult.AutoSyncDisabled
                 return@withLock AccountResult.AlreadyFresh
             }
-            val revision = VzAuth.accountRevision
+            val revision = Auth.accountRevision
             stateFlow.value = cur.copy(isSyncing = true, lastError = null)
             try {
                 val (vzLiked, vzSubs) = pullFromVzAuth()
@@ -180,16 +180,16 @@ class CookieAccountRepository(
                         fetchedAny = true
                     }
                 }
-                runCatching { VzAuth.refreshAccountName(appContext) }
-                if (revision != VzAuth.accountRevision || !VzAuth.isLoggedIn) return@withLock AccountResult.NeedsLogin
-                if (!fetchedAny && VzAuth.channelAvatarUrl == null) {
+                runCatching { Auth.refreshAccountName(appContext) }
+                if (revision != Auth.accountRevision || !Auth.isLoggedIn) return@withLock AccountResult.NeedsLogin
+                if (!fetchedAny && Auth.channelAvatarUrl == null) {
                     stateFlow.value = stateFlow.value.copy(isSyncing = false, lastError = "O YouTube não retornou dados confirmados.")
                     return@withLock AccountResult.Failure("O YouTube não retornou dados confirmados.")
                 }
                 val latest = stateFlow.value
                 val latestComments = (comments + latest.myComments.filterNot { it.text.isBlank() && it.commentedAt.isBlank() }).distinct()
                 val newSync = now
-                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = VzAuth.channelName ?: stateFlow.value.channelName, avatarUrl = VzAuth.channelAvatarUrl ?: stateFlow.value.avatarUrl, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = latestComments.map { it.videoId }.toSet(), myComments = latestComments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)
+                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = Auth.channelName ?: stateFlow.value.channelName, avatarUrl = Auth.channelAvatarUrl ?: stateFlow.value.avatarUrl, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = latestComments.map { it.videoId }.toSet(), myComments = latestComments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)
                 pushToVzAuth(liked, subs)
                 persistCurrent()
                 AccountResult.Success
@@ -206,11 +206,11 @@ class CookieAccountRepository(
 
     // ---------- SINGLE CHECKS ----------
     override suspend fun checkChannel(channelId: String): Boolean? = checkMutex.withLock {
-        if (!CHANNEL_RE.matches(channelId) || !VzAuth.isLoggedIn) return@withLock null
-        val revision = VzAuth.accountRevision
+        if (!CHANNEL_RE.matches(channelId) || !Auth.isLoggedIn) return@withLock null
+        val revision = Auth.accountRevision
         val now = android.os.SystemClock.elapsedRealtime()
         lastChannelCheck[channelId]?.takeIf { it.revision == revision && now - it.at < 30_000L }
-            ?.let { return@withLock VzAuth.subscriptions[channelId] ?: it.value }
+            ?.let { return@withLock Auth.subscriptions[channelId] ?: it.value }
         val status = readCheck {
             val response = postInnerTube("browse", buildBody().apply { put("browseId", channelId) })
             val matches = mutableSetOf<Boolean>()
@@ -230,21 +230,21 @@ class CookieAccountRepository(
             else { visit(response, 0); matches.singleOrNull() }
         }
         coroutineContext.ensureActive()
-        if (revision != VzAuth.accountRevision || !VzAuth.isLoggedIn) return@withLock null
+        if (revision != Auth.accountRevision || !Auth.isLoggedIn) return@withLock null
         status?.also {
             if (lastChannelCheck.size >= 256 && channelId !in lastChannelCheck) lastChannelCheck.keys.firstOrNull()?.let { id -> lastChannelCheck.remove(id) }
             lastChannelCheck[channelId] = Checked(revision, now, it)
-            VzAuth.subscriptions[channelId] = it
+            Auth.subscriptions[channelId] = it
             applySubscribed(channelId, it)
         }
     }
 
     override suspend fun checkVideo(videoId: String): Boolean? {
-        if (!VzAuth.isLoggedIn || !Regex("[A-Za-z0-9_-]{11}").matches(videoId)) return null
-        val revision = VzAuth.accountRevision
+        if (!Auth.isLoggedIn || !Regex("[A-Za-z0-9_-]{11}").matches(videoId)) return null
+        val revision = Auth.accountRevision
         val json = readCheck { postInnerTube("player", buildBody().apply { put("videoId", videoId) }) } ?: return null
         coroutineContext.ensureActive()
-        if (revision != VzAuth.accountRevision || !VzAuth.isLoggedIn) return null
+        if (revision != Auth.accountRevision || !Auth.isLoggedIn) return null
         if (json.has("error") || json.optJSONObject("responseContext")?.optJSONObject("mainAppWebResponseContext")?.opt("loggedOut") == true) return null
         val details = json.optJSONObject("videoDetails") ?: return null
         if (details.optString("videoId") != videoId) return null
@@ -253,13 +253,13 @@ class CookieAccountRepository(
             "DISLIKE", "NONE", "INDIFFERENT" -> false
             else -> null
         }
-        liked?.let { VzAuth.liked[videoId] = it; applyLiked(videoId, it) }
+        liked?.let { Auth.liked[videoId] = it; applyLiked(videoId, it) }
         details.optString("channelId").takeIf(CHANNEL_RE::matches)?.let { channel ->
-            if (VzAuth.shortChannels.size >= 256 && videoId !in VzAuth.shortChannels) VzAuth.shortChannels.keys.firstOrNull()?.let { VzAuth.shortChannels.remove(it) }
-            VzAuth.shortChannels[videoId] = channel
+            if (Auth.shortChannels.size >= 256 && videoId !in Auth.shortChannels) Auth.shortChannels.keys.firstOrNull()?.let { Auth.shortChannels.remove(it) }
+            Auth.shortChannels[videoId] = channel
             checkChannel(channel)
         }
-        return liked.takeIf { revision == VzAuth.accountRevision }
+        return liked.takeIf { revision == Auth.accountRevision }
     }
 
     private suspend fun <T> readCheck(block: suspend () -> T): T? = try {
@@ -270,7 +270,7 @@ class CookieAccountRepository(
         null
     }
     override suspend fun checkPlaylist(playlistId: String): PlaylistInfo? {
-        if (playlistId.isBlank() || !VzAuth.isLoggedIn) return null
+        if (playlistId.isBlank() || !Auth.isLoggedIn) return null
         return try {
             val detail = fetchPlaylistDetail(playlistId) ?: return stateFlow.value.myPlaylists.find { it.id == playlistId }
             val cur = stateFlow.value
@@ -281,16 +281,16 @@ class CookieAccountRepository(
 
     private fun applyLiked(id: String, liked: Boolean) {
         val cur = stateFlow.value; val n = if (liked) cur.likedVideoIds + id else cur.likedVideoIds - id
-        if (n != cur.likedVideoIds) { stateFlow.value = cur.copy(likedVideoIds = n); try { VzAuth.liked[id] = liked } catch (_: Exception) { }; persistCurrent() }
+        if (n != cur.likedVideoIds) { stateFlow.value = cur.copy(likedVideoIds = n); try { Auth.liked[id] = liked } catch (_: Exception) { }; persistCurrent() }
     }
     private fun applySubscribed(id: String, sub: Boolean) {
         val cur = stateFlow.value; val n = if (sub) cur.subscribedChannelIds + id else cur.subscribedChannelIds - id
-        if (n != cur.subscribedChannelIds) { stateFlow.value = cur.copy(subscribedChannelIds = n); try { VzAuth.subscriptions[id] = sub } catch (_: Exception) { }; persistCurrent() }
+        if (n != cur.subscribedChannelIds) { stateFlow.value = cur.copy(subscribedChannelIds = n); try { Auth.subscriptions[id] = sub } catch (_: Exception) { }; persistCurrent() }
     }
 
     // ---------- PLAYLISTS (cookie + InnerTube) ----------
     override suspend fun createPlaylist(title: String, description: String, privacy: String): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         if (title.isBlank()) return AccountResult.Failure("De um nome pra playlist.")
         return try {
             val body = buildBody().apply { put("title", title.trim()); put("description", description); put("privacyStatus", privacy) }
@@ -305,7 +305,7 @@ class CookieAccountRepository(
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel criar.") }
     }
     override suspend fun editPlaylist(playlistId: String, title: String?, description: String?, privacy: String?): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         return try {
             val body = buildBody().apply { put("playlistId", playlistId); if (title != null) put("title", title); if (description != null) put("description", description); if (privacy != null) put("privacyStatus", privacy) }
             postInnerTube("browse/edit_playlist", body)
@@ -315,7 +315,7 @@ class CookieAccountRepository(
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel editar.") }
     }
     override suspend fun deletePlaylist(playlistId: String): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         return try {
             postInnerTube("playlist/delete", buildBody().apply { put("playlistId", playlistId) })
             val cur = stateFlow.value
@@ -324,7 +324,7 @@ class CookieAccountRepository(
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel apagar.") }
     }
     override suspend fun addToPlaylist(playlistId: String, videoId: String): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         return try {
             postInnerTube("browse/edit_playlist", buildBody().apply { put("playlistId", playlistId); put("actions", org.json.JSONArray().put(JSONObject().put("action", "ACTION_ADD_VIDEO").put("addedVideoId", videoId))) })
             val cur = stateFlow.value
@@ -333,7 +333,7 @@ class CookieAccountRepository(
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel adicionar.") }
     }
     override suspend fun removeFromPlaylist(playlistId: String, videoId: String): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         return try {
             postInnerTube("browse/edit_playlist", buildBody().apply { put("playlistId", playlistId); put("actions", org.json.JSONArray().put(JSONObject().put("action", "ACTION_REMOVE_VIDEO").put("removedVideoId", videoId))) })
             val cur = stateFlow.value
@@ -344,22 +344,22 @@ class CookieAccountRepository(
 
     // ---------- ACOES OTIMISTAS ----------
     override suspend fun toggleLike(videoId: String, context: Context): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
-        return try { VzAuth.perform(VzAuth.Action("like", videoId), context); val (l, s) = pullFromVzAuth(); stateFlow.value = stateFlow.value.copy(likedVideoIds = l, subscribedChannelIds = s); AccountResult.Success } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel curtir.") }
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
+        return try { Auth.perform(Auth.Action("like", videoId), context); val (l, s) = pullFromVzAuth(); stateFlow.value = stateFlow.value.copy(likedVideoIds = l, subscribedChannelIds = s); AccountResult.Success } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel curtir.") }
     }
     override suspend fun toggleSubscribe(channelIdOrVideoId: String, isVideoId: Boolean, context: Context): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
-        return try { VzAuth.perform(VzAuth.Action(if (isVideoId) "subVideo" else "sub", channelIdOrVideoId), context); val (l, s) = pullFromVzAuth(); stateFlow.value = stateFlow.value.copy(likedVideoIds = l, subscribedChannelIds = s); AccountResult.Success } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel inscrever.") }
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
+        return try { Auth.perform(Auth.Action(if (isVideoId) "subVideo" else "sub", channelIdOrVideoId), context); val (l, s) = pullFromVzAuth(); stateFlow.value = stateFlow.value.copy(likedVideoIds = l, subscribedChannelIds = s); AccountResult.Success } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel inscrever.") }
     }
     override suspend fun addComment(videoId: String, text: String, context: Context, parentId: String?): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         if (text.isBlank()) return AccountResult.Failure("Escreva o comentario.")
         return try {
             // ANTES o texto era descartado e a acao "comment" caia no caminho de
             // inscrever-se (e falhava no regex de canal). Agora vai com texto + pai.
-            val action = if (parentId.isNullOrBlank()) VzAuth.Action("comment", videoId, text = text)
-            else VzAuth.Action("reply", videoId, text = text, parentId = parentId)
-            VzAuth.perform(action, context)
+            val action = if (parentId.isNullOrBlank()) Auth.Action("comment", videoId, text = text)
+            else Auth.Action("reply", videoId, text = text, parentId = parentId)
+            Auth.perform(action, context)
             val current = stateFlow.value
             val verified = current.myComments.filterNot { it.text.isBlank() && it.commentedAt.isBlank() }
             stateFlow.value = current.copy(myComments = verified + MyCommentInfo(videoId = videoId, text = text),
@@ -370,9 +370,9 @@ class CookieAccountRepository(
     }
 
     override suspend fun likeComment(commentId: String, like: Boolean, context: Context): AccountResult {
-        if (!VzAuth.isLoggedIn) return AccountResult.NeedsLogin
+        if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         return try {
-            VzAuth.perform(VzAuth.Action("commentLike", commentId, like = like), context)
+            Auth.perform(Auth.Action("commentLike", commentId, like = like), context)
             AccountResult.Success
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel curtir o comentario.") }
     }
@@ -382,7 +382,7 @@ class CookieAccountRepository(
     private fun sapisidHash(sapisid: String, origin: String): String { val ts = System.currentTimeMillis() / 1000L; return "${ts}_${sha1Hex("$ts $sapisid $origin")}" }
     private fun buildBody(): JSONObject = JSONObject().apply { put("context", JSONObject().apply { put("client", JSONObject().apply { put("clientName", "WEB_REMIX"); put("clientVersion", WEB_REMIX_VERSION); put("hl", "pt-BR"); put("gl", "BR") }) }) }
     private suspend fun postInnerTube(endpoint: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
-        val session = VzAuth.sessionForRepository() ?: throw IOException("Sem sessao. Conecte sua conta.")
+        val session = Auth.sessionForRepository() ?: throw IOException("Sem sessao. Conecte sua conta.")
         val (cookieHeader, sapisid) = session
         val url = URL("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false&key=$YT_API_KEY")
         val conn = url.openConnection() as HttpURLConnection
@@ -449,7 +449,7 @@ class CookieAccountRepository(
         return try { val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEhistory") }); val ids = collectVideoIds(res); ids.map { MyCommentInfo(it, "", "", "") } } catch (_: Exception) { emptyList() }
     }
     private suspend fun fetchMyPublishedLight(): List<PublishedVideoInfo> {
-        val channelId = stateFlow.value.channelId ?: VzAuth.channelName ?: return emptyList()
+        val channelId = stateFlow.value.channelId ?: Auth.channelName ?: return emptyList()
         return try { val res = postInnerTube("browse", buildBody().apply { put("browseId", channelId) }); collectVideoIds(res).map { PublishedVideoInfo(it) } } catch (_: Exception) { emptyList() }
     }
     private suspend fun fetchVideoInfo(id: String): PublishedVideoInfo? {

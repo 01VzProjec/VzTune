@@ -44,7 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.PersonAdd
 import com.vztechcore.vztune.ui.icons.actions.PersonCheck
 import com.vztechcore.vztune.ui.icons.navigation.Search
@@ -54,7 +54,7 @@ enum class SubscribePlatform { CANAL, ARTISTA }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VzSubscribeButton(
+fun SubscribeButton(
     vzSubscribed: Boolean, ytSubscribed: Boolean?, hasAccount: Boolean,
     onVzToggle: () -> Unit, onYtClick: () -> Unit, onNeedLogin: () -> Unit,
     modifier: Modifier = Modifier, checking: Boolean = false, count: String? = null,
@@ -75,7 +75,7 @@ fun VzSubscribeButton(
     val textColor = if (vzSubscribed && remote) Color.Black else Color.White
     Box(modifier.height(if (artist) ArtistActionHeight else 32.dp).clip(RoundedCornerShape(50)).background(bg).border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(50)).clickable { showMenu = true }.padding(horizontal = if (artist) 10.dp else 14.dp), contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (any) VzIcons.PersonCheck else VzIcons.PersonAdd, null, tint = textColor, modifier = Modifier.size(16.dp))
+            Icon(if (any) AppIcons.PersonCheck else AppIcons.PersonAdd, null, tint = textColor, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             if (artist) Text(label, style = MaterialTheme.typography.labelMedium, color = textColor, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             else Text(label, style = MaterialTheme.typography.labelMedium, color = textColor, fontWeight = FontWeight.Bold)
@@ -96,7 +96,7 @@ fun VzSubscribeButton(
                 }
                 if (allowYouTube) {
                 Spacer(Modifier.height(8.dp))
-                // YouTube: tocar ja inscreve OU ja cancela (VzYouTubeActions executa na hora, sem dialog).
+                // YouTube: tocar ja inscreve OU ja cancela (YouTubeActions executa na hora, sem dialog).
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (hasAccount) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.04f)).clickable(enabled = !checking) { if (!hasAccount) { showMenu = false; onNeedLogin() } else if (ytSubscribed == null) { onRecheck() } else { onYtClick(); showMenu = false } }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (remote) "Cancelar inscrição no YouTube" else "Inscreva-se no YouTube", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (hasAccount) Color.White else Color.White.copy(alpha = 0.45f), modifier = Modifier.weight(1f))
                     if (!hasAccount) Text("Sem conta", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.45f))

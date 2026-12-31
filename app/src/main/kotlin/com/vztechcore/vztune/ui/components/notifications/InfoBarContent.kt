@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.vztechcore.vztune.ui.components.feedback
-
+package com.vztechcore.vztune.ui.components.notifications
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,7 +61,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Check
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.components.text.copyToClipboard
@@ -70,14 +69,14 @@ import com.vztechcore.vztune.ui.icons.actions.ContentCopy
 import com.vztechcore.vztune.ui.icons.actions.ExclamationCircle
 
 @Composable
-internal fun VzInfoBar(message: VzInfoMessage, onIconClick: () -> Unit, onDismiss: () -> Unit) {
+internal fun InfoBar(message: InfoMessage, onIconClick: () -> Unit, onDismiss: () -> Unit) {
     val strip = when (message.type) {
-        VzInfoType.SUCCESS -> Color(0xFF2FD06A)
-        VzInfoType.WARNING -> Color(0xFFFF9F0A)
-        VzInfoType.ERROR -> Color(0xFFFF453A)
+        InfoType.SUCCESS -> Color(0xFF2FD06A)
+        InfoType.WARNING -> Color(0xFFFF9F0A)
+        InfoType.ERROR -> Color(0xFFFF453A)
     }
     // Sucesso não tem o que explicar: o ícone é só decorativo. Erro/aviso abre o submenu.
-    val canExplain = message.type != VzInfoType.SUCCESS
+    val canExplain = message.type != InfoType.SUCCESS
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color(0xFF1B2436),
@@ -89,10 +88,10 @@ internal fun VzInfoBar(message: VzInfoMessage, onIconClick: () -> Unit, onDismis
             Box(Modifier.width(6.dp).fillMaxHeight().background(strip))
             if (canExplain) {
                 IconButton(onClick = onIconClick, modifier = Modifier.size(40.dp).align(Alignment.CenterVertically)) {
-                    Icon(VzIcons.ExclamationCircle, "Ver por que isso aconteceu", tint = strip, modifier = Modifier.size(22.dp))
+                    Icon(AppIcons.ExclamationCircle, "Ver por que isso aconteceu", tint = strip, modifier = Modifier.size(22.dp))
                 }
             } else {
-                Icon(VzIcons.Check, null, tint = strip, modifier = Modifier.size(22.dp).align(Alignment.CenterVertically).padding(start = 10.dp))
+                Icon(AppIcons.Check, null, tint = strip, modifier = Modifier.size(22.dp).align(Alignment.CenterVertically).padding(start = 10.dp))
             }
             Text(
                 message.text,
@@ -101,115 +100,115 @@ internal fun VzInfoBar(message: VzInfoMessage, onIconClick: () -> Unit, onDismis
                 maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp).align(Alignment.CenterVertically)) {
-                Icon(VzIcons.Close, "Fechar", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                Icon(AppIcons.Close, "Fechar", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
             }
         }
     }
 }
 
-data class VzErrorReason(val title: String, val body: String)
+data class ErrorReason(val title: String, val body: String)
 
 /** Motivos possíveis — são possibilidades, não certeza. Ordem: código HTTP primeiro. */
-fun vzErrorReasons(action: VzInfoAction, code: String?): List<VzErrorReason> {
-    val list = mutableListOf<VzErrorReason>()
+fun errorReasons(action: InfoAction, code: String?): List<ErrorReason> {
+    val list = mutableListOf<ErrorReason>()
     when (code) {
-        "400" -> list += VzErrorReason(
+        "400" -> list += ErrorReason(
             "O YouTube recusou a requisição (erro 400)",
             "Erro 400 quer dizer que a requisição chegou lá, mas o YouTube não aceitou. Não é a sua internet: é o YouTube dizendo 'não dá pra fazer isso desse jeito'. Acontece quando o comentário é bloqueado, o texto parece spam ou a ação não é permitida nesse vídeo.",
         )
         "401", "403" -> {
-            if (action == VzInfoAction.YTMUSIC) {
-                list += VzErrorReason(
+            if (action == InfoAction.YTMUSIC) {
+                list += ErrorReason(
                     "Acesso recusado temporariamente (erro $code)",
                     "Esse carregamento do YT Music é anônimo (não usa sua conta), então reconectar o login não resolve. O servidor provavelmente recusou por rajada de requisições ou IP compartilhado nos dados móveis.",
                 )
             } else {
-                list += VzErrorReason(
+                list += ErrorReason(
                     "Sua sessão expirou (erro $code)",
                     "O YouTube não reconheceu mais a sua conta. Conecta de novo que volta a funcionar.",
                 )
             }
         }
-        "429" -> list += VzErrorReason(
+        "429" -> list += ErrorReason(
             "Muitos pedidos de uma vez (erro 429)",
             "O YouTube pediu calma. Espera um pouquinho e tenta de novo.",
         )
-        "500", "502", "503" -> list += VzErrorReason(
+        "500", "502", "503" -> list += ErrorReason(
             "O YouTube está instável (erro $code)",
             "O problema está do lado do YouTube. Espera alguns minutos e tenta de novo.",
         )
     }
     when (action) {
-        VzInfoAction.COMMENT -> {
-            list += VzErrorReason(
+        InfoAction.COMMENT -> {
+            list += ErrorReason(
                 "Comentários desativados no vídeo",
                 "O criador pode ter desligado os comentários desse vídeo. Aí ninguém consegue comentar, nem pelo app nem pelo YouTube.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Texto marcado como spam",
                 "Link, número de telefone ou certas palavras fazem o YouTube recusar o comentário na hora.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Conta de criador / canal de marca",
                 "Algumas contas de criador e canais de marca têm limitação pra comentar com essa sessão. Pra confirmar, tenta comentar pelo app do YouTube.",
             )
         }
-        VzInfoAction.LIKE_COMMENT -> {
-            list += VzErrorReason(
+        InfoAction.LIKE_COMMENT -> {
+            list += ErrorReason(
                 "Comentário removido",
                 "Se o comentário foi apagado, não dá mais pra curtir.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Conta de criador / canal de marca",
                 "Algumas contas de criador e canais de marca têm limitação pra curtir comentário com essa sessão. Pra confirmar, tenta curtir pelo app do YouTube.",
             )
         }
-        VzInfoAction.LIKE -> {
-            list += VzErrorReason(
+        InfoAction.LIKE -> {
+            list += ErrorReason(
                 "Vídeo indisponível",
                 "Se o vídeo saiu do ar ou ficou privado, não dá pra curtir.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Sessão expirada",
                 "Se a conta desconectou, conecta de novo e tenta.",
             )
         }
-        VzInfoAction.SUBSCRIBE -> {
-            list += VzErrorReason(
+        InfoAction.SUBSCRIBE -> {
+            list += ErrorReason(
                 "Canal indisponível",
                 "Se o canal foi excluído ou ficou privado, não dá pra inscrever.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Sessão expirada",
                 "Se a conta desconectou, conecta de novo e tenta.",
             )
         }
-        VzInfoAction.PLAYLIST -> {
-            list += VzErrorReason(
+        InfoAction.PLAYLIST -> {
+            list += ErrorReason(
                 "Playlist removida",
                 "Se a playlist foi apagada, não dá pra mexer nela.",
             )
         }
-        VzInfoAction.YTMUSIC -> {
-            list += VzErrorReason(
+        InfoAction.YTMUSIC -> {
+            list += ErrorReason(
                 "Limite temporário do YouTube Music",
                 "Nos dados móveis (IP compartilhado pela operadora) ou após muitas buscas seguidas, o YouTube Music pode bloquear temporariamente o acesso (HTTP 429 ou 403) e voltar sozinho depois de alguns minutos.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Oscilação de rede ou tempo esgotado",
                 "Se a conexão demorar demais para responder ou perder pacotes, o carregamento falha antes de trazer os dados.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Use o log abaixo para confirmar",
                 "Copie o log de diagnóstico logo abaixo para saber exatamente se foi HTTP 429, 403, 5xx ou tempo esgotado.",
             )
         }
-        VzInfoAction.GENERIC -> {
-            list += VzErrorReason(
+        InfoAction.GENERIC -> {
+            list += ErrorReason(
                 "Sem conexão",
                 "Se o celular estiver sem internet, o app nem consegue enviar.",
             )
-            list += VzErrorReason(
+            list += ErrorReason(
                 "Sessão expirada",
                 "Se a conta desconectou, conecta de novo e tenta.",
             )
@@ -220,10 +219,10 @@ fun vzErrorReasons(action: VzInfoAction, code: String?): List<VzErrorReason> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) {
+internal fun ErrorReasonsSheet(message: InfoMessage, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
-    val reasons = remember(message) { vzErrorReasons(message.action, message.errorCode) }
+    val reasons = remember(message) { errorReasons(message.action, message.errorCode) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -255,7 +254,7 @@ internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) 
             Spacer(Modifier.height(18.dp))
             reasons.forEach { reason ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Icon(VzIcons.ExclamationCircle, null, tint = Color(0xFFFF453A), modifier = Modifier.size(20.dp).padding(top = 2.dp))
+                    Icon(AppIcons.ExclamationCircle, null, tint = Color(0xFFFF453A), modifier = Modifier.size(20.dp).padding(top = 2.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(reason.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -292,7 +291,7 @@ internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) 
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(VzIcons.ContentCopy, null, modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.ContentCopy, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Copiar log")
                 }
@@ -300,7 +299,7 @@ internal fun VzErrorReasonsSheet(message: VzInfoMessage, onDismiss: () -> Unit) 
             Spacer(Modifier.height(16.dp))
             Text("O que tentar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            val tips = if (message.action == VzInfoAction.YTMUSIC) {
+            val tips = if (message.action == InfoAction.YTMUSIC) {
                 listOf(
                     "Aguarda alguns segundos antes de fazer outra busca.",
                     "Evita trocar rápido demais entre abas para não gerar rajadas.",

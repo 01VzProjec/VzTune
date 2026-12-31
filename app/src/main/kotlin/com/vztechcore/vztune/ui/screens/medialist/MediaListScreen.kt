@@ -55,7 +55,7 @@ import com.vztechcore.vztune.data.download.DownloadStatus
 import com.vztechcore.vztune.data.download.TrackDownloadItem
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.ui.components.download.LocalDownloadedKeys
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.PlaylistCoverPalette
 import com.vztechcore.vztune.ui.components.sheets.MediaListArtistPickerSheet
@@ -300,7 +300,7 @@ fun MediaListScreen(
                                 .height(280.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            VzLoading(Modifier.size(160.dp))
+                            Loading(Modifier.size(160.dp))
                         }
                     }
                     state.errorMessage != null -> item(key = "error") {

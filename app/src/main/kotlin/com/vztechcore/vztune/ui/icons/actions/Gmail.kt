@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 
 private val GmailVector by lazy {
     ImageVector.Builder("Gmail", 24.dp, 24.dp, 24f, 24f).apply {
@@ -22,4 +22,4 @@ private val GmailVector by lazy {
         part("M18.5 5.1C20.4 3.65 23 4.4 23 6.8V8L18.5 11.5Z", 0xFFFBBC04)
     }.build()
 }
-val VzIcons.Gmail: ImageVector get() = GmailVector
+val AppIcons.Gmail: ImageVector get() = GmailVector

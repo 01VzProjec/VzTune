@@ -37,7 +37,7 @@ private val AccentBlue = Color(0xFF1E40AF)
 
 /** Horizontally scrollable pill tabs, shared by the playlist, search and library screens. */
 @Composable
-fun <T> VzChipRow(
+fun <T> ChipRow(
     items: List<T>,
     selected: T,
     label: (T) -> String,

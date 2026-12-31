@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalConfiguration
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -57,23 +57,23 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.feedback.VzInfoBarHost
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
-import com.vztechcore.vztune.ui.components.auth.VzAuthGateSheet
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.notifications.InfoBarHost
+import com.vztechcore.vztune.ui.components.notifications.InfoCenter
+import com.vztechcore.vztune.ui.components.auth.AuthGateSheet
 import com.vztechcore.vztune.ui.components.comments.ShortsCommentsPanel
 import com.vztechcore.vztune.ui.components.comments.ShortReplyBatch
 import com.vztechcore.vztune.ui.components.comments.ShortCommentSession
 import com.vztechcore.vztune.ui.components.comments.ShortAuthorProfile
-import com.vztechcore.vztune.ui.components.comments.VzComment
+import com.vztechcore.vztune.ui.components.comments.Comment
 import com.vztechcore.vztune.ui.components.comments.vzShortCount
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
-import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
+import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
+import com.vztechcore.vztune.ui.components.subscribe.SubscribeButton
 import com.vztechcore.vztune.ui.components.comments.sampleCommentsFor
-import com.vztechcore.vztune.ui.components.text.VzDescriptionText
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.components.text.DescriptionText
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Add
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 import com.vztechcore.vztune.ui.icons.actions.Bookmark
@@ -152,7 +152,7 @@ internal fun shortAgo(text: String?): String {
 internal fun ShortDescriptionText(text: String) {
     // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
     // URL marinho + sheet, email/nick azul claro copia, telefone verde copia WhatsApp.
-    VzDescriptionText(text = text)
+    DescriptionText(text = text)
 }
 
 

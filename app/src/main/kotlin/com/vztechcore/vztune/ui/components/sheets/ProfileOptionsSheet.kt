@@ -40,9 +40,9 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.ui.components.cards.ArtistCircleCard
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Share
 import com.vztechcore.vztune.ui.icons.actions.Person
 import com.vztechcore.vztune.ui.icons.media.ArtistIcon
@@ -86,7 +86,7 @@ fun ProfileOptionsSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             SheetOptionRow(
-                icon = VzIcons.Groups,
+                icon = AppIcons.Groups,
                 label = "Outros encontrados",
                 subtitle = when {
                     isLoadingFound -> "Procurando..."
@@ -96,7 +96,7 @@ fun ProfileOptionsSheet(
                 onClick = onFoundProfilesClick,
             )
             SheetOptionRow(
-                icon = VzIcons.Share,
+                icon = AppIcons.Share,
                 label = "Compartilhar",
                 onClick = {
                     onShareClick()
@@ -149,7 +149,7 @@ fun FoundProfilesSheet(
                         Modifier.fillMaxWidth().padding(vertical = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        VzLoading(Modifier.size(96.dp))
+                        Loading(Modifier.size(96.dp))
                     }
                 }
 
@@ -229,7 +229,7 @@ private fun FoundProfileRow(profile: Artist, onClick: () -> Unit) {
                 )
             } else {
                 Icon(
-                    imageVector = if (profile.source == Source.YOUTUBE) VzIcons.Person else VzIcons.ArtistIcon,
+                    imageVector = if (profile.source == Source.YOUTUBE) AppIcons.Person else AppIcons.ArtistIcon,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.size(24.dp),

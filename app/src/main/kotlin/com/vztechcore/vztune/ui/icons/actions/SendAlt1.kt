@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 
 private val plane by lazy {
     ImageVector.Builder("SendAlt1", 24.dp, 24.dp, 24f, 24f).addPath(
@@ -19,4 +19,4 @@ private val plane by lazy {
         strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
     ).build()
 }
-val VzIcons.SendAlt1: ImageVector get() = plane
+val AppIcons.SendAlt1: ImageVector get() = plane

@@ -71,12 +71,12 @@ import com.vztechcore.vztune.ui.components.cards.CoverCard
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
 import com.vztechcore.vztune.ui.components.cards.ChannelPlaylistCard
 import com.vztechcore.vztune.ui.components.cards.ChannelVideoCard
-import com.vztechcore.vztune.ui.components.cards.VzVideoCard
+import com.vztechcore.vztune.ui.components.cards.VideoCard
 import com.vztechcore.vztune.ui.components.cards.PlaylistOptionsSheet
 import com.vztechcore.vztune.ui.components.cards.ShortsGridRows
 import com.vztechcore.vztune.ui.components.cards.ShortsOptionsSheet
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.player.MediaThumbnail
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.R
@@ -92,7 +92,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import kotlinx.coroutines.launch
 import com.vztechcore.vztune.ui.icons.actions.ChevronRight
 import com.vztechcore.vztune.ui.icons.actions.ExpandMore
@@ -111,11 +111,11 @@ import com.vztechcore.vztune.ui.components.sheets.ProfileOptionsSheet
 import androidx.compose.ui.draw.blur
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.text.LinkifiedText
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.auth.VzAuthGateSheet
-import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
-import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
-import com.vztechcore.vztune.ui.components.feedback.VzLoadMoreContent
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.AuthGateSheet
+import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
+import com.vztechcore.vztune.ui.components.subscribe.SubscribeButton
+import com.vztechcore.vztune.ui.components.feedback.LoadMoreContent
 
 internal val RowPadding = PaddingValues(horizontal = 16.dp)
 private val CoverWidth = 160.dp
@@ -240,8 +240,8 @@ var viewerImageUrl by remember { mutableStateOf<String?>(null) }
     // Menu de 3 pontinhos: "Canais/Contas encontradas" + Compartilhar. O primeiro abre a lista de perfis com o mesmo nome.
 shortMenu?.let { sh ->
     val shKey = StoredTrack.from(sh).key
-    if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
-    if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
+    if (showLoginGate) { AuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (showLoginExplainer) { LoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 
     ShortsOptionsSheet(
         track = sh,
@@ -320,7 +320,7 @@ onBannerClick = { viewerImageUrl = state.bannerUrl },
                         Modifier.fillMaxWidth().height(280.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        VzLoading(Modifier.size(160.dp))
+                        Loading(Modifier.size(160.dp))
                     }
                 }
 
@@ -355,7 +355,7 @@ onBannerClick = { viewerImageUrl = state.bannerUrl },
                                     item(key = "home_hero") {
                                         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                                             val pv = nowPlaying.playbackOf(heroVideo)
-                                            VzVideoCard(track = heroVideo, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onClick = { onVideoClick(heroVideo) }, onMoreClick = { onTrackInfoClick(heroVideo) }, horizontalPadding = 0.dp)
+                                            VideoCard(track = heroVideo, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onClick = { onVideoClick(heroVideo) }, onMoreClick = { onTrackInfoClick(heroVideo) }, horizontalPadding = 0.dp)
                                         }
                                     }
                                 } else if (!state.isLoading && !hasChannelVideos && !hasChannelShorts && !hasChannelPlaylists) {
@@ -370,7 +370,7 @@ onBannerClick = { viewerImageUrl = state.bannerUrl },
                                             items(forYouVideos, key = { "fy_" + it.id }) { video ->
 Box(Modifier.width(300.dp)) {
 val pv = nowPlaying.playbackOf(video)
-VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }, horizontalPadding = 0.dp, showChannelRow = false)
+VideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onClick = { onVideoClick(video) }, onMoreClick = { onTrackInfoClick(video) }, horizontalPadding = 0.dp, showChannelRow = false)
 }
                                             }
                                         }
@@ -386,7 +386,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 if (homeVideosVisible < displayState.videos.size || state.channelVideosHasMore) {
                                     item(key = "home_videos_expand") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).clickable { if (homeVideosVisible < displayState.videos.size) homeVideosVisible += 4 else onLoadMoreChannelVideos() }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                            Icon(imageVector = VzIcons.ExpandMore, contentDescription = "Mostrar mais vídeos", tint = Color.White, modifier = Modifier.size(24.dp))
+                                            Icon(imageVector = AppIcons.ExpandMore, contentDescription = "Mostrar mais vídeos", tint = Color.White, modifier = Modifier.size(24.dp))
                                         }
                                     }
                                 }
@@ -399,7 +399,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 if (homeTopVideosVisible < topVideos.size || state.channelVideosHasMore) {
                                     item(key = "home_top_expand") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).clickable { if (homeTopVideosVisible < topVideos.size) homeTopVideosVisible += 4 else onLoadMoreChannelVideos() }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                            Icon(imageVector = VzIcons.ExpandMore, contentDescription = "Mostrar mais", tint = Color.White, modifier = Modifier.size(24.dp))
+                                            Icon(imageVector = AppIcons.ExpandMore, contentDescription = "Mostrar mais", tint = Color.White, modifier = Modifier.size(24.dp))
                                         }
                                     }
                                 }
@@ -416,7 +416,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 if (homePlaylistsVisible < displayState.channelPlaylists.size || displayState.channelPlaylistsHasMore) {
                                     item(key = "home_playlists_expand") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)).clickable { if (homePlaylistsVisible < displayState.channelPlaylists.size) homePlaylistsVisible += 4 else onLoadMoreChannelPlaylists() }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                            Icon(imageVector = VzIcons.ExpandMore, contentDescription = "Mostrar mais playlists", tint = Color.White, modifier = Modifier.size(24.dp))
+                                            Icon(imageVector = AppIcons.ExpandMore, contentDescription = "Mostrar mais playlists", tint = Color.White, modifier = Modifier.size(24.dp))
                                         }
                                     }
                                 }
@@ -445,7 +445,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 if (state.channelVideosHasMore) {
                                     item(key = "channel_load_more") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMoreChannelVideos() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                                            VzLoadMoreContent(isLoading = state.isLoadingMoreChannelVideos)
+                                            LoadMoreContent(isLoading = state.isLoadingMoreChannelVideos)
                                         }
                                     }
                                 }
@@ -460,7 +460,7 @@ VzVideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onC
                                 if (displayState.channelPlaylistsHasMore) {
                                     item(key = "channel_playlists_load_more") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMoreChannelPlaylists() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                                            VzLoadMoreContent(isLoading = state.isLoadingMoreChannelPlaylists)
+                                            LoadMoreContent(isLoading = state.isLoadingMoreChannelPlaylists)
                                         }
                                     }
                                 }
@@ -478,7 +478,7 @@ onMoreClick = { shortMenu = it },
                                                                 if (state.channelShortsHasMore) {
                                     item(key = "channel_shorts_load_more") {
                                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable { onLoadMoreChannelShorts() }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                                            VzLoadMoreContent(isLoading = state.isLoadingMoreChannelShorts)
+                                            LoadMoreContent(isLoading = state.isLoadingMoreChannelShorts)
                                         }
                                     }
                                 }

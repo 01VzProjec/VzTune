@@ -72,12 +72,12 @@ import com.vztechcore.vztune.ui.components.cards.CoverCard
 import com.vztechcore.vztune.ui.components.cards.TrackListRow
 import com.vztechcore.vztune.ui.components.cards.ChannelPlaylistCard
 import com.vztechcore.vztune.ui.components.cards.ChannelVideoCard
-import com.vztechcore.vztune.ui.components.cards.VzVideoCard
+import com.vztechcore.vztune.ui.components.cards.VideoCard
 import com.vztechcore.vztune.ui.components.cards.PlaylistOptionsSheet
 import com.vztechcore.vztune.ui.components.cards.ShortsGridRows
 import com.vztechcore.vztune.ui.components.cards.ShortsOptionsSheet
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.player.MediaThumbnail
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.R
@@ -93,7 +93,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import kotlinx.coroutines.launch
 import com.vztechcore.vztune.ui.icons.actions.ChevronRight
 import com.vztechcore.vztune.ui.icons.actions.ExpandMore
@@ -112,11 +112,11 @@ import com.vztechcore.vztune.ui.components.sheets.ProfileOptionsSheet
 import androidx.compose.ui.draw.blur
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.text.LinkifiedText
-import com.vztechcore.vztune.ui.components.auth.VzAuth
-import com.vztechcore.vztune.ui.components.auth.VzAuthGateSheet
-import com.vztechcore.vztune.ui.components.auth.VzLoginExplainerSheet
-import com.vztechcore.vztune.ui.components.subscribe.VzSubscribeButton
-import com.vztechcore.vztune.ui.components.feedback.VzLoadMoreContent
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.AuthGateSheet
+import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
+import com.vztechcore.vztune.ui.components.subscribe.SubscribeButton
+import com.vztechcore.vztune.ui.components.feedback.LoadMoreContent
 
 @Composable
 internal fun ArtistDescription(description: String?) {
@@ -179,7 +179,7 @@ internal fun SectionHeaderArrow(
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(VzIcons.Play, contentDescription = "Tocar tudo", tint = Color.Black, modifier = Modifier.size(16.dp))
+                    Icon(AppIcons.Play, contentDescription = "Tocar tudo", tint = Color.Black, modifier = Modifier.size(16.dp))
                     Text(text = "Tocar tudo", style = MaterialTheme.typography.labelLarge, color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
@@ -190,7 +190,7 @@ internal fun SectionHeaderArrow(
                 Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).clickable { onArrowClick() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(VzIcons.ChevronRight, contentDescription = "Ver tudo", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(AppIcons.ChevronRight, contentDescription = "Ver tudo", tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -252,10 +252,10 @@ searchOpen: Boolean = false,
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaListCircleButton(VzIcons.ArrowBackIos, "Voltar", onBackClick)
+            MediaListCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MediaListCircleButton(VzIcons.Search, "Buscar no canal", onSearchToggle)
-                MediaListCircleButton(VzIcons.MoreVert, "Mais opções", onMoreClick)
+                MediaListCircleButton(AppIcons.Search, "Buscar no canal", onSearchToggle)
+                MediaListCircleButton(AppIcons.MoreVert, "Mais opções", onMoreClick)
             }
         }
         // Lupa: campo de busca dentro do canal, filtra os videos/playlists ja carregados.
@@ -336,12 +336,12 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val followShape = RoundedCornerShape(50)
-            VzSubscribeButton(
+            SubscribeButton(
                 vzSubscribed = state.isFollowing,
-                ytSubscribed = VzAuth.isSubscribed(state.artistId),
-                hasAccount = VzAuth.isLoggedIn,
+                ytSubscribed = Auth.isSubscribed(state.artistId),
+                hasAccount = Auth.isLoggedIn,
                 onVzToggle = { onFollowClick() },
-                onYtClick = { VzAuth.openSubscribe(state.artistId) },
+                onYtClick = { Auth.openSubscribe(state.artistId) },
                 onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
             )
         }
@@ -373,8 +373,8 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             }
         }
     }
-    if (showLoginGate) { VzAuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
-    if (showLoginExplainer) { VzLoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
+    if (showLoginGate) { AuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
+    if (showLoginExplainer) { LoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 }
 
 /** Slide de Musicas populares: 4 faixas por pagina, arrasta da direita pra esquerda pra proxima fileira de 4. */
@@ -477,7 +477,7 @@ private fun ChannelLoadMoreButton(label: String, onClick: () -> Unit) {
 private fun ChannelShowMoreButton(onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).clickable { onClick() }, contentAlignment = Alignment.Center) {
-            Icon(VzIcons.ExpandMore, contentDescription = "Mostrar mais", tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(AppIcons.ExpandMore, contentDescription = "Mostrar mais", tint = Color.White, modifier = Modifier.size(24.dp))
         }
     }
 }

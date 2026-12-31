@@ -45,7 +45,7 @@ import com.vztechcore.vztune.ui.icons.actions.Add
 import com.vztechcore.vztune.ui.icons.actions.Check
 import com.vztechcore.vztune.ui.components.rows.SheetDownloadProgressRow
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.theme.DownloadGreen
 import com.vztechcore.vztune.ui.icons.actions.Delete
 import com.vztechcore.vztune.ui.icons.actions.DeleteFilled
@@ -150,7 +150,7 @@ fun RemoveDownloadSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = VzIcons.DownloadDone,
+                        imageVector = AppIcons.DownloadDone,
                         contentDescription = null,
                         tint = DownloadGreen,
                         modifier = Modifier.size(22.dp),
@@ -206,7 +206,7 @@ fun RemoveDownloadSheet(
                             .height(46.dp),
                     ) {
                         Icon(
-                            imageVector = VzIcons.Delete,
+                            imageVector = AppIcons.Delete,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -346,7 +346,7 @@ internal fun PlaylistPickerSheet(
                         Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(imageVector = VzIcons.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        Icon(imageVector = AppIcons.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -430,7 +430,7 @@ private fun PlaylistPickerRow(
                 )
 
                 else -> Icon(
-                    imageVector = VzIcons.PlaylistAdd,
+                    imageVector = AppIcons.PlaylistAdd,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.6f),
                     modifier = Modifier.size(24.dp),
@@ -457,7 +457,7 @@ private fun PlaylistPickerRow(
         }
         if (containsTrack) {
             Icon(
-                imageVector = VzIcons.Check,
+                imageVector = AppIcons.Check,
                 contentDescription = "Já está na playlist",
                 tint = DownloadGreen,
                 modifier = Modifier.size(22.dp),
@@ -496,7 +496,7 @@ internal fun ArtistPickerSheet(
             )
             artists.forEach { artistName ->
                 SheetOptionRow(
-                    icon = VzIcons.ArtistIcon,
+                    icon = AppIcons.ArtistIcon,
                     label = artistName,
                     onClick = { onPick(artistName) },
                 )

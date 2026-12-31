@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Person
 
 /** Separa o campo owner ("Artista A, Artista B") em nomes individuais. */
@@ -77,7 +77,7 @@ fun MediaListArtistPickerSheet(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     Icon(
-                        imageVector = VzIcons.Person,
+                        imageVector = AppIcons.Person,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.8f),
                         modifier = Modifier.size(22.dp),

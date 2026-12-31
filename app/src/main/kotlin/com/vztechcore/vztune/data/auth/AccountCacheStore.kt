@@ -2,11 +2,11 @@
 // AccountCacheStore v2 - SUBSTITUI o arquivo antigo.
 // Agora salva a conta COMPLETA em JSON dentro de SharedPreferences, sem Room novo.
 // Salva: curtidos YT + Music, inscritos, comentarios, playlists, publicados, tags, lastSync.
-// Nao salva cookie nem senha. Cookie continua so no VzAuth.
+// Nao salva cookie nem senha. Cookie continua so no Auth.
 // Compat: se achar o cache antigo (so IDs), ele migra sozinho.
 package com.vztechcore.vztune.data.auth
 
-import com.vztechcore.vztune.ui.components.auth.VzAuth
+import com.vztechcore.vztune.ui.components.auth.Auth
 
 import android.content.Context
 import org.json.JSONArray

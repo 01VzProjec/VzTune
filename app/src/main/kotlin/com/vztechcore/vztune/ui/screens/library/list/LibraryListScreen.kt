@@ -33,12 +33,12 @@ import com.vztechcore.vztune.R
 import com.vztechcore.vztune.core.domain.music.*
 import com.vztechcore.vztune.data.prefs.models.FollowedArtist
 import com.vztechcore.vztune.data.prefs.store.SavedShortSound
-import com.vztechcore.vztune.data.prefs.store.VzCachePolicy
+import com.vztechcore.vztune.data.prefs.store.CachePolicy
 import com.vztechcore.vztune.ui.components.cards.*
 import com.vztechcore.vztune.ui.components.layout.DetailTopBar
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.playbackOf
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.media.Download
 import com.vztechcore.vztune.ui.icons.navigation.Search
@@ -58,7 +58,7 @@ fun LibraryListScreen(
     onTrackInfoClick: (Track) -> Unit,
     onArtistClick: (FollowedArtist) -> Unit,
     onShortClick: (Track, List<Track>) -> Unit,
-    onCachePolicy: (VzCachePolicy) -> Unit,
+    onCachePolicy: (CachePolicy) -> Unit,
     onRemoveSound: (String) -> Unit,
     onOpenSoundSource: (SavedShortSound) -> Unit,
     settings: Boolean = false,
@@ -103,15 +103,15 @@ fun LibraryListScreen(
                 val shuffled = tracks.shuffled()
                 shuffled.firstOrNull()?.let { play(it, shuffled) }
             }, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                Icon(VzIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Aleatório")
+                Icon(AppIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Aleatório")
             }
             if (isCache) LibraryAction(painter = R.drawable.vz_library_settings, description = "Configurações do cache", onClick = onOpenSettings)
-            if (state.shortcut == LibraryShortcut.DOWNLOADS) LibraryAction(VzIcons.Download, "Histórico de downloads", onDownloadsHistoryClick)
-            LibraryAction(VzIcons.Search, "Pesquisar") { if (searching) closeSearch() else searching = true }
+            if (state.shortcut == LibraryShortcut.DOWNLOADS) LibraryAction(AppIcons.Download, "Histórico de downloads", onDownloadsHistoryClick)
+            LibraryAction(AppIcons.Search, "Pesquisar") { if (searching) closeSearch() else searching = true }
         })
         if (searching) OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
             label = { Text(if (state.isArtistList) "Pesquisar nome ou @" else "Pesquisar nesta lista") },
-            trailingIcon = { LibraryAction(VzIcons.Close, "Fechar pesquisa") { closeSearch() } },
+            trailingIcon = { LibraryAction(AppIcons.Close, "Fechar pesquisa") { closeSearch() } },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         if (state.isArtistList) LibraryChips(FollowFilter.entries, followFilter, { it.title }, { followFilter = it })
         else if (!isSounds) LibraryChips(MediaFilter.entries, filter, { it.title }, { filter = it })
@@ -139,7 +139,7 @@ fun LibraryListScreen(
                                     sound.creator?.let { Text(it, color = Color.White.copy(alpha = .65f)) }
                                 }
                                 if (sound.sourceShortId != null) TextButton(onClick = { onOpenSoundSource(sound) }) { Text("Origem") }
-                                LibraryAction(VzIcons.Close, "Remover som salvo") { soundToRemove = sound }
+                                LibraryAction(AppIcons.Close, "Remover som salvo") { soundToRemove = sound }
                             }
                         }
                     }
@@ -149,10 +149,10 @@ fun LibraryListScreen(
                             val click = { play(track) }
                             val more = { onTrackInfoClick(track) }
                             when (track.libraryMediaKind()) {
-                                LibraryMediaKind.MUSIC -> VzTrackRow(track, click, more)
+                                LibraryMediaKind.MUSIC -> TrackRow(track, click, more)
                                 LibraryMediaKind.VIDEO -> if (filter == MediaFilter.VIDEO) {
                                     val playback = LocalNowPlaying.current.playbackOf(track)
-                                    VzVideoCard(track, playback.isPlaying, playback.isPaused, click, more)
+                                    VideoCard(track, playback.isPlaying, playback.isPaused, click, more)
                                 } else ChannelVideoCard(track, click, more, channelAvatarUrl = track.channelAvatarUrl)
                                 LibraryMediaKind.SHORT -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.width(92.dp)) { ShortCard(track, click, more) }
@@ -211,7 +211,7 @@ private fun SubscriptionRow(entry: LibrarySubscription, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CacheSettings(policy: VzCachePolicy, update: (VzCachePolicy) -> Unit, back: () -> Unit) {
+private fun CacheSettings(policy: CachePolicy, update: (CachePolicy) -> Unit, back: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         DetailTopBar(title = "Configurações do cache", onBackClick = back)
         LazyColumn(contentPadding = PaddingValues(bottom = 145.dp)) {

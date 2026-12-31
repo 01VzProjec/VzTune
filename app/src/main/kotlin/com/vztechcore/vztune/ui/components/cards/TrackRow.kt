@@ -42,7 +42,7 @@ import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.ui.components.player.playbackOf
 import com.vztechcore.vztune.ui.components.rows.SwipeableRow
 import com.vztechcore.vztune.ui.components.text.TrackSubtitle
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.DragHandle
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 
@@ -61,7 +61,7 @@ import com.vztechcore.vztune.ui.icons.actions.MoreVert
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun VzTrackRow(
+fun TrackRow(
     track: Track,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
@@ -123,10 +123,10 @@ fun VzTrackRow(
             if (selection != null) Spacer(Modifier.width(8.dp))
             else if (trailingAction != null) trailingAction()
             else IconButton(onClick = onMoreClick, modifier = Modifier.size(40.dp)) {
-                Icon(imageVector = VzIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
+                Icon(imageVector = AppIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
             }
             if (showDragHandle && selection == null) {
-                Icon(imageVector = VzIcons.DragHandle, contentDescription = "Arrastar", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(32.dp).padding(4.dp).then(dragHandleModifier))
+                Icon(imageVector = AppIcons.DragHandle, contentDescription = "Arrastar", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(32.dp).padding(4.dp).then(dragHandleModifier))
             }
         }
     }

@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 
 private val verifiedCheck by lazy {
     ImageVector.Builder("VerifiedCheck", 24.dp, 24.dp, 64f, 64f).apply {
@@ -30,4 +30,4 @@ private val verifiedCheck by lazy {
     }.build()
 }
 
-val VzIcons.VerifiedCheck: ImageVector get() = verifiedCheck
+val AppIcons.VerifiedCheck: ImageVector get() = verifiedCheck

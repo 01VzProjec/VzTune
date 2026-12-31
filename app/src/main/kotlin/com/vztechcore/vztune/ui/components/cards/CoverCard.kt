@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.R
 import com.vztechcore.vztune.ui.components.player.PlaylistMosaic
-import com.vztechcore.vztune.ui.components.feedback.VzLogoStatic
+import com.vztechcore.vztune.ui.components.feedback.LogoStatic
 import com.vztechcore.vztune.ui.components.player.DefaultPlaylistCover
 import com.vztechcore.vztune.ui.components.player.PlaylistCoverPalette
 
@@ -92,7 +92,7 @@ fun CoverCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                else -> VzLogoStatic(Modifier.fillMaxSize(0.9f))
+                else -> LogoStatic(Modifier.fillMaxSize(0.9f))
             }
         }
         Spacer(Modifier.height(8.dp))

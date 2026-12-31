@@ -11,9 +11,9 @@ import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.data.auth.AccountRepository
 
 import android.content.Context
-import com.vztechcore.vztune.ui.components.feedback.VzInfoCenter
-import com.vztechcore.vztune.ui.components.feedback.vzActionForType
-import com.vztechcore.vztune.ui.components.feedback.vzExtractHttpCode
+import com.vztechcore.vztune.ui.components.notifications.InfoCenter
+import com.vztechcore.vztune.ui.components.notifications.actionForType
+import com.vztechcore.vztune.ui.components.notifications.extractHttpCode
 import android.webkit.CookieManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,9 +42,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-object VzAuth {
+object Auth {
     // Mantido so para compatibilidade. Nao e mais usado. Nao apagar:
-    // algum codigo antigo pode referenciar VzAuth.SCOPE e quebraria sem ele.
+    // algum codigo antigo pode referenciar Auth.SCOPE e quebraria sem ele.
     internal const val SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 
     private const val PREFS = "vztune_web_auth"
@@ -424,7 +424,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
     }
 
     // Comentario / resposta / curtir comentario - mesmos endpoints do
-    // YouTubeActionsRepository (comprovados), mas usando a sessao UNICA do VzAuth.
+    // YouTubeActionsRepository (comprovados), mas usando a sessao UNICA do Auth.
     private suspend fun innerTubeComment(sess: CookieSession, videoId: String, text: String): Boolean {
         val body = buildBody().apply {
             put("createCommentParams", JSONObject().apply {
@@ -545,36 +545,36 @@ internal data class Action(val type: String, val id: String, val text: String? =
 private class ApiFailure(val status: Int, message: String) : IllegalStateException(message)
 
 @Composable
-fun VzYouTubeActions() {
+fun YouTubeActions() {
     // SEM CONFIRMACAO: tocar em curtir / inscrever executa na hora.
     // Sem login -> abre o explicador de login. Erro -> so avisa, com "Fechar".
-    val target = VzAuth.action ?: return
+    val target = Auth.action ?: return
     val context = LocalContext.current
     var showLogin by remember(target) { mutableStateOf(false) }
     var running by remember(target) { mutableStateOf(false) }
     if (showLogin) {
-        VzLoginExplainerSheet { showLogin = false; VzAuth.dismiss() }
+        LoginExplainerSheet { showLogin = false; Auth.dismiss() }
         return
     }
-    if (!VzAuth.isLoggedIn) {
+    if (!Auth.isLoggedIn) {
         LaunchedEffect(target) { showLogin = true }
         return
     }
     LaunchedEffect(target) {
         running = true
         try {
-            val msg = VzAuth.perform(target, context)
+            val msg = Auth.perform(target, context)
             running = false
-            VzAuth.dismiss()
+            Auth.dismiss()
             // Deu certo -> barra verde. Erro -> barra vermelha com o (!) dos motivos.
-            VzInfoCenter.showSuccess(VzInfoCenter.GLOBAL, msg, vzActionForType(target.type))
+            InfoCenter.showSuccess(InfoCenter.GLOBAL, msg, actionForType(target.type))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             running = false
             val text = e.message ?: "Não foi possível concluir. Tente de novo."
-            VzAuth.dismiss()
-            VzInfoCenter.showError(VzInfoCenter.GLOBAL, text, vzActionForType(target.type), vzExtractHttpCode(text))
+            Auth.dismiss()
+            InfoCenter.showError(InfoCenter.GLOBAL, text, actionForType(target.type), extractHttpCode(text))
         }
     }
     if (running) {

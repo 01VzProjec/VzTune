@@ -17,7 +17,7 @@ import com.vztechcore.vztune.ui.icons.actions.Fullscreen
 import com.vztechcore.vztune.ui.icons.actions.FullscreenExit
 
 import android.net.Uri
-import com.vztechcore.vztune.ui.components.sheets.VzCoverEditor
+import com.vztechcore.vztune.ui.components.sheets.CoverEditor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,7 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.AddPhotoAlternate
 
 private val SheetBackground = Color(0xFF121829)
@@ -141,7 +141,7 @@ internal fun PlaylistDetailsSheet(
                         )
                     } else {
                         Icon(
-                            VzIcons.AddPhotoAlternate,
+                            AppIcons.AddPhotoAlternate,
                             contentDescription = "Escolher capa",
                             tint = Color.White.copy(alpha = 0.8f),
                         )
@@ -172,7 +172,7 @@ internal fun PlaylistDetailsSheet(
                 label = { Text("Descrição") }, minLines = 1, maxLines = 3,
                 modifier = Modifier.fillMaxWidth(), colors = playlistFieldColors(),
                 trailingIcon = { IconButton(onClick = { descriptionExpanded = true }) {
-                    Icon(VzIcons.Fullscreen, "Expandir descrição", tint = Color.White)
+                    Icon(AppIcons.Fullscreen, "Expandir descrição", tint = Color.White)
                 } },
             )
             if (editing) TextButton(onClick = { cover = null; autoCover = true }) {
@@ -205,7 +205,7 @@ internal fun PlaylistDetailsSheet(
         }
     }
     pendingCover?.let { source ->
-        VzCoverEditor(source, onDismiss = { pendingCover = null }, onConfirm = { cropped ->
+        CoverEditor(source, onDismiss = { pendingCover = null }, onConfirm = { cropped ->
             cover = cropped
             autoCover = false
             pendingCover = null
@@ -234,7 +234,7 @@ private fun PlaylistDescriptionEditor(initialText: String, onConfirm: (String) -
         decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().imePadding().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = collapse) { Icon(VzIcons.FullscreenExit, "Voltar ao campo de descrição", tint = Color.White) }
+                IconButton(onClick = collapse) { Icon(AppIcons.FullscreenExit, "Voltar ao campo de descrição", tint = Color.White) }
                 Text("Descrição", modifier = Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
                 Button(onClick = collapse, colors = ButtonDefaults.buttonColors(containerColor = AccentBlue,
                     contentColor = Color(0xFF0A0F1E))) { Text("Confirmar", fontWeight = FontWeight.Bold) }

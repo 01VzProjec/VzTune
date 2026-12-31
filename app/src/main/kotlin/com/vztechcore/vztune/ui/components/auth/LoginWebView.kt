@@ -1,7 +1,7 @@
 // Copyright (C) 2026 VzTechCore
 // Tela de login por WebView.
 // FIX topbar v2:
-// - Voltar usa VzIcons.ArrowBackIos (icone de verdade), NUNCA o texto "<".
+// - Voltar usa AppIcons.ArrowBackIos (icone de verdade), NUNCA o texto "<".
 // - Vice-versa NAO tem onClick, NAO troca WebView. E so simbolo:
 //   "conta do YouTube conectada ao VzTube". So visual, sem acao.
 // - Sem troca de WebView: SO login do YT Music (Google -> music.youtube.com).
@@ -70,7 +70,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.vztechcore.vztune.R
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.ArrowBackIos
 import kotlinx.coroutines.launch
 
@@ -86,7 +86,7 @@ private const val DESKTOP_UA =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VzAuthGateSheet(
+fun AuthGateSheet(
     title: String = "Conecte sua conta",
     message: String = "Para interagir no YouTube, conecte sua conta. Voce pode continuar usando o VzTune sem conta.",
     onDismiss: () -> Unit,
@@ -140,7 +140,7 @@ fun YouTubeRectIcon(modifier: Modifier = Modifier) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun VzLoginWebViewContent(
+fun LoginWebViewContent(
     onLoginSuccess: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -158,14 +158,14 @@ fun VzLoginWebViewContent(
         if (saved) return
         val cm = CookieManager.getInstance()
         val music = try { cm.getCookie("https://music.youtube.com") } catch (_: Exception) { null }
-        val musicOk = VzAuth.isValidCookieHeader(music)
+        val musicOk = Auth.isValidCookieHeader(music)
         // SO Music. Nao tenta carregar youtube.com, nao troca de WebView.
         // O cookie do Music ja e do dominio .youtube.com, vale pros dois.
         if (musicOk) {
             saved = true
-            if (VzAuth.saveCookies(context, music, music)) {
+            if (Auth.saveCookies(context, music, music)) {
                 scope.launch {
-                    try { VzAuth.refreshAccountName(context) } catch (_: Exception) { }
+                    try { Auth.refreshAccountName(context) } catch (_: Exception) { }
                     onLoginSuccess()
                 }
             } else {
@@ -193,7 +193,7 @@ fun VzLoginWebViewContent(
                 }
             }) {
                 Icon(
-                    imageVector = VzIcons.ArrowBackIos,
+                    imageVector = AppIcons.ArrowBackIos,
                     contentDescription = "Voltar",
                     tint = Color.White
                 )
@@ -224,15 +224,15 @@ fun VzLoginWebViewContent(
             Spacer(Modifier.width(4.dp))
         }
 
-        val channel = VzAuth.channelName
-        if (VzAuth.isLoggedIn && channel != null) {
+        val channel = Auth.channelName
+        if (Auth.isLoggedIn && channel != null) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Conta conectada: $channel", color = Color(0xFF9BE7A8), modifier = Modifier.weight(1f))
                 TextButton(onClick = {
-                    VzAuth.logout(context)
+                    Auth.logout(context)
                     saved = false
                     reloadKey++
                     webViewRef?.loadUrl(GOOGLE_SIGNIN_URL)
@@ -330,19 +330,19 @@ fun VzLoginWebViewContent(
 }
 
 @Composable
-fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
+fun LoginExplainerSheet(onDismiss: () -> Unit) {
     // TRAVA ANTI-LOOP: se a conta ja esta ligada, NAO abre o WebView de novo.
     // Antes, qualquer tela que abrisse esse sheet com conta ja ligada caia no
     // WebView do Google, que mostrava "voce ja esta conectado", e ao voltar a
     // tela anterior pedia pra conectar de novo. Agora mostra isso e pronto.
-    if (VzAuth.isLoggedIn) {
+    if (Auth.isLoggedIn) {
         AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Conta já conectada") },
             text = {
                 Text(
                     "Sua conta do YouTube já está conectada" +
-                        (VzAuth.channelName?.let { " como $it" } ?: "") +
+                        (Auth.channelName?.let { " como $it" } ?: "") +
                         ". Pode comentar, responder, curtir e se inscrever sem conectar de novo."
                 )
             },
@@ -363,7 +363,7 @@ fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
             dismissOnBackPress = true
         )
     ) {
-        VzLoginWebViewContent(
+        LoginWebViewContent(
             onLoginSuccess = onDismiss,
             onDismiss = onDismiss
         )
@@ -371,8 +371,8 @@ fun VzLoginExplainerSheet(onDismiss: () -> Unit) {
 }
 
 @Composable
-fun VzLoginScreen(onBack: () -> Unit) {
-    VzLoginWebViewContent(
+fun LoginScreen(onBack: () -> Unit) {
+    LoginWebViewContent(
         onLoginSuccess = onBack,
         onDismiss = onBack
     )

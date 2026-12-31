@@ -38,7 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 
 /**
@@ -122,7 +122,7 @@ fun ImageViewerOverlay(url: String?, onDismiss: () -> Unit) {
             onClick = onDismiss,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
         ) {
-            Icon(imageVector = VzIcons.Close, contentDescription = "Fechar", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(imageVector = AppIcons.Close, contentDescription = "Fechar", tint = Color.White, modifier = Modifier.size(26.dp))
         }
     }
 }

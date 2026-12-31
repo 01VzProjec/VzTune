@@ -61,7 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.ContentCopy
 import com.vztechcore.vztune.ui.icons.actions.Mail
 import com.vztechcore.vztune.ui.icons.actions.OpenInNew
@@ -216,8 +216,8 @@ private fun UrlActionsSheet(url: String, onCopy: () -> Unit, onOpen: () -> Unit,
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color(0xFF121829), contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Text(text = url, style = MaterialTheme.typography.bodySmall, color = UrlColor, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            SheetOptionRow(icon = VzIcons.ContentCopy, label = "Copiar", onClick = { onCopy(); onDismiss() })
-            SheetOptionRow(icon = VzIcons.OpenInNew, label = "Abrir no navegador", onClick = { onOpen(); onDismiss() })
+            SheetOptionRow(icon = AppIcons.ContentCopy, label = "Copiar", onClick = { onCopy(); onDismiss() })
+            SheetOptionRow(icon = AppIcons.OpenInNew, label = "Abrir no navegador", onClick = { onOpen(); onDismiss() })
         }
     }
 }
@@ -229,8 +229,8 @@ private fun EmailActionsSheet(email: String, onSend: () -> Unit, onCopy: () -> U
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color(0xFF121829), contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Text(text = email, style = MaterialTheme.typography.bodyMedium, color = EmailNickColor, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            SheetOptionRow(icon = VzIcons.Mail, label = "Enviar e-mail", subtitle = "Abre seu app de e-mail", iconTint = Color.White, onClick = { onSend(); onDismiss() })
-            SheetOptionRow(icon = VzIcons.ContentCopy, label = "Copiar e-mail", onClick = { onCopy(); onDismiss() })
+            SheetOptionRow(icon = AppIcons.Mail, label = "Enviar e-mail", subtitle = "Abre seu app de e-mail", iconTint = Color.White, onClick = { onSend(); onDismiss() })
+            SheetOptionRow(icon = AppIcons.ContentCopy, label = "Copiar e-mail", onClick = { onCopy(); onDismiss() })
         }
     }
 }
@@ -253,7 +253,7 @@ private fun PhoneActionsSheet(phone: String, onSave: (CountryCallingCode?) -> Un
                     Text(text = if (effectiveCountry != null && guessed != null && selectedCountry == null) "Adivinhado pelo número / celular" else if (effectiveCountry != null) "Número completo: " + fullInternationalNumber(phone, effectiveCountry) else "Sem o país certo, o número pode ir errado", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.55f))
                 }
                 Spacer(Modifier.width(8.dp))
-                Icon(VzIcons.OpenInNew, contentDescription = "Trocar país", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
+                Icon(AppIcons.OpenInNew, contentDescription = "Trocar país", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
             }
             if (showCountryPicker || needsPick) {
                 Text(text = "Escolha o país", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
@@ -267,9 +267,9 @@ private fun PhoneActionsSheet(phone: String, onSave: (CountryCallingCode?) -> Un
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            SheetOptionRow(icon = VzIcons.PersonAdd, label = "Salvar número", subtitle = if (effectiveCountry != null) "Salvar " + fullInternationalNumber(phone, effectiveCountry) + " nos contatos" else "Escolha o país primeiro", iconTint = PhoneColor, onClick = { if (effectiveCountry != null) { onSave(effectiveCountry); onDismiss() } else { showCountryPicker = true } })
-            SheetOptionRow(icon = VzIcons.WhatsApp, label = "Abrir no WhatsApp", subtitle = "Conversar com esse número", iconTint = Color.Unspecified, onClick = { if (effectiveCountry != null) { onWhatsApp(effectiveCountry); onDismiss() } else { showCountryPicker = true } })
-            SheetOptionRow(icon = VzIcons.ContentCopy, label = "Copiar número", subtitle = if (effectiveCountry != null) fullInternationalNumber(phone, effectiveCountry) else phone, onClick = { onCopy(effectiveCountry); onDismiss() })
+            SheetOptionRow(icon = AppIcons.PersonAdd, label = "Salvar número", subtitle = if (effectiveCountry != null) "Salvar " + fullInternationalNumber(phone, effectiveCountry) + " nos contatos" else "Escolha o país primeiro", iconTint = PhoneColor, onClick = { if (effectiveCountry != null) { onSave(effectiveCountry); onDismiss() } else { showCountryPicker = true } })
+            SheetOptionRow(icon = AppIcons.WhatsApp, label = "Abrir no WhatsApp", subtitle = "Conversar com esse número", iconTint = Color.Unspecified, onClick = { if (effectiveCountry != null) { onWhatsApp(effectiveCountry); onDismiss() } else { showCountryPicker = true } })
+            SheetOptionRow(icon = AppIcons.ContentCopy, label = "Copiar número", subtitle = if (effectiveCountry != null) fullInternationalNumber(phone, effectiveCountry) else phone, onClick = { onCopy(effectiveCountry); onDismiss() })
         }
     }
 }

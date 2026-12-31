@@ -47,7 +47,7 @@ class LibraryViewModel @Inject constructor(
     favoriteTracks: FavoriteTracksStore,
     mostPlayed: MostPlayedStore,
     followed: FollowedArtistsStore,
-    cache: VzLibraryCache,
+    cache: LibraryCache,
     savedShortSounds: SavedShortSoundsStore,
     accountBridge: LibraryAccountBridge,
 ) : ViewModel() {

@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.vztechcore.vztune.core.domain.music.Source
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.download.isTrackDownloaded
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.media.DownloadForOffline
 
 @Composable
@@ -100,7 +100,7 @@ fun TrackSubtitle(
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (isDownloaded) {
             Icon(
-                imageVector = VzIcons.DownloadForOffline,
+                imageVector = AppIcons.DownloadForOffline,
                 contentDescription = "Baixada offline",
                 tint = Color.White,
                 modifier = Modifier.size(14.dp),

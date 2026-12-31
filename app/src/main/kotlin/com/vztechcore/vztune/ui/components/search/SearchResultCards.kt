@@ -38,14 +38,14 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.core.domain.search.SearchHit
 import com.vztechcore.vztune.ui.components.AppCredits
-import com.vztechcore.vztune.ui.components.feedback.VzLoading
+import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
-import com.vztechcore.vztune.ui.components.cards.VzRowCard
-import com.vztechcore.vztune.ui.components.cards.VzVideoCard
+import com.vztechcore.vztune.ui.components.cards.RowCard
+import com.vztechcore.vztune.ui.components.cards.VideoCard
 import com.vztechcore.vztune.ui.components.rows.SwipeableRow
 import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.ui.components.text.TrackSubtitle
-import com.vztechcore.vztune.ui.icons.VzIcons
+import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,7 +95,7 @@ fun SearchResultsContent(
         LazyColumn(
             state = lazyListState,
             // Tamanho igual a playlist: linha ja da 16dp esq / 8dp dir, entao o pai nao repete padding lateral.
-            // Video mantem 12dp do pai + VzVideoCard 0dp = 12dp, igual MediaList.
+            // Video mantem 12dp do pai + VideoCard 0dp = 12dp, igual MediaList.
             contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp, start = if (isVideoMode) 12.dp else 0.dp, end = if (isVideoMode) 12.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(if (isVideoMode) 20.dp else 0.dp),
         ) {
@@ -146,7 +146,7 @@ fun SearchResultsContent(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        VzLoading(Modifier.size(96.dp))
+                        Loading(Modifier.size(96.dp))
                     }
                 }
             }
@@ -172,7 +172,7 @@ fun SearchResultCard(
         is SearchHit.SongHit -> {
             val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
             SwipeableRow(onAddToQueue = { onAddToQueueClick(hit.track) }) {
-                VzRowCard(
+                RowCard(
                     imageUrl = hit.track.thumbnailUrl, shape = ThumbnailShape.SQUARE, title = hit.track.title,
                     subtitle = { TrackSubtitle(hit.track, style = MaterialTheme.typography.bodySmall, prefixColor = Color.White.copy(alpha = 0.55f), artistColor = Color.White.copy(alpha = 0.6f)) },
                     durationLabel = formatDuration(hit.track.durationSeconds),
@@ -184,7 +184,7 @@ fun SearchResultCard(
         is SearchHit.VideoHit -> {
             val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
             SwipeableRow(onAddToQueue = { onAddToQueueClick(hit.track) }) {
-                VzRowCard(
+                RowCard(
                     imageUrl = hit.track.thumbnailUrl, shape = ThumbnailShape.SQUARE, title = hit.track.title,
                     subtitle = { TrackSubtitle(hit.track, style = MaterialTheme.typography.bodySmall, prefixColor = Color.White.copy(alpha = 0.55f), artistColor = Color.White.copy(alpha = 0.6f)) },
                     durationLabel = null,
@@ -196,7 +196,7 @@ fun SearchResultCard(
         is SearchHit.ShortHit -> {
             val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
             SwipeableRow(onAddToQueue = { onAddToQueueClick(hit.track) }) {
-                VzRowCard(
+                RowCard(
                     imageUrl = hit.track.thumbnailUrl, shape = ThumbnailShape.SQUARE, title = hit.track.title,
                     subtitle = { TrackSubtitle(hit.track, style = MaterialTheme.typography.bodySmall, prefixColor = Color.White.copy(alpha = 0.55f), artistColor = Color.White.copy(alpha = 0.6f)) },
                     durationLabel = formatDuration(hit.track.durationSeconds),
@@ -211,7 +211,7 @@ fun SearchResultCard(
             val subtitleText = listOfNotNull(owner, views)
                 .joinToString(" • ")
                 .ifBlank { "Playlist" }
-            VzRowCard(
+            RowCard(
                 imageUrl = hit.playlist.thumbnailUrl,
                 mosaic = hit.playlist.mosaicThumbnails,
                 shape = ThumbnailShape.SQUARE,
@@ -234,7 +234,7 @@ fun SearchResultCard(
                 showMoreButton = false,
             )
         }
-        is SearchHit.ArtistHit -> VzRowCard(
+        is SearchHit.ArtistHit -> RowCard(
             imageUrl = hit.artist.thumbnailUrl, shape = ThumbnailShape.CIRCLE, title = hit.artist.name,
             verifiedKind = hit.artist.verifiedKind,
             subtitle = { Text(if (hit.artist.source == Source.YOUTUBE) "Canal" else "Artista", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f)) },
@@ -248,7 +248,7 @@ fun SearchResultCard(
             val subtitleText = listOfNotNull(artist, views ?: year)
                 .joinToString(" • ")
                 .ifBlank { "Álbum" }
-            VzRowCard(
+            RowCard(
                 imageUrl = hit.album.thumbnailUrl,
                 shape = ThumbnailShape.SQUARE,
                 title = hit.album.title,
@@ -275,10 +275,10 @@ fun SearchResultCard(
 
 @Composable
 fun VideoResultCard(hit: SearchHit.VideoHit, onClick: () -> Unit, onMoreClick: () -> Unit) {
-    // Atalho fino: logica mora em VzVideoCard. Search usa horizontalPadding = 0.dp porque o pai ja da 12.dp.
+    // Atalho fino: logica mora em VideoCard. Search usa horizontalPadding = 0.dp porque o pai ja da 12.dp.
     val nowPlaying = LocalNowPlaying.current
     val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
-    VzVideoCard(track = hit.track, isPlaying = isCurrent && nowPlaying.isPlaying, isPaused = isCurrent && !nowPlaying.isPlaying, onClick = onClick, onMoreClick = onMoreClick, horizontalPadding = 0.dp)
+    VideoCard(track = hit.track, isPlaying = isCurrent && nowPlaying.isPlaying, isPaused = isCurrent && !nowPlaying.isPlaying, onClick = onClick, onMoreClick = onMoreClick, horizontalPadding = 0.dp)
 }
 
 private fun formatDuration(seconds: Long): String? {
@@ -338,7 +338,7 @@ fun ShortsGridContent(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        VzLoading(Modifier.size(96.dp))
+                        Loading(Modifier.size(96.dp))
                     }
                 }
             }
@@ -394,7 +394,7 @@ fun ShortResultCard(hit: SearchHit.ShortHit, onClick: () -> Unit, onMoreClick: (
                 TrackSubtitle(hit.track, style = MaterialTheme.typography.bodySmall, prefixColor = Color.White.copy(alpha = 0.55f), artistColor = Color.White.copy(alpha = 0.6f))
             }
             IconButton(onClick = onMoreClick, modifier = Modifier.size(32.dp)) {
-                Icon(VzIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
+                Icon(AppIcons.MoreVert, contentDescription = "Mais", tint = Color.White.copy(alpha = 0.7f))
             }
         }
     }

@@ -424,8 +424,13 @@ class CookieAccountRepository(
         return collectChannelIds(res)
     }
     private suspend fun fetchLiked(): Set<String> {
-        val res = postInnerTube("browse", buildBody().apply { put("browseId", "VLLL") })
-        return collectVideoIds(res)
+        val webRes = Auth.browseWebAuthenticated("VLLL")
+        val res = webRes ?: postInnerTube("browse", buildBody().apply { put("browseId", "VLLL") })
+        val parsed = runCatching {
+            YouTubePlaylistParser.parsePlaylistPage(res, ownerFallback = Auth.channelName.orEmpty())
+        }.getOrNull()
+        val parsedIds = parsed?.tracks?.map { it.id }?.toSet().orEmpty()
+        return if (parsedIds.isNotEmpty()) parsedIds else collectVideoIds(res)
     }
     private suspend fun fetchLikedMusic(): Set<String> {
         val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_videos") })

@@ -5,9 +5,6 @@
 
 package com.vztechcore.vztune.ui.components.search
 
-// Unificacao: SwipeableRow, RowCard e VideoResultCard duplicados foram para components/rows e components/cards.
-// Aqui so ficou a lista + o mapeamento SearchHit -> card. Sem logica duplicada.
-
 import com.vztechcore.vztune.ui.components.cards.ShortCard
 import androidx.compose.foundation.lazy.LazyListState
 import com.vztechcore.vztune.core.domain.music.Source
@@ -94,8 +91,7 @@ fun SearchResultsContent(
     ) {
         LazyColumn(
             state = lazyListState,
-            // Tamanho igual a playlist: linha ja da 16dp esq / 8dp dir, entao o pai nao repete padding lateral.
-            // Video mantem 12dp do pai + VideoCard 0dp = 12dp, igual MediaList.
+
             contentPadding = PaddingValues(bottom = 160.dp, top = 8.dp, start = if (isVideoMode) 12.dp else 0.dp, end = if (isVideoMode) 12.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(if (isVideoMode) 20.dp else 0.dp),
         ) {
@@ -275,7 +271,7 @@ fun SearchResultCard(
 
 @Composable
 fun VideoResultCard(hit: SearchHit.VideoHit, onClick: () -> Unit, onMoreClick: () -> Unit) {
-    // Atalho fino: logica mora em VideoCard. Search usa horizontalPadding = 0.dp porque o pai ja da 12.dp.
+
     val nowPlaying = LocalNowPlaying.current
     val isCurrent = nowPlaying.isCurrent(hit.track.id, hit.track.source)
     VideoCard(track = hit.track, isPlaying = isCurrent && nowPlaying.isPlaying, isPaused = isCurrent && !nowPlaying.isPlaying, onClick = onClick, onMoreClick = onMoreClick, horizontalPadding = 0.dp)

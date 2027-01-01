@@ -355,7 +355,6 @@ private fun ActiveDownloadCard(
 
             Spacer(Modifier.width(8.dp))
 
-            // Botão Pausar / Continuar
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -374,7 +373,6 @@ private fun ActiveDownloadCard(
 
             Spacer(Modifier.width(8.dp))
 
-            // Botão Parar / Cancelar (X)
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -516,7 +514,7 @@ private fun CompletedDownloadCard(
 
 @Composable
 private fun EmptyDownloadsState(message: String) {
-    // Atalho fino: logica mora em components/feedback/EmptyState.kt
+
     EmptyState(text = message, fillMaxSize = true)
 }
 

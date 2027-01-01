@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Section title with an optional action on the right (hidden when [onActionClick] is null). */
 @Composable
 fun SectionHeader(
     title: String,

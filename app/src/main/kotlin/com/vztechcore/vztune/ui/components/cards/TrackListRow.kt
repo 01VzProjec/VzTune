@@ -9,10 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.vztechcore.vztune.core.domain.music.Track
 
-/**
- * Atalho fino, mantido pra nao quebrar as telas que ja usam TrackListRow.
- * Logica mora em TrackRow (mesma pasta). Codigo novo: use TrackRow direto.
- */
 @Composable
 fun TrackListRow(
     track: Track,

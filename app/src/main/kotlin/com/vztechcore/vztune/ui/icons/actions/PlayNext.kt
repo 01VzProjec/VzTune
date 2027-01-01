@@ -8,11 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-/**
- * PlayNext: seta SOBE. A faixa vai ser a PROXIMA, ou seja, sobe pro topo da fila
- * (logo depois da atual). Nao confundir com AddToQueue, que DESCE pro final.
- * Antes os dois desenhos estavam trocados na fonte (nao no uso).
- */
 val AppIcons.PlayNext: ImageVector
     get() = AppIcons.icon(
         name = "PlayNext",

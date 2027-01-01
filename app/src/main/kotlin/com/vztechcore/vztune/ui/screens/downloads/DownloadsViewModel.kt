@@ -37,7 +37,7 @@ class DownloadsViewModel @Inject constructor(
         downloadedTracksStore.items,
         downloadedTracksStore.downloadedKeys,
     ) { tab, downloadsMap, storedList, keys ->
-        // Order: 1) Active downloading (highest % first), 2) Paused, 3) Queued (FIFO), 4) Failed
+
         val sortedActive = downloadsMap.values.sortedWith(
             compareBy<TrackDownloadItem> { statusPriority(it.status) }
                 .thenByDescending { if (it.status == DownloadStatus.DOWNLOADING) it.percentage else 0 }

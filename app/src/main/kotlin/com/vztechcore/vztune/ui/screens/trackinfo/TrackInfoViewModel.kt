@@ -84,7 +84,6 @@ class TrackInfoViewModel @Inject constructor(
         }
     }
 
-    /** Strictly toggles favorite status without triggering any automatic download. */
     fun onFavoriteClick() {
         viewModelScope.launch {
             favoriteTracksStore.toggle(track)

@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Author / version credit shown at the end of every screen. */
 @Composable
 fun AppCredits(modifier: Modifier = Modifier) {
     Column(

@@ -1,10 +1,8 @@
-// Copyright (C) 2026 VzTechCore
-// SyncSettings - configuracoes de sincronizacao.
-// Preparado para a tela de Configuracoes futura. Por enquanto o app usa
-// o padrao: automatico LIGADO, intervalo 3 minutos.
-// Quando a tela de Configuracoes existir, ela so vai ler / escrever aqui.
-// Nada de timer, nada de WorkManager, nada de busca em segundo plano.
-// A regra e sempre: agora - lastSyncMillis >= intervalo => pode sincronizar.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.components.auth
 
 import android.content.Context

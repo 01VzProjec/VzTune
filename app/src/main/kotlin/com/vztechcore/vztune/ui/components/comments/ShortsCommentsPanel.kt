@@ -110,9 +110,7 @@ internal fun ShortsCommentsPanel(
     var composerOpen by remember(videoId) { mutableStateOf(false) }
     var composerText by rememberSaveable(videoId, Auth.accountRevision) { mutableStateOf("") }
     var replyTo by remember(videoId, Auth.accountRevision) { mutableStateOf<Comment?>(null) }
-    // FONTE DA VERDADE: Auth. O `session` nunca era passado pelo AppNavHost
-    // (sempre null) -> o painel achava que estava deslogado mesmo com conta ligada,
-    // e pedia pra conectar de novo em loop.
+
     val loggedIn = Auth.isLoggedIn
     val account by AccountRepo.account.collectAsState()
     val composerContext = androidx.compose.ui.platform.LocalContext.current
@@ -185,7 +183,7 @@ internal fun ShortsCommentsPanel(
                     TextButton(onClick = onRetry) { Text("Tentar carregar mais comentários") }
                 }
             }
-            // Composer DENTRO do app: sem login -> login gate; logado -> digita e envia.
+
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 if (replyTo != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -465,7 +463,7 @@ private fun ShortCommentLine(comment: Comment, onAuthor: (Comment) -> Unit, onAc
                 if (comment.likeCount > 0) Text(vzShortCount(comment.likeCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (comment.isLiked) ReplyCyan else Color.White)
-                // Descurtir = remover a curtida (o YouTube nao tem "nao gostei" em comentario).
+
                 IconButton(onClick = { if (!loggedIn) onAccount() else if (comment.isLiked) onLikeComment(comment) }, modifier = Modifier.size(36.dp)) { Icon(AppIcons.ThumbDownOutline, "Não gostei", Modifier.size(18.dp)) }
                 Text("Responder", Modifier.clickable(role = Role.Button, onClick = { if (loggedIn) onReply(comment) else onAccount() }).padding(horizontal = 4.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)

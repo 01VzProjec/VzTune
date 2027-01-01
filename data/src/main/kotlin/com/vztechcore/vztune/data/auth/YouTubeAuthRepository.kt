@@ -1,5 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// Login / logout / validation for cookie accounts.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +22,6 @@ class YouTubeAuthRepository @Inject constructor(
     fun isAutoSyncEnabled(): Boolean = store.isAutoSyncEnabled()
     fun setAutoSyncEnabled(enabled: Boolean) = store.setAutoSyncEnabled(enabled)
 
-    /** Parses "a=b; c=d" from WebView CookieManager or from manual paste. */
     fun parseCookies(raw: String): Map<String, String> {
         val out = linkedMapOf<String, String>()
         for (part in raw.split(";")) {
@@ -34,10 +36,6 @@ class YouTubeAuthRepository @Inject constructor(
         return out
     }
 
-    /**
-     * Validates a cookie jar against YouTube and saves the account.
-     * Throws with a Portuguese message the UI can show as-is.
-     */
     suspend fun loginWithCookies(rawCookies: String): YouTubeAccount {
         val cookies = parseCookies(rawCookies)
         val temp = YouTubeAccount(channelName = "Conta do YouTube", cookies = cookies)
@@ -47,7 +45,7 @@ class YouTubeAuthRepository @Inject constructor(
                     "Entre pelo WebView do app em vez de colar a mao.",
             )
         }
-        // Proof the cookies are alive: subscriptions is an auth-only feed.
+
         val probe = innerTube.post("browse", temp) { it.put("browseId", "FEsubscriptions") }
         val visitor = innerTube.extractVisitorData(probe)
         val (name, handle, avatar, channelId) = parseAccountProfile(probe, cookies)
@@ -80,11 +78,6 @@ class YouTubeAuthRepository @Inject constructor(
     fun logout(id: String) = store.removeAccount(id)
     fun logoutAll() = store.clearAll()
 
-    /**
-     * Best-effort profile parse. FEsubscriptions does not always carry
-     * the own channel header, so every field falls back gracefully
-     * instead of failing the whole login.
-     */
     private fun parseAccountProfile(
         json: JSONObject,
         cookies: Map<String, String>,
@@ -93,8 +86,7 @@ class YouTubeAuthRepository @Inject constructor(
         var handle: String? = null
         var avatar: String? = null
         var channelId: String? = null
-        // Walk the tree looking for the first channelRenderer that looks
-        // like the signed-in channel (own channel appears in the header).
+
         val found = findFirst(json) { obj ->
             obj.has("channelRenderer") || obj.has("simpleText") || obj.has("avatar")
         }
@@ -106,8 +98,8 @@ class YouTubeAuthRepository @Inject constructor(
                 avatar = thumbnailOf(renderer.optJSONObject("thumbnail"))
             }
         }
-        // __Secure-1PSIDTS / LOGIN_INFO never carry the name; do not guess.
-        cookies["SAPISID"]?.let { /* kept only to document the cookie set */ }
+
+        cookies["SAPISID"]?.let {  }
         return Profile(name, handle, avatar, channelId)
     }
 

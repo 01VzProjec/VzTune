@@ -114,7 +114,6 @@ fun ShortsGridRows(tracks: List<Track>, onClick: (Track) -> Unit, onMoreClick: (
     }
 }
 
-/** Menu do Short: SOMENTE favoritos + compartilhar (pedido da Parte 1). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShortsOptionsSheet(track: Track, isFavorite: Boolean, onToggleFavorite: (Track) -> Unit, onDismiss: () -> Unit) {

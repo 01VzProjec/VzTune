@@ -98,7 +98,6 @@ object InnerTube {
         val referer: String? = null,
     )
 
-    // Used for search, browse, album, playlist, and artist endpoints.
     private val WEB_REMIX = Client(
         name = "WEB_REMIX",
         clientNameId = "67",
@@ -109,7 +108,6 @@ object InnerTube {
         referer = "https://music.youtube.com/",
     )
 
-    // Used for the player endpoint (streaming / technical metadata).
     private val ANDROID_MUSIC = Client(
         name = "ANDROID_MUSIC",
         clientNameId = "21",
@@ -118,8 +116,6 @@ object InnerTube {
         userAgent = "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/65.0.3325.181 Mobile Safari/537.36",
         origin = "https://music.youtube.com",
     )
-
-    // ================= BODY BUILDERS =================
 
     private fun buildBody(client: Client): JSONObject = JSONObject().apply {
         put("context", JSONObject().apply {
@@ -132,8 +128,6 @@ object InnerTube {
             })
         })
     }
-
-    // ================= ENDPOINTS =================
 
     fun search(query: String, params: String? = null): JSONObject =
         post("search", WEB_REMIX, buildBody(WEB_REMIX).apply {
@@ -162,10 +156,6 @@ object InnerTube {
             put("input", input)
         })
 
-    /**
-     * Player endpoint using ANDROID_MUSIC.
-     * Returns streamingData with actual bitrate when playable.
-     */
     suspend fun player(videoId: String): JSONObject = coroutineScope {
         val json = post("player", ANDROID_MUSIC, buildBody(ANDROID_MUSIC).apply {
             put("videoId", videoId)
@@ -421,7 +411,7 @@ object InnerTube {
             ).joinToString(", ").takeIf { it.isNotEmpty() }
         }.getOrNull()
         if (parsed != null) return parsed
-        // Plain text or HTML error response: keep a single sanitized short line.
+
         val compact = body
             .replace(Regex("<[^>]+>"), " ")
             .replace(Regex("\\s+"), " ")
@@ -485,13 +475,11 @@ object InnerTube {
         return sb.toString().trimEnd()
     }
 
-    // ================= HELPERS =================
-
     fun isPlayable(playerJson: JSONObject): Boolean =
         playerJson.optJSONObject("playabilityStatus")?.optString("status") == "OK"
 
     fun findContinuationToken(node: Any?): String? {
-        // Collect all continuation tokens and return the last one (main grid usually comes last).
+
         val tokens = mutableListOf<String>()
         fun walk(n: Any?) {
             when (n) {

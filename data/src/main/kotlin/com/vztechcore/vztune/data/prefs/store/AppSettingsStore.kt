@@ -25,10 +25,6 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "vztune_settings")
 
-/**
- * Persistent app settings backed by DataStore.
- * The only class that knows about DataStore keys; everyone else uses AppSettings.
- */
 @Singleton
 class AppSettingsStore @Inject constructor(
     @ApplicationContext private val context: Context,

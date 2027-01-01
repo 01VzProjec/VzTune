@@ -22,10 +22,6 @@ import com.vztechcore.vztune.data.prefs.store.LocalPlaylistsStore
 import com.vztechcore.vztune.ui.components.feedback.LogoStatic
 import kotlin.math.abs
 
-/**
- * Palette of randomized background colors used when a local playlist is created
- * without a custom cover image. O sistema escolhe sozinho - o usuario NAO escolhe a cor.
- */
 object PlaylistCoverPalette {
 
     private val colorMap: LinkedHashMap<String, Color> = linkedMapOf(
@@ -45,9 +41,6 @@ object PlaylistCoverPalette {
 
     private val colorEntries: List<Map.Entry<String, Color>> = colorMap.entries.toList()
 
-    // Cores escuras onde o logo oficial (V azul + Z branco) fica legivel.
-    // WHITE e AMBER ficam fora do sorteio - senao o Z branco some no fundo claro.
-    // Elas continuam aqui pra resolver tokens antigos que ja existem.
     private val randomPool: List<Map.Entry<String, Color>> = colorEntries.filter {
         it.key !in setOf("WHITE", "AMBER")
     }
@@ -74,11 +67,6 @@ object PlaylistCoverPalette {
     }
 }
 
-/**
- * Capa de playlist sem thumbnail: fundo com cor aleatoria (o sistema escolhe)
- * + logo OFICIAL da VzTechCore (LogoStatic de Loading: V azul gradiente + Z branco).
- * Sem monograma inventado, sem pontinho em cima do z, sem z menor.
- */
 @Composable
 fun DefaultPlaylistCover(
     modifier: Modifier = Modifier,
@@ -88,7 +76,7 @@ fun DefaultPlaylistCover(
     val bgColor = remember(coverPath, seed) {
         PlaylistCoverPalette.resolveBackgroundColor(coverPath, seed)
     }
-    // Em fundo claro antigo (WHITE), o Z branco sumiria - por isso um circulo preto atras do logo.
+
     val isLightBg = remember(bgColor) { bgColor.luminance() > 0.55f }
 
     Box(

@@ -158,14 +158,6 @@ fun savePhoneNumber(context: Context, rawPhone: String, country: CountryCallingC
     } catch (_: ActivityNotFoundException) { Toast.makeText(context, "Nenhum app de contatos encontrado", Toast.LENGTH_SHORT).show() }
 }
 
-/**
- * Texto com links clicaveis:
- * - e-mail (azul claro): sheet "Enviar e-mail" / "Copiar e-mail". Ganha "Enviar e-mail".
- * - telefone (verde): sheet "Salvar número" (adivinha o pais, ou 00 + picker) / "Copiar" / "Abrir no WhatsApp".
- * - @usuario (azul claro): copia.
- * - #hashtag (azul claro): so cor, sem acao.
- * - site (azul escuro): sheet "Copiar" / "Abrir no navegador".
- */
 @Composable
 fun LinkifiedText(
     text: String,

@@ -35,16 +35,6 @@ import com.vztechcore.vztune.ui.components.feedback.LogoStatic
 import com.vztechcore.vztune.ui.components.player.DefaultPlaylistCover
 import com.vztechcore.vztune.ui.components.player.PlaylistCoverPalette
 
-/**
- * Square cover with title and subtitle below. Used for albums, singles, playlists
- * (artist screen, "see all" grids and the Library). A mosaic of 4+ thumbnails wins over [imageUrl].
- *
- * When there is neither a mosaic nor a cover (a brand-new local playlist with no
- * tracks and no chosen cover), the card is drawn with a black background and the
- * static VzTechCore logo — same identity shown on the loading screens.
- *
- * Enquanto a capa carrega/falha, o holder.png (1:1) fica por baixo no lugar do cinza.
- */
 @Composable
 fun CoverCard(
     title: String,
@@ -69,8 +59,7 @@ fun CoverCard(
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
-            // Holder 1:1 por baixo da capa (mosaico ou imagem). Capa vazia
-            // mostra o logo, capa de cor padrao ja tem o fundo dela.
+
             if (!isEmpty) {
                 Image(
                     painter = painterResource(R.drawable.holder),

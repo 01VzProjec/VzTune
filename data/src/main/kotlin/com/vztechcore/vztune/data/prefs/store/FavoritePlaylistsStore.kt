@@ -11,7 +11,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import com.vztechcore.vztune.data.prefs.models.StoredPlaylist
 
-/** Playlists the user favorited; shown in the Library "Playlists favoritas" tab. */
 @Singleton
 class FavoritePlaylistsStore @Inject constructor(
     @ApplicationContext context: Context,

@@ -78,7 +78,7 @@ internal fun MediaListExpandedHeader(
     onFavoriteClick: () -> Unit,
     onArtistClick: (() -> Unit)? = null,
 ) {
-    // O tom da capa fica no topo; a transição termina em preto AMOLED.
+
     val chameleonBase = Color.Black
     val thumbnail = state.thumbnailUrl?.takeUnless { PlaylistCoverPalette.isDefaultColorToken(it) }
     val backdrop = rememberPlaylistBackdrop(thumbnail)
@@ -93,8 +93,7 @@ internal fun MediaListExpandedHeader(
                 .height(320.dp)
                 .background(backdrop)
         ) {
-            // Holder 1:1 por baixo da capa da playlist/album: aparece enquanto
-            // a capa carrega/falha, no lugar do vazio.
+
             if (thumbnail.isNullOrBlank()) Image(
                 painter = painterResource(R.drawable.holder),
                 contentDescription = null,
@@ -158,7 +157,7 @@ internal fun MediaListExpandedHeader(
             ) {
                 MediaListCircleButton(AppIcons.ArrowBackIos, "Voltar", onBackClick)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Ordem igual as playlists: Lupa, Favoritar, 3 pontinhos
+
                     MediaListCircleButton(AppIcons.Search, "Pesquisar", onSearchClick)
                     if (state.showFavorite) {
                         MediaListCircleButton(
@@ -417,7 +416,7 @@ internal fun MediaListCollapsedHeader(
                 Icon(AppIcons.Search, contentDescription = "Pesquisar", tint = Color.White)
             }
         }
-        // Colapsado também fica Lupa, Favoritar, 3 pontinhos (quando tem favoritar)
+
         if (showFavorite && onFavoriteClick != null) {
             IconButton(onClick = onFavoriteClick) {
                 Icon(

@@ -1,14 +1,8 @@
-// Copyright (C) 2026 VzTechCore
-// AccountRepository v2 - SUBSTITUI o arquivo antigo com o mesmo nome.
-// Mudancas desta versao:
-// - Sem cache de 5 min fixo. Agora usa lastSyncMillis + intervalo configuravel (padrao 3 min).
-// - Sem polling de 10 em 10 min. Sem timer. Sem busca em segundo plano.
-// - Regra nova: em toda entrada (app ou pagina) checa agora - lastSync.
-//   Se passou o intervalo, faz busca LEVE (assinatura) e so baixa o que mudou.
-// - Conta completa: curtidos YT + Music, playlists criadas, comentarios, inscritos,
-//   videos publicados + infos, tags.
-// - Playlist criar / editar / apagar / adicionar / remover, tudo por cookie + InnerTube.
-// - Sem chave do VzTube, sem servidor, sem OAuth. Publicar / editar VIDEO fica pra v2 com chave propria do usuario.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import com.vztechcore.vztune.ui.components.auth.SyncSettings
@@ -29,7 +23,7 @@ data class PlaylistInfo(
     val id: String = "",
     val title: String = "",
     val description: String = "",
-    val privacy: String = "PRIVATE", // PUBLIC, UNLISTED, PRIVATE
+    val privacy: String = "PRIVATE",
     val videoCount: Int = 0,
     val videoIds: List<String> = emptyList(),
     val thumbnailUrl: String? = null,
@@ -68,8 +62,8 @@ data class AccountState(
     val channelId: String? = null,
     val avatarUrl: String? = null,
     val bannerUrl: String? = null,
-    val likedVideoIds: Set<String> = emptySet(), // YouTube
-    val likedMusicIds: Set<String> = emptySet(), // YT Music
+    val likedVideoIds: Set<String> = emptySet(),
+    val likedMusicIds: Set<String> = emptySet(),
     val subscribedChannelIds: Set<String> = emptySet(),
     val subscribedChannels: List<SubscribedChannel> = emptyList(),
     val myCommentedVideoIds: Set<String> = emptySet(),
@@ -100,8 +94,7 @@ data class AccountState(
             else -> "Atualizado ha $diffMin min"
         }
     }
-    // Deve sincronizar? Regra central do app inteiro.
-    // true se: logado + automatico ligado + passou o intervalo desde o ultimo sync.
+
     fun shouldSync(now: Long = System.currentTimeMillis()): Boolean {
         if (!isLoggedIn) return false
         if (!syncSettings.autoSyncEnabled) return false
@@ -123,16 +116,16 @@ interface AccountRepository {
     val account: StateFlow<AccountState>
     fun isLiked(videoId: String?): Boolean
     fun isSubscribed(channelId: String?): Boolean
-    // Sync leve + diff: so baixa o que mudou. Respeita lastSync, salvo force=true.
+
     suspend fun sync(force: Boolean = false): AccountResult
-    // Atalho usado em toda entrada de tela: se passou o intervalo, sync(). Senao AlreadyFresh.
+
     suspend fun syncIfNeeded(): AccountResult
-    // Botao "Atualizar lista" - ignora intervalo e automatico desligado.
+
     suspend fun refreshManual(): AccountResult
     suspend fun checkChannel(channelId: String): Boolean?
     suspend fun checkVideo(videoId: String): Boolean?
     suspend fun checkPlaylist(playlistId: String): PlaylistInfo?
-    // Playlists - cookie + InnerTube
+
     suspend fun createPlaylist(title: String, description: String = "", privacy: String = "PRIVATE"): AccountResult
     suspend fun editPlaylist(playlistId: String, title: String? = null, description: String? = null, privacy: String? = null): AccountResult
     suspend fun deletePlaylist(playlistId: String): AccountResult

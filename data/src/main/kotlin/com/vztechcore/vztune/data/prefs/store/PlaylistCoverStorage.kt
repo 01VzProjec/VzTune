@@ -44,7 +44,6 @@ class PlaylistCoverStorage @Inject constructor(
         Uri.fromFile(target).toString()
     }
 
-    /** Persist one square image so all consumers see the same automatic cover. */
     suspend fun saveDefault(playlistId: String, logoRes: Int): String? = writeSafely {
         val dir = directory()
         val owner = "_${clean(playlistId)}_${playlistId.hashCode().toUInt().toString(16)}.jpg"

@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.screens.medialist
 
 import android.content.Context
@@ -62,8 +67,6 @@ class MediaListViewModel @Inject constructor(
 
     private val route = savedStateHandle.toRoute<Routes.MediaList>()
 
-    // Origem real da playlist: YOUTUBE = veio do NewPipe -> dono e canal do YouTube.
-    // YOUTUBE_MUSIC = veio do InnerTube -> dono e artista do YT Music. Null = antigo/sem info -> cai no fallback.
     private val playlistSource = runCatching { com.vztechcore.vztune.core.domain.music.Source.valueOf(route.sourceName ?: "") }.getOrNull()
 
     private val _uiState = MutableStateFlow(
@@ -117,12 +120,11 @@ class MediaListViewModel @Inject constructor(
         }
     }
 
-        // FIX20 - Playlist YouTube tem id PL/UU/FL/LL/OL (menos OLAK que e YT Music). Sem sourceName, infere pelo id.
     private fun isYouTubePlaylistId(id: String): Boolean {
         var v = id.trim().removePrefix("YT:").trim()
         if (v.startsWith("OLAK")) return false
         if (v.startsWith("RD")) return false
-        // VLPL... = playlist do YouTube embrulhada pelo YT Music (VL = Video List). Tira o VL e testa o PL.
+
         if (v.startsWith("VL")) v = v.removePrefix("VL")
         return v.startsWith("PL") || v.startsWith("UU") || v.startsWith("FL") || v.startsWith("LL") || v.startsWith("OL")
     }
@@ -163,7 +165,7 @@ private fun loadContent() {
                             thumbnailUrl = album.coverUrl ?: it.thumbnailUrl,
                             description = album.description,
                             views = album.views,
-                            // Tira duplicadas (mesmo source + id) pra LazyColumn nunca crashar com key repetida
+
                             allTracks = album.tracks.distinctBy { "${it.source}_${it.id}" },
                         )
                     }
@@ -174,7 +176,7 @@ private fun loadContent() {
                         excludeAlbumTitle = resolvedTitle,
                     )
                 } else if (isYouTubePlaylistRoute()) {
-                    // FIX20 - Playlist YouTube: SO NewPipe, nunca InnerTube. Antes caia no browsePlaylist do InnerTube e o dono vinha como artista do YT Music.
+
                     val ytPage = runCatching { musicRepository.browseYouTubePlaylist(route.id) }.getOrNull()
                     if (ytPage != null && ytPage.tracks.isNotEmpty()) {
                         val ch = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
@@ -193,7 +195,7 @@ private fun loadContent() {
                         }
                     } else {
                         _uiState.update { it.copy(isLoading = false, errorMessage = null) }
-                        // PART FIX PLAYLIST FALLBACK YTM - YouTube falhou/vazio: tenta YT Music antes de dar erro
+
                         val ytmFallback = runCatching { ytMusicRepository.browsePlaylist(route.id) }.getOrNull()
                         if (ytmFallback != null && ytmFallback.tracks.isNotEmpty()) {
                             _uiState.update {
@@ -214,7 +216,7 @@ private fun loadContent() {
                         }
                     }
                 } else {
-                    // Playlist do YouTube: NewPipe primeiro (faixas + canal real). Se vier vazia, cai pro InnerTube abaixo.
+
                     var loadedViaYouTube = false
                     if (playlistSource == Source.YOUTUBE) {
                         val ytChannel = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
@@ -253,8 +255,7 @@ private fun loadContent() {
                             title = playlist.title ?: it.title,
                             subtitle = resolvedOwner ?: it.subtitle,
                             owner = resolvedOwner,
-                            // Canal real da playlist (UC... do header). Antes era null e
-                            // loadPlaylistOwnerAvatar() buscava por NOME no YT Music -> artista errado.
+
                             artistId = playlist.ownerChannelId ?: it.artistId,
                             ownerAvatarUrl = playlist.ownerAvatarUrl,
                             year = playlist.year,
@@ -272,12 +273,6 @@ private fun loadContent() {
                         )
                     }
 
-                    // FIX8: a playlist chegou no ramo YT Music (isYouTubePlaylistRoute() == false),
-                    // entao ela E YT Music — mesmo que o InnerTube marque as faixas com
-                    // source=YOUTUBE. Antes, essa marcacao fazia o app tratar a playlist do
-                    // YT Music como se fosse do YouTube: pulava a busca do avatar do dono e
-                    // caia no fallback NewPipe (canal errado / sem avatar). O sourceName da
-                    // rota manda mais que a tag da faixa.
                     val isYouTubePlaylist = playlistSource == Source.YOUTUBE
                     if (playlist.ownerChannelId.isNullOrBlank() &&
                         playlist.ownerAvatarUrl.isNullOrBlank() &&
@@ -286,7 +281,6 @@ private fun loadContent() {
                         loadPlaylistOwnerAvatar(resolvedOwner)
                     }
 
-                    // Playlist do YouTube sem UC no InnerTube: resolve via NewPipe
                     if (isYouTubePlaylist && _uiState.value.artistId.isNullOrBlank()) {
                         val channel = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
                         if (channel != null) {
@@ -390,10 +384,7 @@ private fun loadContent() {
 
     fun onTrackClick(track: Track) {
         val sorted = _uiState.value.getDisplayTracks()
-        // FIX8: faixa EXATA do album. Antes usava so id+source e pegava a 1a duplicata
-        // quando o album tinha o mesmo id 2x (mesma musica em 2 versoes / mesmo videoId).
-        // indexOf(track) compara o objeto inteiro (titulo, duracao, etc.), entao acha
-        // exatamente a faixa tocada; id+source fica so como fallback.
+
         val idx = sorted.indexOf(track).takeIf { it >= 0 }
             ?: sorted.indexOfFirst { it.id == track.id && it.source == track.source }
         if (idx >= 0) playerController.playQueue(sorted, idx)
@@ -418,7 +409,6 @@ private fun loadContent() {
 
     fun onPlayNextClick(track: Track) { playerController.addToQueueNext(track) }
 
-    // FIX SWIPE: arrastar = Adicionar a fila (final), nao PlayNext.
     fun onAddToQueueClick(track: Track) { playerController.addToQueueEnd(track) }
 
     fun onPlayNextAll() {
@@ -436,8 +426,7 @@ private fun loadContent() {
         if (tracks.isNotEmpty()) {
             trackDownloader.downloadAll(tracks)
             if (_uiState.value.isLocal) return
-            // FIX 1: registra a playlist/álbum como baixado, senão a aba
-            // "Playlists baixadas" nunca tinha de onde listar.
+
             val state = _uiState.value
             viewModelScope.launch {
                 downloadedPlaylistsStore.addFirst(
@@ -455,7 +444,6 @@ private fun loadContent() {
         }
     }
 
-    // FIX8_OPEN_ARTIST - Se nao tem UC ainda, tenta resolver na hora em vez de desistir. Canal grande precisava disso.
     fun onOpenArtist() {
         val state = _uiState.value
         val directId = state.artistId?.takeIf { it.startsWith("UC") }
@@ -470,7 +458,7 @@ private fun loadContent() {
             }
             return
         }
-        // Playlist do YouTube sem UC ainda: tenta resolver o dono agora via NewPipe.
+
         if (route.sourceName == "YOUTUBE" || isYouTubePlaylist(state)) {
             viewModelScope.launch {
                 val channel = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
@@ -490,16 +478,14 @@ private fun loadContent() {
         }
     }
 
-
     private fun isYouTubePlaylist(state: MediaListUiState): Boolean =
         state.isYouTubePlaylistOrigin
 
     fun onOpenArtistByName(artistName: String) {
-        // Playlist do YouTube: o "artista" é o canal. Sem UC, não chuta YT Music.
+
         if (isYouTubePlaylist(_uiState.value) || playlistSource == Source.YOUTUBE) return
         viewModelScope.launch {
-            // Álbum: passa o título do álbum como contexto, pra resolver só aceitar
-            // o artista que tem ESSE álbum no catálogo. Playlist: sem contexto, cai pro mais parecido.
+
             val albumTitle = _uiState.value.title.takeIf { _uiState.value.isAlbum }
             val found = runCatching {
                 ytMusicRepository.resolveArtist(artistName, albumTitle = albumTitle, playlistId = route.id, playlistTitle = _uiState.value.title)

@@ -13,8 +13,7 @@ data class FollowedArtist(
     val id: String,
     val name: String,
     val thumbnailUrl: String? = null,
-    // Canal do YouTube seguido abre como canal, nao como artista do YT Music.
-    // Default false = compat com os salvos antigos (sem esse campo).
+
     val isYouTubeChannel: Boolean = false,
     val handle: String? = null,
     val subscriberLabel: String? = null,

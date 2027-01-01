@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.player
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Outlined Material play icon for video cards.
 val AppIcons.PlayArrow: ImageVector
     get() = AppIcons.icon(
         name = "PlayArrow",

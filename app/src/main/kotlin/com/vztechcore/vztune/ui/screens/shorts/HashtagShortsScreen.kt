@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.screens.shorts
 
 import androidx.compose.foundation.background
@@ -157,7 +158,6 @@ class HashtagShortsViewModel @Inject constructor(
         }
     }
 
-    /** Limpa imediatamente o cache temporário dos Shorts buscados nesta página de hashtag. */
     fun clearTempCache() {
         if (cleared) return
         cleared = true

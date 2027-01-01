@@ -18,11 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/**
- * UNICO estado vazio do app: texto centralizado.
- * Antes: EmptyMessage + EmptyDownloadsState + SearchNoResultsState copiados.
- * [fillMaxSize] = true pra telas cheias (Downloads/Search), false pra linhas em lista (Library).
- */
 @Composable
 fun EmptyState(
     text: String,

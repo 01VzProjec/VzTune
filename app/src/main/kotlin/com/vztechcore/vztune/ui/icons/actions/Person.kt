@@ -8,10 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-/**
- * Person (pessoa): cabeca + ombros, limpo, igual o do Material.
- * O desenho antigo tinha o corpo quebrado (parecia uma "mancha"/blob).
- */
 val AppIcons.Person: ImageVector
     get() = AppIcons.icon(
         name = "Person",

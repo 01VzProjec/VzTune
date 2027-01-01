@@ -30,12 +30,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Look of the selected chip. */
 enum class ChipStyle { LIGHT, ACCENT }
 
 private val AccentBlue = Color(0xFF1E40AF)
 
-/** Horizontally scrollable pill tabs, shared by the playlist, search and library screens. */
 @Composable
 fun <T> ChipRow(
     items: List<T>,

@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Renders artist shelves, the popular-tracks pager, and the saved-tracks destination.
 package com.vztechcore.vztune.ui.screens.artist
 
 import com.vztechcore.vztune.ui.components.headers.ArtistHeader
@@ -123,12 +122,6 @@ private val VideoWidth = 280.dp
 private val RelatedArtistSize = 124.dp
 internal val SectionGap = 24.dp
 
-/**
- * Artist profile. Sections (hidden when empty), in order:
- * popular songs, albums, singles, videos, featured, related artists, description, credits.
- * The whole screen sits on a backdrop tinted with the photo color; once the hero scrolls away,
- * a sticky bar (close + photo + name) fades in.
- */
 @Composable
 fun ArtistScreen(
     state: ArtistUiState,
@@ -159,7 +152,7 @@ fun ArtistScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    // Keep the subscription check at the destination level, outside its lazy header.
+
     val artistSubscription = if (state.isYouTubeChannel) null else rememberArtistSubscription(state)
     var libraryOpen by rememberSaveable(state.artistId) { mutableStateOf(false) }
     if (!state.isYouTubeChannel && libraryOpen) {
@@ -167,7 +160,7 @@ fun ArtistScreen(
         return
     }
     val isCollapsed by rememberHeaderCollapsed(listState)
-    // FIX ABA+SCROLL: aba vem do ViewModel (nao reseta ao voltar). Scroll por aba: salva ao rolar, restaura ao trocar.
+
     val selectedChannelTab = state.selectedChannelTab
     LaunchedEffect(selectedChannelTab) {
         val savedIndex = state.channelScrollIndexByTab[selectedChannelTab] ?: 0
@@ -186,21 +179,21 @@ fun ArtistScreen(
     var showLoginGate by remember { mutableStateOf(false) }
     var showLoginExplainer by remember { mutableStateOf(false) }
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
-    var channelVideosSort by remember { mutableStateOf(0) } // 0 = Recentes, 1 = Em alta (mais vistos)
-    var channelSort by remember { mutableStateOf(0) } // 0 = Mais recentes, 1 = Em alta, 2 = Mais antigos
+    var channelVideosSort by remember { mutableStateOf(0) }
+    var channelSort by remember { mutableStateOf(0) }
     var channelDescExpanded by remember { mutableStateOf(false) }
 var shortMenu by remember { mutableStateOf<Track?>(null) }
 var viewerImageUrl by remember { mutableStateOf<String?>(null) }
     var playlistMenu by remember { mutableStateOf<Playlist?>(null) }
-    // Menu de 3 pontinhos (Canais/Contas encontradas + Compartilhar) e a lista de perfis com o mesmo nome.
+
     var profileMenuOpen by remember { mutableStateOf(false) }
     var foundProfilesOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // FIX20 - Inicio: quantos mostrar em cada secao (4+4 infinito). Comeca em 4.
+
     var homeVideosVisible by remember { mutableStateOf(4) }
     var homeTopVideosVisible by remember { mutableStateOf(4) }
     var homePlaylistsVisible by remember { mutableStateOf(4) }
-    // Busca dentro do canal (lupa do topo): filtra os videos/playlists ja carregados pelo titulo. Vazio = tudo.
+
     var channelSearchOpen by remember { mutableStateOf(false) }
     var channelSearchQuery by remember { mutableStateOf("") }
     val displayState = if (channelSearchQuery.isBlank()) state else state.copy(
@@ -209,19 +202,16 @@ var viewerImageUrl by remember { mutableStateOf<String?>(null) }
         channelPlaylists = state.channelPlaylists.filter { it.title.contains(channelSearchQuery, ignoreCase = true) },
     )
 
-    // Abas do canal: Inicio e Sobre sempre; Videos / Playlists (Albuns) / Shorts so aparecem quando tem conteudo.
     val hasChannelVideos = state.videos.isNotEmpty()
     val hasChannelShorts = state.shorts.isNotEmpty()
     val hasChannelPlaylists = state.channelPlaylists.isNotEmpty()
     val channelPlaylistsLabel = state.playlistsLabel ?: "Playlists"
 
-    // Fundo sempre preto AMOLED - camaleao desativado por enquanto
-
     fun seeAll(kind: ArtistListKind, ref: BrowseRef?): (() -> Unit)? =
         ref?.let { { onSeeAllClick(kind, it) } }
 
     val context = LocalContext.current
-    // Compartilhar artista: abre a barra de compartilhar do Android com link do YouTube Music
+
     val onShareClick: () -> Unit = {
         val url = if (state.isYouTubeChannel) "https://www.youtube.com/channel/${state.artistId}" else "https://music.youtube.com/browse/${state.artistId}"
         val kindLabel = if (state.isYouTubeChannel) "esse canal" else "esse artista"
@@ -237,7 +227,7 @@ var viewerImageUrl by remember { mutableStateOf<String?>(null) }
     playlistMenu?.let { pl ->
         PlaylistOptionsSheet(playlist = pl, onDismiss = { playlistMenu = null }, onPlayNext = { onPlaylistPlayNext(it); playlistMenu = null }, onAddToQueue = { onPlaylistAddToQueue(it); playlistMenu = null }, onSaveToLibrary = { onSavePlaylistToLibrary(it); playlistMenu = null }, onShare = { p -> val url = "https://www.youtube.com/playlist?list=" + p.id; val si = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, p.title + "\n" + url) }; context.startActivity(Intent.createChooser(si, "Compartilhar playlist")); playlistMenu = null })
     }
-    // Menu de 3 pontinhos: "Canais/Contas encontradas" + Compartilhar. O primeiro abre a lista de perfis com o mesmo nome.
+
 shortMenu?.let { sh ->
     val shKey = StoredTrack.from(sh).key
     if (showLoginGate) { AuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
@@ -335,11 +325,11 @@ onBannerClick = { viewerImageUrl = state.bannerUrl },
                 }
 
                 else -> {
-                    // Quem decide e a rota: isYouTubeChannel = CANAL (abas Inicio | Videos | Playlists | Shorts), senao ARTISTA (so Home, sem abas).
+
                     val isChannel = state.isYouTubeChannel
 
                     if (isChannel) {
-                        // ---------- CANAL FIX22: Inicio | Videos | Playlists, sem Shorts ----------
+
                         val sortedVideos = when (channelSort) {
                             1 -> displayState.videos.sortedByDescending { it.viewCount ?: 0 }
                             2 -> displayState.videos.reversed()
@@ -350,7 +340,7 @@ onBannerClick = { viewerImageUrl = state.bannerUrl },
                         val forYouVideos = displayState.videos.take(50)
                         when (selectedChannelTab) {
                             0 -> {
-                                // --- INICIO: Hero mais famoso ---
+
                                 if (heroVideo != null) {
                                     item(key = "home_hero") {
                                         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -423,7 +413,7 @@ VideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onCli
                                 }
                             }
                             1 -> {
-                                // --- VIDEOS ---
+
                                 item(key = "channel_chips") {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (channelSort == 0) Color.White else Color.White.copy(alpha = 0.12f)).clickable { channelSort = 0 }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
@@ -451,7 +441,7 @@ VideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onCli
                                 }
                             }
                             2 -> {
-                                // --- PLAYLISTS ---
+
                                 if (displayState.channelPlaylists.isNotEmpty()) {
                                     itemsIndexed(displayState.channelPlaylists, key = { _, pl -> "cp_" + pl.id }) { _, playlist -> ChannelPlaylistCard(playlist = playlist, onClick = { onPlaylistClick(playlist) }, onMoreClick = { playlistMenu = playlist }) }
                                 } else {
@@ -466,7 +456,7 @@ VideoCard(track = video, isPlaying = pv.isPlaying, isPaused = pv.isPaused, onCli
                                 }
                             }
                             3 -> {
-                                // --- SHORTS DO CANAL ---
+
                                 if (displayState.shorts.isNotEmpty()) {
                                     item(key = "channel_shorts_grid") {
 ShortsGridRows(
@@ -494,17 +484,13 @@ onMoreClick = { shortMenu = it },
                                 }
                             }
                             4 -> {
-                                // --- SOBRE ---
+
                                 item(key = "channel_about") { ChannelAboutSection(state = state) }
                             }
                         }
                         item(key = "channel_space") { Spacer(Modifier.height(SectionGap)) }
                     } else {
 
-                        
-                        
-                        // ---------- ARTISTA: so Home, sem abas ----------
-                        // 1) Musicas populares: slide de 4 por pagina + Tocar tudo + >
                         if (state.topSongs.isNotEmpty()) {
                             item(key = "songs_header") {
                                 SectionHeaderArrow(title = "Músicas populares", onPlayAllClick = onPlayAllClick, onArrowClick = seeAll(ArtistListKind.SONGS, state.songsMore))
@@ -514,7 +500,7 @@ onMoreClick = { shortMenu = it },
                             }
                             item(key = "songs_space") { Spacer(Modifier.height(SectionGap)) }
                         }
-                        // Album and single shelves must never substitute for one another.
+
                         rowSection("artist_albums", "Álbuns", state.albums.distinctBy { it.id },
                             seeAll(ArtistListKind.ALBUMS, state.albumsMore), { it.id }) { album ->
                             CoverCard(title = album.title, subtitle = "Álbum", imageUrl = album.thumbnailUrl,
@@ -525,7 +511,7 @@ onMoreClick = { shortMenu = it },
                             CoverCard(title = single.title, subtitle = "Single / EP", imageUrl = single.thumbnailUrl,
                                 onClick = { onAlbumClick(single) }, modifier = Modifier.width(CoverWidth))
                         }
-                        // 4) Videos: fileira 16:9 + > (so videos do artista, do InnerTube)
+
                         if (displayState.videos.isNotEmpty()) {
                             item(key = "videos_header") {
                                 SectionHeaderArrow(title = "Vídeos", onArrowClick = seeAll(ArtistListKind.VIDEOS, displayState.videosMore))
@@ -540,8 +526,7 @@ onMoreClick = { shortMenu = it },
                             }
                             item(key = "videos_space") { Spacer(Modifier.height(SectionGap)) }
                         }
-                                                // 6) Artistas relacionados: foto, nome, ouvintes mensais
-                        // Public artist shelves are separate from the listener's private library.
+
                         val artistPlaylists = (state.channelPlaylists + state.featured).distinctBy { it.id.removePrefix("VL") }
                         rowSection("artist_playlists", "Playlists", artistPlaylists,
                             seeAll(ArtistListKind.FEATURED, state.featuredMore), { it.id }) { playlist ->
@@ -606,7 +591,6 @@ CollapsedHeaderHost(visible = isCollapsed && viewerImageUrl == null) {
     }
 }
 
-/** A titled horizontal row ("Álbuns", "Vídeos"...). Nothing is emitted when [items] is empty. */
 private fun <T> LazyListScope.rowSection(
     key: String,
     title: String,
@@ -629,5 +613,3 @@ private fun <T> LazyListScope.rowSection(
     }
     item(key = "${key}_space") { Spacer(Modifier.height(SectionGap)) }
 }
-
-/** "About" card: soft translucent surface, expands in place when the text is long. */

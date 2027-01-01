@@ -14,6 +14,6 @@ data class Playlist(
     val thumbnailUrl: String? = null,
     val trackCount: Int? = null,
     val source: Source,
-    // Up to 4 thumbnails from the first tracks, for the 2x2 mosaic.
+
     val mosaicThumbnails: List<String> = emptyList(),
 )

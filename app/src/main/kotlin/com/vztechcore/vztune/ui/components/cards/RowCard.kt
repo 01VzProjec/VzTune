@@ -36,15 +36,6 @@ import com.vztechcore.vztune.ui.components.player.ThumbnailShape
 import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 
-/**
- * Card generico de linha: thumbnail + titulo + subtitulo + duracao + botao •••.
- * Era o RowCard privado do Search. Agora e compartilhado.
- *
- * TAMANHO = IGUAL ao TrackRow (card das playlists):
- * thumbnail 52dp, canto 6dp, padding 16dp esq / 8dp dir / 6dp cima-baixo,
- * botao ••• 40dp. Antes era 56dp + 8dp, por isso o Search parecia maior.
- * Altura total: 52 + 12 = 64dp, igual a playlist.
- */
 @Composable
 fun RowCard(
     imageUrl: String?,

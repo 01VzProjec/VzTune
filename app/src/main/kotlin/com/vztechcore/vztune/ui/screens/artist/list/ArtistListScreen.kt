@@ -48,13 +48,8 @@ import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.player.playbackOf
 import com.vztechcore.vztune.ui.components.medialist.MediaListVideoCard
 
-/** How many items before the end the next page starts loading. */
 private const val LOAD_MORE_THRESHOLD = 5
 
-/**
- * "See all" screen of an artist. Songs and videos are lists, albums / singles /
- * featured playlists are a 2-column grid. All of them keep loading more while scrolling.
- */
 @Composable
 fun ArtistListScreen(
     state: ArtistListUiState,
@@ -73,7 +68,6 @@ fun ArtistListScreen(
     ) {
         DetailTopBar(title = state.title, subtitle = state.artistName, onBackClick = onBackClick)
 
-        // ---------- Content ----------
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -215,7 +209,6 @@ private fun LoadingMoreIndicator() {
     }
 }
 
-/** Calls [onLoadMore] whenever the user is close to the end; re-checks after each page (itemCount). */
 @Composable
 private fun LoadMoreEffect(listState: LazyListState, itemCount: Int, onLoadMore: () -> Unit) {
     val nearEnd by remember(listState) {

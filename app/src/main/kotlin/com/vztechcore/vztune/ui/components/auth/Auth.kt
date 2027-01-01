@@ -1,9 +1,8 @@
-// Copyright (C) 2026 VzTechCore
-// Login por WebView + cookies, estilo SimpMusic.
-// SEM OAuth, SEM Google Cloud, SEM botao "Autorizar YouTube", SEM codigo 8.
-// O usuario digita email/senha NA PAGINA DO GOOGLE, dentro do WebView.
-// O app nunca ve a senha. Ele so salva os cookies que o Google deixa.
-// Depois usa esses cookies no InnerTube com SAPISIDHASH para like / inscrever.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.components.auth
 
 import com.vztechcore.vztune.data.auth.AccountCacheStore
@@ -43,8 +42,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 object Auth {
-    // Mantido so para compatibilidade. Nao e mais usado. Nao apagar:
-    // algum codigo antigo pode referenciar Auth.SCOPE e quebraria sem ele.
+
     internal const val SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 
     private const val PREFS = "vztune_web_auth"
@@ -57,7 +55,6 @@ object Auth {
     private const val WEB_CLIENT_VERSION = "2.20261120.00.00"
     private const val WEB_ORIGIN = "https://www.youtube.com"
 
-    // InnerTube WEB_REMIX, mesmos valores do InnerTube.kt do projeto.
     private const val YT_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
     private const val WEB_REMIX_VERSION = "1.20261120.01.00"
     private const val WEB_REMIX_UA =
@@ -75,7 +72,6 @@ object Auth {
     internal val shortChannels = mutableStateMapOf<String, String>()
     private var pending by mutableStateOf(false)
 
-    // Sessao atual por cookies. Null = deslogado.
     private var session by mutableStateOf<CookieSession?>(null)
 
     var channelName by mutableStateOf<String?>(null)
@@ -89,10 +85,6 @@ object Auth {
     internal val liked = mutableStateMapOf<String, Boolean>()
     internal val subscriptions = mutableStateMapOf<String, Boolean>()
 
-    // Helpers para as telas NAO fazerem `map[id] == true` direto.
-    // O padrao `?.let { map[it] } == true` estava gerando:
-    // "Operator '==' cannot be applied to 'MatchGroup?' and 'Boolean'" no Kotlin 2.0.21.
-    // Com `?: false` devolve Boolean nao-nulo, sem `== true` em Boolean?.
     fun isLiked(id: String?): Boolean {
         if (id.isNullOrBlank()) return false
         return liked[id] ?: false
@@ -108,15 +100,8 @@ object Auth {
         return s.cookieHeader to s.sapisid
     }
 
-/**
-     * Exposto SO pro AccountRepository (mesmo modulo).
-     * Devolve (cookieHeader, sapisid) da sessao atual, ou null se deslogado.
-     * O repositorio usa isso pra fazer InnerTube logado. Nada de senha aqui.
-     */
 internal data class Action(val type: String, val id: String, val text: String? = null, val parentId: String? = null, val like: Boolean? = null)
     private data class CookieSession(val cookieHeader: String, val sapisid: String)
-
-    // ================= COOKIES =================
 
     fun parseCookies(header: String?): Map<String, String> {
         if (header.isNullOrBlank()) return emptyMap()
@@ -136,22 +121,17 @@ internal data class Action(val type: String, val id: String, val text: String? =
     fun mergeCookieHeaders(music: String?, youtube: String?): String {
         val merged = linkedMapOf<String, String>()
         merged.putAll(parseCookies(music))
-        // youtube por cima: se o mesmo nome existir nos dois, vale o do youtube.com
+
         merged.putAll(parseCookies(youtube))
         return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     private fun sapisidFromHeader(header: String): String? {
         val m = parseCookies(header)
-        // Ordem certa: __Secure-3PAPISID e o usado pelo SAPISIDHASH no InnerTube.
+
         return m["__Secure-3PAPISID"] ?: m["SAPISID"] ?: m["__Secure-1PAPISID"]
     }
 
-    /**
-     * Cookie valido = tem SAPISID (alguma variante) + tem sinal de login.
-     * So aceita login quando os DOIS aparecem. Isso evita salvar cookie
-     * de visitante anonimo e achar que logou.
-     */
     fun isValidCookieHeader(header: String?): Boolean {
         if (header.isNullOrBlank()) return false
         val m = parseCookies(header)
@@ -176,7 +156,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
             }
             cm.flush()
         } catch (_: Exception) {
-            // Restaurar cookie nao pode quebrar a abertura do app.
+
         }
     }
 
@@ -194,16 +174,12 @@ internal data class Action(val type: String, val id: String, val text: String? =
             channelBannerUrl = prefs.getString(KEY_BANNER, null)?.takeIf { it.isNotBlank() }
             restoreCookiesToWebView(saved)
         } catch (_: Exception) {
-            // Sem sessao salva = continua deslogado, sem crash.
+
             session = null
             channelName = null
         }
     }
 
-    /**
-     * Chamado pelo WebView quando os cookies dos DOIS dominios estao prontos.
-     * Retorna true se salvou. False = cookies invalidos, continua no WebView.
-     */
     fun saveCookies(context: Context, musicCookie: String?, youtubeCookie: String?): Boolean {
         val merged = mergeCookieHeaders(musicCookie, youtubeCookie)
         if (!isValidCookieHeader(merged)) return false
@@ -256,8 +232,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
         }
     }
 
-    // ================= SAPISIDHASH =================
-
     private fun sha1Hex(input: String): String {
         val md = MessageDigest.getInstance("SHA-1")
         val bytes = md.digest(input.toByteArray(Charsets.UTF_8))
@@ -285,8 +259,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
         }
         return parts.joinToString(" ")
     }
-
-    // ================= INNERTUBE COM COOKIES =================
 
     private fun buildBody(): JSONObject = JSONObject().apply {
         put("context", JSONObject().apply {
@@ -352,7 +324,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
     private fun findAccountName(node: Any?): String? {
         when (node) {
             is JSONObject -> {
-                // account_menu -> header -> accountName.simpleText
+
                 val acc = node.optJSONObject("accountName")
                 if (acc != null) {
                     val s = acc.optString("simpleText").takeIf { it.isNotBlank() }
@@ -481,8 +453,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
                     }
                 }
                 android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")
-                if (code in 200..299) com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Auth", "$endpoint (WEB) HTTP=$code len=${text.length}")
-                else com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "$endpoint (WEB) HTTP=$code ${text.take(180)}")
                 if (code !in 200..299) throw ApiFailure(code, "WEB $endpoint HTTP $code")
                 if (text.isBlank()) JSONObject() else JSONObject(text)
             } finally {
@@ -490,11 +460,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
             }
         }
 
-    /**
-     * Fluxo em 2 passos (estilo SimpMusic / NewPipeExtractor):
-     * 1) account/account_menu (WEB, fallback WEB_REMIX) -> nome, avatar e channelId (UC...)
-     * 2) browse(UC...) (WEB) -> banner (pageHeaderViewModel ou c4TabbedHeaderRenderer) e avatar
-     */
     internal suspend fun refreshAccountName(context: Context) {
         val sess = session ?: return
         try {
@@ -516,7 +481,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
             val foundName = findAccountName(menuRes)
             val foundChannelId = findOwnChannelId(menuRes)
             android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")
-            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.info("Auth", "menu: name=$foundName id=$foundChannelId avatar=${foundAvatar != null}")
 
             var foundBanner: String? = null
             if (!foundChannelId.isNullOrBlank()) {
@@ -553,13 +517,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
                     }
                 }
                 android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")
-                val lvl = if (foundBanner != null) com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS else com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.WARN
-                if (lvl == com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS) {
-                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Banner", "ENCONTRADO: ${foundBanner?.take(90)}")
-                } else {
-                    val headerKeys = header?.keys()?.asSequence()?.toList()?.joinToString(",") ?: "header=null"
-                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.warn("Banner", "banner=null | headerKeys=[$headerKeys]")
-                }
             }
 
             if (!foundName.isNullOrBlank()) channelName = foundName
@@ -578,7 +535,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
             }
         } catch (e: Exception) {
             android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")
-            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "refreshAccountName: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -621,8 +577,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
         return true
     }
 
-    // Comentario / resposta / curtir comentario - mesmos endpoints do
-    // YouTubeActionsRepository (comprovados), mas usando a sessao UNICA do Auth.
     private suspend fun innerTubeComment(sess: CookieSession, videoId: String, text: String): Boolean {
         val body = buildBody().apply {
             put("createCommentParams", JSONObject().apply {
@@ -655,8 +609,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
         return true
     }
 
-    // ================= ACOES =================
-
     fun openLike(video: String?) {
         if (!pending && !video.isNullOrBlank()) action = Action("like", video)
     }
@@ -684,7 +636,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
         try {
             if (target.type == "like") {
                 val wasLiked = isLiked(target.id)
-                // CgIIAQ = curtir, CgIIAA = remover curtida (indiferente)
+
                 val params = if (wasLiked) "CgIIAA" else "CgIIAQ"
                 innerTubeLike(sess, target.id, params)
                 sameSession()
@@ -744,8 +696,7 @@ private class ApiFailure(val status: Int, message: String) : IllegalStateExcepti
 
 @Composable
 fun YouTubeActions() {
-    // SEM CONFIRMACAO: tocar em curtir / inscrever executa na hora.
-    // Sem login -> abre o explicador de login. Erro -> so avisa, com "Fechar".
+
     val target = Auth.action ?: return
     val context = LocalContext.current
     var showLogin by remember(target) { mutableStateOf(false) }
@@ -764,7 +715,7 @@ fun YouTubeActions() {
             val msg = Auth.perform(target, context)
             running = false
             Auth.dismiss()
-            // Deu certo -> barra verde. Erro -> barra vermelha com o (!) dos motivos.
+
             InfoCenter.showSuccess(InfoCenter.GLOBAL, msg, actionForType(target.type))
         } catch (e: CancellationException) {
             throw e

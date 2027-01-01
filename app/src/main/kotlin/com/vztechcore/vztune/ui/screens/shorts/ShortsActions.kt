@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.screens.shorts
 
 import android.content.Intent
@@ -150,11 +151,9 @@ internal fun shortAgo(text: String?): String {
 
 @Composable
 internal fun ShortDescriptionText(text: String) {
-    // Antes: regex proprio so p/ hashtag + URL direto. Agora: mesmo sistema do canal.
-    // URL marinho + sheet, email/nick azul claro copia, telefone verde copia WhatsApp.
+
     DescriptionText(text = text)
 }
-
 
 @Composable
 internal fun ShortsCircleButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {

@@ -1,7 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// Authenticated actions: like, subscribe, comment, playlists.
-// Every call uses the ACTIVE cookie account. No account -> throw
-// with a Portuguese message, the UI turns it into "Entre para continuar".
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import com.vztechcore.vztune.data.prefs.models.FollowedArtist
@@ -36,8 +37,6 @@ class YouTubeActionsRepository @Inject constructor(
     private fun activeOrThrow(): YouTubeAccount =
         auth.currentActive() ?: throw NotLoggedInException()
 
-    // ---- Like / dislike ----
-
     suspend fun setVideoRating(videoId: String, rating: VideoRating) {
         val account = activeOrThrow()
         val endpoint = when (rating) {
@@ -54,8 +53,6 @@ class YouTubeActionsRepository @Inject constructor(
         setVideoRating(videoId, if (currentlyLiked) VideoRating.NONE else VideoRating.LIKE)
     }
 
-    // ---- Subscribe ----
-
     suspend fun setSubscribed(channelId: String, subscribed: Boolean) {
         val account = activeOrThrow()
         val endpoint = if (subscribed) "subscription/subscribe" else "subscription/unsubscribe"
@@ -67,8 +64,6 @@ class YouTubeActionsRepository @Inject constructor(
     suspend fun toggleSubscribe(channelId: String, currentlySubscribed: Boolean) {
         setSubscribed(channelId, !currentlySubscribed)
     }
-
-    // ---- Comments ----
 
     suspend fun likeComment(commentId: String, like: Boolean) {
         val account = activeOrThrow()
@@ -103,8 +98,6 @@ class YouTubeActionsRepository @Inject constructor(
         }
     }
 
-    // ---- Playlists ----
-
     suspend fun createPlaylist(title: String, description: String = "", privatePlaylist: Boolean = false): String {
         val account = activeOrThrow()
         val clean = title.trim()
@@ -135,8 +128,6 @@ class YouTubeActionsRepository @Inject constructor(
             body.put("actions", actions)
         }
     }
-
-    // ---- Library sync (subscriptions + own playlists) ----
 
     suspend fun fetchLibraryData(): AuthenticatedLibraryData {
         val account = activeOrThrow()
@@ -188,8 +179,6 @@ class YouTubeActionsRepository @Inject constructor(
         }
         return out.distinctBy { it.id }
     }
-
-    // ---- Small JSON walkers (same style as YouTubeAuthRepository) ----
 
     private fun textOf(obj: JSONObject?): String {
         if (obj == null) return ""

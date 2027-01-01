@@ -128,9 +128,8 @@ fun MediaListScreen(
 
     val isCollapsed by rememberHeaderCollapsed(listState)
 
-    // Fundo preto AMOLED - sem camaleao, sem gradiente de cor dominante
     val dominantColor = Color.Black
-    // Thumb do header colapsado: se a capa for token de cor, usa o mosaico
+
     val collapsedThumbnailUrl = remember(state.thumbnailUrl, state.mosaicThumbnails) {
         val raw = state.thumbnailUrl
         if (!raw.isNullOrBlank() && !PlaylistCoverPalette.isDefaultColorToken(raw)) raw
@@ -141,9 +140,6 @@ fun MediaListScreen(
         if (!state.isLocal) parseMediaListArtists(state.owner.orEmpty()) else emptyList()
     }
 
-    // FIX 2: playlist do YouTube sem UC... (canal real) -> sem clique no artista.
-    // Antes clicava e caía na busca por nome no YT Music, abrindo artista errado.
-    // Com UC..., o clique abre o canal. Álbum / playlist YT Music mantém o comportamento.
     val isYouTubePlaylist = !state.isAlbum && !state.isLocal &&
         state.allTracks.isNotEmpty() && state.allTracks.all { it.source == Source.YOUTUBE }
     val hasRealChannel = state.artistId?.startsWith("UC") == true
@@ -325,7 +321,7 @@ fun MediaListScreen(
                     }
                     else -> itemsIndexed(
                         items = displayedTracks,
-                        // Key com índice: mesmo se o InnerTube devolver a mesma faixa 2x, nunca duplica e nunca crasha
+
                         key = { index, t -> "${t.source.name}_${t.id}_$index" },
                     ) { index, track ->
                         val isCurrent = nowPlaying.isCurrent(track.id, track.source)

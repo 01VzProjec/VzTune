@@ -57,7 +57,6 @@ fun MarqueeText(
     )
 }
 
-/** Small square "E" badge shown next to tracks flagged as explicit. */
 @Composable
 fun ExplicitBadge(modifier: Modifier = Modifier) {
     Box(
@@ -78,12 +77,6 @@ fun ExplicitBadge(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Subtitle line for a Track.
- *   Video -> "Video — <channelName>"
- *   Song  -> "Song — <artist1, artist2, ...>"
- * Shows a clean white offline badge to the left of "Song"/"Video" whenever the track is saved locally.
- */
 @Composable
 fun TrackSubtitle(
     track: Track,

@@ -1,9 +1,8 @@
-// Copyright (C) 2026 VzTechCore
-// AccountCacheStore v2 - SUBSTITUI o arquivo antigo.
-// Agora salva a conta COMPLETA em JSON dentro de SharedPreferences, sem Room novo.
-// Salva: curtidos YT + Music, inscritos, comentarios, playlists, publicados, tags, lastSync.
-// Nao salva cookie nem senha. Cookie continua so no Auth.
-// Compat: se achar o cache antigo (so IDs), ele migra sozinho.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import com.vztechcore.vztune.ui.components.auth.Auth
@@ -32,7 +31,7 @@ data class CachedAccount(
 object AccountCacheStore {
     private const val PREFS = "vztune_account_cache"
     private const val KEY_JSON = "account_json_v2"
-    // Chaves antigas v1 - so pra migrar
+
     private const val KEY_LIKED = "liked_ids"
     private const val KEY_SUBS = "subscribed_ids"
     private const val KEY_COMMENTED = "commented_ids"
@@ -44,7 +43,7 @@ object AccountCacheStore {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val json = prefs.getString(KEY_JSON, null)
             if (!json.isNullOrBlank()) return fromJson(json)
-            // Migracao v1
+
             CachedAccount(
                 likedVideoIds = prefs.getStringSet(KEY_LIKED, emptySet())?.toSet().orEmpty(),
                 subscribedChannelIds = prefs.getStringSet(KEY_SUBS, emptySet())?.toSet().orEmpty(),

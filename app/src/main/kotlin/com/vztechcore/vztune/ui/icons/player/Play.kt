@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.player
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-/** Filled triangle for starting playback. */
 val AppIcons.Play: ImageVector
     get() = AppIcons.icon(
         name = "Play",

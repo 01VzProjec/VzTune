@@ -18,7 +18,6 @@ class MiniPlayerViewModel @Inject constructor(
     private val playerController: PlayerController,
 ) : ViewModel() {
 
-    /** Whether the mini player is collapsed into the compact pill. */
     private val _isMinimized = MutableStateFlow(false)
     val isMinimized: StateFlow<Boolean> = _isMinimized.asStateFlow()
 

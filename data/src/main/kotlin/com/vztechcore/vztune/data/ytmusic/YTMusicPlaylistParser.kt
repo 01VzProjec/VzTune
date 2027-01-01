@@ -12,7 +12,7 @@ internal object YTMusicPlaylistParser {
 
     data class PlaylistDetails(
         val title: String,
-        val owner: String?,             // null = unknown (UI decides fallback)
+        val owner: String?,
         val ownerAvatarUrl: String?,
         val description: String?,
         val coverUrl: String?,
@@ -35,7 +35,7 @@ internal object YTMusicPlaylistParser {
             ?: YTMusicTextUtils.findFirst(json, "musicResponsiveHeaderRenderer")
             ?: YTMusicTextUtils.findFirst(json, "musicEditablePlaylistDetailHeaderRenderer")
             ?: YTMusicTextUtils.findFirst(json, "playlistHeaderRenderer")
-            // FIX OWNER PLAYLIST DETALHE - 2026 pode vir pageHeaderRenderer / pageHeaderViewModel
+
             ?: YTMusicTextUtils.findFirst(json, "pageHeaderRenderer")
             ?: YTMusicTextUtils.findFirst(json, "pageHeaderViewModel")
 
@@ -85,11 +85,8 @@ internal object YTMusicPlaylistParser {
         var year: String? = null
         var views: String? = null
 
-        // ---- 1. AVATAR — multiple known layouts ----
         ownerAvatarUrl = extractAvatar(header)
 
-        // ---- 2. OWNER ----
-        // straplineTextOne: usually "Channel: <Name>" or just "<Name>"
         header.optJSONObject("straplineTextOne")?.optJSONArray("runs")?.let { runs ->
             for (i in 0 until runs.length()) {
                 val run = runs.optJSONObject(i) ?: continue
@@ -102,7 +99,6 @@ internal object YTMusicPlaylistParser {
             }
         }
 
-        // ownerText / author
         if (owner == null) {
             owner = cleanOwner(YTMusicTextUtils.runsText(header.optJSONObject("ownerText")))
         }
@@ -110,7 +106,6 @@ internal object YTMusicPlaylistParser {
             owner = cleanOwner(YTMusicTextUtils.runsText(header.optJSONObject("author")))
         }
 
-        // Deep walk for UC browseIds inside runs
         if (owner == null) {
             YTMusicTextUtils.walk(header) { node ->
                 if (owner != null) return@walk
@@ -127,7 +122,6 @@ internal object YTMusicPlaylistParser {
             }
         }
 
-        // ---- 3. SUBTITLES (year / views / maybe owner) ----
         val subtitleArrays = listOf(
             header.optJSONObject("subtitle")?.optJSONArray("runs"),
             header.optJSONObject("secondSubtitle")?.optJSONArray("runs"),
@@ -152,7 +146,6 @@ internal object YTMusicPlaylistParser {
             }
         }
 
-        // ---- 3b. METADATA ROWS (pageHeaderRenderer) - dono em metadataParts[].text.content ----
         if (owner == null) {
             YTMusicTextUtils.walk(header) { node ->
                 if (owner != null) return@walk
@@ -169,8 +162,6 @@ internal object YTMusicPlaylistParser {
             }
         }
 
-        // ---- 4. VIEWS FALLBACK ----
-        // YouTube (non-Music) playlists may expose the view count in other runs of the header.
         if (views == null) {
             YTMusicTextUtils.walk(header) { node ->
                 if (views != null) return@walk
@@ -188,13 +179,6 @@ internal object YTMusicPlaylistParser {
         return Meta(owner, ownerAvatarUrl, year, views)
     }
 
-    /**
-     * Cleans an owner candidate:
-     *  - strips "Channel: " / "Canal: " prefix
-     *  - strips " - Topic" suffix
-     *  - drops type words ("Playlist", "Álbum", ...), empty strings and dates
-     * Returns null when the candidate is not a usable owner name.
-     */
     private fun cleanOwner(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         var s = raw.trim()
@@ -206,7 +190,7 @@ internal object YTMusicPlaylistParser {
         if (YTMusicTextUtils.isDuration(s)) return null
         if (YTMusicTextUtils.isDate(s)) return null
         if (YTMusicTextUtils.isYear(s)) return null
-        // Track counts ("20 songs") and total durations must never be treated as the creator name.
+
         if (YTMusicTextUtils.isCountOrDurationLabel(s)) return null
         if (YTMusicTextUtils.isViewCount(s)) return null
         if (s.length > 100) return null
@@ -214,15 +198,15 @@ internal object YTMusicPlaylistParser {
     }
 
     private fun extractAvatar(header: JSONObject): String? {
-        // 1. straplineThumbnail — classic layout
+
         header.optJSONObject("straplineThumbnail")?.let { node ->
             YTMusicThumbnailUtils.thumbnailOf(node)?.let { return it }
         }
-        // 2. authorThumbnail
+
         header.optJSONObject("authorThumbnail")?.let { node ->
             YTMusicThumbnailUtils.thumbnailOf(node)?.let { return it }
         }
-        // 3. facepile.avatarStackModel.avatars[0]
+
         header.optJSONObject("facepile")
             ?.optJSONObject("avatarStackModel")
             ?.optJSONArray("avatars")
@@ -235,7 +219,7 @@ internal object YTMusicPlaylistParser {
                         ?.let { return it }
                 }
             }
-        // 4. owner.musicArtistCardModel
+
         header.optJSONObject("owner")
             ?.optJSONObject("musicArtistCardModel")
             ?.let { node ->
@@ -268,10 +252,6 @@ internal object YTMusicPlaylistParser {
         return Pair(tracks, continuation)
     }
 
-    /**
-     * Collects every track-like list item found anywhere in a browse / continuation response.
-     * Used by the artist "see all" pages (songs and videos), which come as playlist-like shelves.
-     */
     fun parseTracksAnywhere(json: JSONObject): List<Track> {
         val tracks = mutableListOf<Track>()
         YTMusicTextUtils.walk(json) { node ->

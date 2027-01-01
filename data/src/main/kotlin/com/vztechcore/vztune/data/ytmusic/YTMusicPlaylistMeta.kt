@@ -11,10 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * One-shot metadata fetch for a playlist (cover, mosaic, owner, avatar, views).
- * Used by the search-result enricher to populate cards without a full track parse.
- */
 internal object YTMusicPlaylistMeta {
 
     data class Meta(

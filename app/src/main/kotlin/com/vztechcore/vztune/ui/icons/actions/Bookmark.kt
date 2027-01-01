@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Bookmark (Material bookmark_border) - botao Salvar (visual) dos Shorts.
 val AppIcons.Bookmark: ImageVector
     get() = AppIcons.icon(
         name = "Bookmark",

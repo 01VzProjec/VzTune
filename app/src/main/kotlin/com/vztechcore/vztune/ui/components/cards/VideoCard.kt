@@ -42,13 +42,6 @@ import com.vztechcore.vztune.ui.icons.actions.MoreVert
 import com.vztechcore.vztune.ui.icons.media.ArtistIcon
 import com.vztechcore.vztune.ui.icons.player.PlayArrow
 
-/**
- * UNICO card de video 16:9 do app.
- * A linha de meta fica DENTRO da coluna do titulo, entao acompanha o titulo:
- * titulo de 1 linha -> meta na linha 2; titulo de 2 linhas -> meta na linha 3.
- * [showChannelRow]=true  -> [foto][nome][play_arrow views data]
- * [showChannelRow]=false -> [nome][play_arrow views data]  ("Para voce")
- */
 @Composable
 fun VideoCard(
     track: Track,

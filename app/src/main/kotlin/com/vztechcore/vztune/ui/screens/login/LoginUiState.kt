@@ -1,5 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// UI state for the YouTube login / accounts / settings screen.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.screens.login
 
 import com.vztechcore.vztune.data.auth.YouTubeAccount

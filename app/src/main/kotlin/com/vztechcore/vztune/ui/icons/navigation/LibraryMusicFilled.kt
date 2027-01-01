@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Source: Microsoft Fluent UI System Icons (ic_fluent_library_28_filled, MIT)
 private var cachedLibraryMusicFilled: ImageVector? = null
 
 val AppIcons.LibraryMusicFilled: ImageVector

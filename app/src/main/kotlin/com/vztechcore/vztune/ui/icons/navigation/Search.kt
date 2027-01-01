@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Source: SVG Repo 547380 (search)
 private var cachedSearch: ImageVector? = null
 
 val AppIcons.Search: ImageVector

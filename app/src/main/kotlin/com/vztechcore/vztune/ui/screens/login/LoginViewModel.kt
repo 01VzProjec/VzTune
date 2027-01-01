@@ -1,7 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// ViewModel for LoginScreen: WebView cookies, manual paste,
-// account switch / logout, and Library sync via LibraryAccountBridge.
-// Does NOT touch Auth (OAuth) - both logins can coexist.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.screens.login
 
 import androidx.lifecycle.ViewModel
@@ -58,10 +59,9 @@ class LoginViewModel @Inject constructor(
         update { it.copy(autoSync = enabled) }
     }
 
-    /** Called once when the WebView reports a cookie jar with SAPISID. */
     fun onCookiesFromWebView(rawCookies: String) {
         if (rawCookies.isBlank()) return
-        // Avoid double-login when onPageFinished fires twice.
+
         if (local.value.isLoading) return
         viewModelScope.launch {
             update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }

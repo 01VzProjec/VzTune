@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.screens.shorts
 
 import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
@@ -258,7 +259,6 @@ internal fun ShortsScreen(
         label = "shortsDescPad",
     )
 
-    // Abriu comentarios -> carrega reais via NewPipe, nao sample.
     LaunchedEffect(showComments, currentTrack.id) {
         if (showComments) onLoadComments(currentTrack.id)
     }
@@ -383,7 +383,6 @@ internal fun ShortsScreen(
                 }
             }
 
-            // Erro real do player OU sem info: mostra motivo + Tentar de novo que limpa cache e recarrega (retryCurrent).
             if ((!state.isLoading && state.info == null && state.items.isNotEmpty()) || state.playerError != null) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.playerError ?: "Video nao carregou", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
@@ -391,7 +390,6 @@ internal fun ShortsScreen(
                     Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { onRetry() }.padding(horizontal = 18.dp, vertical = 10.dp)) { Text("Tentar de novo", color = Color.Black, fontWeight = FontWeight.Bold) }
                 }
             }
-
 
             if (interfaceVisible && state.firstFrame) {
                 Row(
@@ -577,8 +575,7 @@ internal fun ShortsScreen(
                     hasMore = belongsToVideo && state.hasMoreComments,
                     error = state.commentsError.takeIf { belongsToVideo }, onMore = onLoadMoreComments,
                     onRetry = onRetryComments, onClose = { showComments = false },
-                    // ANTES abria o Short no navegador quando logado. Agora o composer
-                    // fica dentro do app; onAccount so abre a tela de login quando deslogado.
+
                     onAccount = {
                         loginGateTitle = "Entre para interagir com os comentários"
                         showLoginGate = true
@@ -598,9 +595,6 @@ internal fun ShortsScreen(
         }
     }
 
-    // Barra de informacoes dos comentarios (curtir / comentar / responder):
-    // fica no TOPO DA TELA, por cima do painel, e nao dentro do painel.
-    // Dentro do painel ela sumia atras do conteudo / passava despercebida.
     InfoBarHost(InfoCenter.COMMENTS)
 
     if (!isInPiP && (showLoginGate && !Auth.isLoggedIn)) { AuthGateSheet(title = loginGateTitle, onDismiss = { showLoginGate = false }, onGoLogin = { showLoginGate = false; showLoginExplainer = true }) }
@@ -839,7 +833,7 @@ private fun ReelsVolumeBar(modifier: Modifier = Modifier) {
             } else {
                 AudioManager.ADJUST_LOWER
             }
-            // flags = 0 suprime o popup nativo do sistema Android
+
             audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0)
             pushVolumeNow()
             true

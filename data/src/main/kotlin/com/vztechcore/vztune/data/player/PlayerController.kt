@@ -137,8 +137,7 @@ class PlayerController @Inject constructor(
 
     private var queue: List<Track> = emptyList()
     private var currentIndex: Int = -1
-    // FIX 3 - Rádio infinito: seed original + ids já tocados. Quando a fila está
-    // acabando, busca o próximo lote e anexa (nunca termina).
+
     private var radioSeed: Track? = null
     private var radioPlayedIds: MutableSet<String> = mutableSetOf()
     private var isExtendingRadio = false
@@ -170,10 +169,6 @@ class PlayerController @Inject constructor(
         }
     }
 
-    /**
-     * FIX 3: inicia o rádio a partir de [seed] com o 1º lote já buscado.
-     * A fila cresce sozinha via maybeExtendRadio() / playNext(auto=true).
-     */
     fun startRadio(seed: Track, firstBatch: List<Track>) {
         val batch = if (firstBatch.isEmpty()) listOf(seed) else firstBatch
         playQueue(batch, batch.indexOfFirst { it.id == seed.id && it.source == seed.source }.takeIf { it >= 0 } ?: 0)
@@ -184,7 +179,7 @@ class PlayerController @Inject constructor(
 
     fun playQueue(tracks: List<Track>, startIndex: Int) {
         if (tracks.isEmpty()) return
-        // Fila normal (playlist/álbum/busca) cancela o rádio.
+
         radioSeed = null
         radioPlayedIds.clear()
         isExtendingRadio = false
@@ -241,7 +236,7 @@ class PlayerController @Inject constructor(
     fun playNext(auto: Boolean = false) {
         val nextIdx = currentIndex + 1
         if (nextIdx >= queue.size) {
-            // Rádio infinito: fila acabou -> busca mais um lote e continua, nunca pausa.
+
             if (auto && radioSeed != null) {
                 maybeExtendRadio { extended ->
                     if (extended) playAtIndex(currentIndex + 1)
@@ -258,14 +253,13 @@ class PlayerController @Inject constructor(
             }
             return
         }
-        // Rádio: quando faltam 5 pra acabar, já busca o próximo lote em background.
+
         if (radioSeed != null && queue.size - nextIdx <= 5) {
             maybeExtendRadio {}
         }
         playAtIndex(nextIdx)
     }
 
-    /** Busca o próximo lote do rádio e anexa na fila. Chama [onDone] com true se anexou algo. */
     private fun maybeExtendRadio(onDone: (Boolean) -> Unit) {
         val seed = radioSeed ?: run { onDone(false); return }
         if (isExtendingRadio) { onDone(false); return }

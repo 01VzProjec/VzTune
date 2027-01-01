@@ -43,7 +43,6 @@ data class DownloadedTrack(
         )
     }
 
-    /** True during the first 7 days after download completion. */
     fun isWithinSevenDays(nowMs: Long = System.currentTimeMillis()): Boolean {
         val sevenDaysMs = 7L * 24L * 60L * 60L * 1000L
         return (nowMs - downloadedAtMs) in 0..sevenDaysMs

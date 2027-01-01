@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.youtube
 
 import okhttp3.OkHttpClient
@@ -11,10 +16,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Bridge between NewPipeExtractor's Downloader and OkHttp.
- * Ported verbatim from VzMusic's DownloaderImpl so behavior matches.
- */
 @Singleton
 class NewPipeDownloader @Inject constructor() : Downloader() {
 

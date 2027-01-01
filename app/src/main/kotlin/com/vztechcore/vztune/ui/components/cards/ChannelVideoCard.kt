@@ -67,7 +67,7 @@ fun ChannelVideoCard(track: Track, onClick: () -> Unit, onMoreClick: () -> Unit,
     val nowPlaying = LocalNowPlaying.current
     val playback = nowPlaying.playbackOf(track)
     Row(modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        // Thumbnail na esquerda + bolha de duração no canto inferior esquerdo.
+
         Box(Modifier.width(160.dp)) {
             MediaThumbnail(
                 imageUrl = track.thumbnailUrl,
@@ -88,9 +88,7 @@ fun ChannelVideoCard(track: Track, onClick: () -> Unit, onMoreClick: () -> Unit,
             Spacer(Modifier.height(4.dp))
             val viewsDate = videoViewsDate(track)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // FIX8: bolha com a foto do canal a esquerda do nome (foto do artista da pagina).
-                // Antes nao tinha avatar nenhum aqui — o nome aparecia solto e, nos cards que
-                // usavam foto, ela vinha vazia/errada.
+
                 Box(
                     Modifier.size(20.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
                     contentAlignment = Alignment.Center,

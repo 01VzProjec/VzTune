@@ -148,10 +148,6 @@ internal object YTMusicSearchParser {
         }
     }
 
-    /**
-     * True when a list item renderer carries the "explicit" inline badge.
-     * YouTube Music exposes it as badges[].musicInlineBadgeRenderer.icon.iconType == MUSIC_EXPLICIT_BADGE.
-     */
     internal fun hasExplicitBadge(renderer: JSONObject): Boolean {
         val badges = renderer.optJSONArray("badges") ?: return false
         for (i in 0 until badges.length()) {
@@ -284,7 +280,6 @@ internal object YTMusicSearchParser {
         }
     }
 
-    /** Extracts the album name from any flexColumn run pointing to an `MPREb_` browseId. */
     private fun extractAlbumTitleFromColumns(columns: JSONArray): String? {
         for (c in 0 until columns.length()) {
             val runs = columns.optJSONObject(c)
@@ -333,11 +328,9 @@ internal object YTMusicSearchParser {
         return if (artists.isNotEmpty()) artists.joinToString(", ") else null
     }
 
-        // FIX YTM PLAYLIST OWNER - dono pode vir sem browseId UC (texto puro). E o fallback antigo pegava
-    // substringBefore("•") = "Playlist". Subtitle real: "Playlist • Dono • 20 songs" -> dono e o 2o segmento.
     private fun extractPlaylistOwner(subtitleCol: JSONObject?): String? {
         val runs = subtitleCol?.optJSONObject("text")?.optJSONArray("runs") ?: subtitleCol?.optJSONArray("runs") ?: return null
-        // 1. Dono com link UC (mais confiavel)
+
         for (i in 0 until runs.length()) {
             val run = runs.optJSONObject(i) ?: continue
             val text = run.optString("text").trim()
@@ -347,7 +340,7 @@ internal object YTMusicSearchParser {
                 if (text !in listOf("Playlist", "Podcast")) return text
             }
         }
-        // 2. Dono em texto puro: primeiro segmento que nao e tipo, nem contagem, nem duracao, nem ano/data/views
+
         for (i in 0 until runs.length()) {
             val run = runs.optJSONObject(i) ?: continue
             val text = run.optString("text").trim()
@@ -367,7 +360,7 @@ internal object YTMusicSearchParser {
     }
 
     internal fun playlistOwnerFromSubtitleText(subtitle: String): String? {
-        // "Playlist • Dono • 20 songs" -> Dono. "Dono • Playlist • ..." -> Dono tambem.
+
         val parts = subtitle.split("•", "·").map { it.trim() }.filter { it.isNotBlank() }
         for (part in parts) {
             if (YTMusicTextUtils.isTypeWord(part)) continue

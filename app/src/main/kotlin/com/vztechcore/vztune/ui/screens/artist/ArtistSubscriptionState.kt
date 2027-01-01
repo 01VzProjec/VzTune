@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Reads and observes the authenticated subscription without refreshing the whole account.
 package com.vztechcore.vztune.ui.screens.artist
 
 import androidx.compose.runtime.*
@@ -12,7 +11,6 @@ import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.ui.components.auth.Auth
 import kotlinx.coroutines.CancellationException
 
-/** State exposed to the header; null is distinct from a confirmed unsubscribe. */
 data class ArtistSubscriptionUi(
     val channelId: String?, val hasAccount: Boolean, val subscribed: Boolean?,
     val checking: Boolean, val retry: () -> Unit,
@@ -39,12 +37,12 @@ internal fun rememberArtistSubscription(state: ArtistUiState): ArtistSubscriptio
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // A failed check cannot turn a known subscription into an unsubscribe.
+
         } finally {
             checking = false
         }
     }
-    // Auth's observable map is updated both by checkChannel and by the existing action flow.
+
     val current = if (hasAccount && channelId != null) {
         Auth.subscriptions[channelId] ?: confirmed ?: true.takeIf { account.isSubscribed(channelId) }
     } else null

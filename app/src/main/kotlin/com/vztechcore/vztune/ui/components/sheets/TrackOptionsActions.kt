@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.components.sheets
 
 import android.content.Context
@@ -103,9 +104,6 @@ internal fun StandardTrackOptionsLayout(
     }
 }
 
-/**
- * Confirmation bottom sheet displayed when tapping "Faixa baixada" or the delete icon in completed downloads.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemoveDownloadSheet(
@@ -282,11 +280,9 @@ internal fun SheetOptionRow(
     labelColor: Color = Color.White,
     onClick: () -> Unit,
 ) {
-    // Atalho fino: logica mora em components/rows/SheetOptionRow.kt
+
     SheetOptionRow(icon = icon, label = label, subtitle = subtitle, iconTint = iconTint, labelColor = labelColor, onClick = onClick)
 }
-
-
 
 @Composable
 internal fun SheetDownloadProgressRow(
@@ -294,11 +290,9 @@ internal fun SheetDownloadProgressRow(
     label: String,
     onClick: () -> Unit,
 ) {
-    // Atalho fino: logica mora em components/rows/SheetOptionRow.kt
+
     SheetDownloadProgressRow(progress = progress, label = label, onClick = onClick)
 }
-
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -336,7 +330,7 @@ internal fun PlaylistPickerSheet(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
-            // Nova playlist PRIMEIRO: abre o MESMO criar playlist da Biblioteca.
+
             item {
                 Row(
                     Modifier.fillMaxWidth().clickable { onCreateClick() }.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -395,7 +389,6 @@ internal fun PlaylistPickerSheet(
     }
 }
 
-/** Uma linha do seletor: capa/mosaico/cor, nome, qtd de faixas e check se a faixa ja esta. */
 @Composable
 private fun PlaylistPickerRow(
     playlist: LocalPlaylist,

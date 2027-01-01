@@ -25,7 +25,6 @@ import com.vztechcore.vztune.ui.components.feedback.SkeletonColumn
 import com.vztechcore.vztune.ui.components.feedback.EmptyState
 import com.vztechcore.vztune.ui.components.feedback.fadeOutBottom
 
-/** Loading state: skeleton cards (like YouTube / YT Music) that fade out at the bottom. */
 @Composable
 fun SearchLoadingState(
     video: Boolean = false,
@@ -46,7 +45,6 @@ fun SearchLoadingState(
     }
 }
 
-/** Error state with retry button. */
 @Composable
 fun SearchErrorState(
     message: String,
@@ -72,9 +70,8 @@ fun SearchErrorState(
     }
 }
 
-/** Shown when the search returned no results. */
 @Composable
 fun SearchNoResultsState(query: String, modifier: Modifier = Modifier) {
-    // Atalho fino: logica mora em components/feedback/EmptyState.kt
+
     EmptyState(text = "Nada encontrado para \"$query\"", modifier = modifier, fillMaxSize = true)
 }

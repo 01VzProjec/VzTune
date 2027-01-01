@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Chevron < Material padrao (arrow_back_ios)
 val AppIcons.ArrowBackIos: ImageVector
     get() = AppIcons.icon(
         name = "ArrowBackIos",

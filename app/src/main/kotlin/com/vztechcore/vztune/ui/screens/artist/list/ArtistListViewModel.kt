@@ -69,7 +69,6 @@ class ArtistListViewModel @Inject constructor(
         }
     }
 
-    /** Fetches the next page; called when the user scrolls near the end of the list. */
     fun onLoadMore() {
         val state = _uiState.value
         val token = state.continuation ?: return
@@ -83,7 +82,7 @@ class ArtistListViewModel @Inject constructor(
 
             _uiState.update { current ->
                 if (page == null) {
-                    // Stop paginating on failure so we don't loop on a broken token
+
                     current.copy(isLoadingMore = false, continuation = null)
                 } else {
                     val next = page.continuation?.takeIf { it != token }

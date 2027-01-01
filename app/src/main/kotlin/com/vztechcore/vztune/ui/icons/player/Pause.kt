@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.player
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-/** Two vertical bars for pausing playback. */
 val AppIcons.Pause: ImageVector
     get() = AppIcons.icon(
         name = "Pause",

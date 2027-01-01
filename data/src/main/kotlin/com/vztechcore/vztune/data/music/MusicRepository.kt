@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.music
 
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
@@ -29,10 +34,6 @@ class MusicRepository @Inject constructor(
     private val ytMusicRepository: YTMusicRepository,
 ) {
 
-    // =====================================================================
-    //  Fachada — API que os ViewModels esperam do MusicRepository
-    // =====================================================================
-
     data class TechnicalInfo(
         val itag: String?,
         val mimeType: String?,
@@ -45,7 +46,6 @@ class MusicRepository @Inject constructor(
     suspend fun getChannelForPlaylist(playlistId: String): YouTubeChannelInfo? =
         runCatching { youTubeRepository.getChannelForPlaylist(playlistId) }.getOrNull()
 
-    /** Resolves a stream URL for one sequential attempt without changing track ID. */
     suspend fun getStreamUrlForAttempt(track: Track, attempt: Int): String? = runCatching {
         youTubeRepository.getStreamUrlForAttempt(
             videoId = track.id,
@@ -57,7 +57,6 @@ class MusicRepository @Inject constructor(
         null
     }
 
-    /** Extração de áudio via NewPipe (delegado pro YouTubeRepository). */
     suspend fun getStreamUrl(track: Track): String? {
         val artistHint = track.artist
             .takeIf { it.isNotBlank() && !it.equals("Desconhecido", ignoreCase = true) }
@@ -77,16 +76,14 @@ class MusicRepository @Inject constructor(
         return url
     }
 
-    /** Info técnica (itag / mime / bitrate) — usada pela tela TrackInfo. */
     suspend fun getTechnicalInfo(track: Track): TechnicalInfo? = runCatching {
         val info = youTubeRepository.getAudioStreamInfo(track.id) ?: return@runCatching null
         TechnicalInfo(itag = info.itag, mimeType = info.mimeType, quality = info.quality)
     }.getOrNull()
 
-    /** Shorts: streams de video + detalhes (views, likes, descricao, data, avatar). */
     suspend fun getShortStreamsFast(videoId: String): List<YouTubeRepository.ShortVideoStream> =
         runCatching { youTubeRepository.getShortStreamsFast(videoId) }.getOrDefault(emptyList())
-    /** Comentarios reais via NewPipe CommentsExtractor, SEM conta. Delega pro YouTubeRepository. */
+
     suspend fun getVideoComments(videoId: String, pageSize: Int = 30, newest: Boolean = false) =
         youTubeRepository.getVideoComments(videoId, pageSize, newest)
 
@@ -101,15 +98,10 @@ class MusicRepository @Inject constructor(
 
     suspend fun getShortPlaybackInfo(videoId: String) =
         runCatching { youTubeRepository.getShortPlaybackInfo(videoId) }.getOrNull()
-    /** Sugestões de busca — delegate direto pro YTMusic. */
+
     suspend fun suggestions(query: String): SearchSuggestions =
         ytMusicRepository.suggestions(query)
 
-    /**
-     * Fila "rádio" — escolhe o repositório certo pelo `seed.source`.
-     *   YOUTUBE_MUSIC → ytMusic.buildSongQueue
-     *   YOUTUBE       → youtube.buildVideoQueue
-     */
     suspend fun buildRadioQueue(seed: Track): List<Track> = runCatching {
         when (seed.source) {
             Source.YOUTUBE_MUSIC -> ytMusicRepository.buildSongQueue(seed)
@@ -121,16 +113,6 @@ class MusicRepository @Inject constructor(
         listOf(seed)
     }
 
-    /**
-     * FIX 3: próximo lote do rádio infinito.
-     * Estratégia pra não repetir os mesmos 50 e manter o "clima" da seed
-     * (mesmo artista / artistas parecidos / mesma língua-gênero implícita na busca):
-     *  1. Busca pela última faixa tocada (artista + título) -> varia o centro.
-     *  2. Busca só pelo artista da seed -> volta pro núcleo.
-     *  3. YT Music: topSongs dos artistas relacionados ao artista da seed.
-     *  4. YouTube: buildVideoQueue da última faixa.
-     * Sempre filtra os ids já tocados e embaralha.
-     */
     suspend fun buildRadioContinuation(
         seed: Track,
         excludeIds: Set<String>,
@@ -146,9 +128,9 @@ class MusicRepository @Inject constructor(
                 }
             }
             else -> {
-                // 1. Última faixa como âncora
+
                 lastTrack?.let { candidates += ytMusicRepository.buildSongQueue(it) }
-                // 2. Artista da seed sozinho (mais amplo que artista+título)
+
                 if (candidates.size < 20 && seed.artist.isNotBlank()) {
                     val artistOnly = Track(
                         id = seed.id, title = "", artist = seed.artist,
@@ -156,7 +138,7 @@ class MusicRepository @Inject constructor(
                     )
                     candidates += ytMusicRepository.buildSongQueue(artistOnly)
                 }
-                // 3. Artistas relacionados: abre a página do artista e pega topSongs dos relacionados
+
                 if (candidates.size < 20) {
                     runCatching {
                         val artistId = ytMusicRepository.resolveArtist(seed.artist)?.id
@@ -181,10 +163,6 @@ class MusicRepository @Inject constructor(
         Log.w(TAG, "buildRadioContinuation failed for ${seed.id}: ${e.message}")
         emptyList()
     }
-
-    // =====================================================================
-    //  SEARCH
-    // =====================================================================
 
     private data class SearchState(
         val seenKeys: MutableSet<String> = mutableSetOf(),
@@ -211,10 +189,7 @@ class MusicRepository @Inject constructor(
             state.ytmContinuation = null
             state.ytmHasMore = true
             state.topArtistsLoaded = false
-            // FIX 6: NÃO chama resetSession() aqui. Ele limpava TODAS as sessões do
-            // NewPipe, então o prefetch de abas apagava a paginação da aba atual.
-            // Cada aba já tem sua própria sessão por searchId (YouTubeRepository),
-            // e uma busca nova (loadMore=false) recria a sessão daquela aba.
+
         }
         return when (filter) {
             SearchFilter.ALL -> searchAll(query, loadMore, state, onNetworkEvent)
@@ -263,7 +238,7 @@ class MusicRepository @Inject constructor(
         merged += interleave(ytPage.items, ytmTracksOnly.take(pageSize))
 
         if (!loadMore) {
-            // Skip extra browseAlbum() validation bursts on the ALL tab.
+
             merged += ytmAlbums.take(3)
             merged += ytmPlaylists.take(3)
         }
@@ -312,7 +287,7 @@ class MusicRepository @Inject constructor(
             hit.playlist.title.startsWith("Mix -", ignoreCase = true) &&
                 hit.playlist.id.contains("RD", ignoreCase = true)
         }
-        // YouTube playlists come without view counts, so fill them in like the YT Music ones.
+
         val ytWithStats = ytMusicRepository.fillPlaylistStats(ytFiltered)
         val allPlaylists = (ytWithStats + ytmPlaylists).distinctBy { hit ->
             YTMusicTextUtils.normalizePlaylistBrowseId(hit.playlist.id)
@@ -368,8 +343,6 @@ class MusicRepository @Inject constructor(
         return out
     }
 
-
-    // PART 6 - Facade unificada: ViewModels usam so MusicRepository, nao YouTubeRepository direto.
     suspend fun loadCommentAuthor(id: String) = youTubeRepository.loadCommentAuthor(id)
 
     val channelVerification get() = youTubeRepository.channelVerification
@@ -386,15 +359,6 @@ class MusicRepository @Inject constructor(
     suspend fun loadMoreChannelPlaylists(channelId: String, pageSize: Int = 500): List<com.vztechcore.vztune.core.domain.music.Playlist> = runCatching { youTubeRepository.loadMoreChannelPlaylists(channelId, pageSize) }.getOrDefault(emptyList())
     suspend fun loadMoreChannelShorts(channelId: String, pageSize: Int = 100): List<Track> = runCatching { youTubeRepository.loadMoreChannelShorts(channelId, pageSize) }.getOrDefault(emptyList())
 
-    // =====================================================================
-    //  Perfis: canal do YouTube x artista do YT Music
-    // =====================================================================
-
-    /**
-     * Perfil que abre quando o usuario clica no artista/canal de uma faixa.
-     * Video (Source.YOUTUBE): o canal do YouTube que postou tem PREFERENCIA; sem canal, tenta o artista do YT Music.
-     * Musica (Source.YOUTUBE_MUSIC): so artista do YT Music (nunca vira canal).
-     */
     suspend fun resolveProfileForTrack(track: Track, artistName: String): Artist? {
         if (track.source == Source.YOUTUBE) {
             val channel = runCatching { youTubeRepository.getChannelForVideo(track.id) }.getOrNull()
@@ -417,11 +381,6 @@ class MusicRepository @Inject constructor(
         }.getOrNull()
     }
 
-    /**
-     * Perfis com o MESMO nome no outro mundo, pro usuario trocar quando o app abriu o errado.
-     * [wantYouTubeChannels] = true -> canais do YouTube; false -> artistas/contas do YT Music.
-     * Como a busca e sempre no outro mundo, o perfil atual nunca aparece na lista.
-     */
     suspend fun findSameNameProfiles(name: String, wantYouTubeChannels: Boolean): List<Artist> {
         val clean = name.trim()
         if (clean.isBlank()) return emptyList()
@@ -431,7 +390,6 @@ class MusicRepository @Inject constructor(
         return candidates.filter { sameProfileName(it.name, clean) }.distinctBy { it.id }
     }
 
-    /** Mesmo nome = igual depois de normalizar (sem acento, sem " - Topic", sem pontuacao). Nome so com simbolos compara cru. */
     private fun sameProfileName(a: String, b: String): Boolean {
         val na = ArtistResolver.normalize(a)
         val nb = ArtistResolver.normalize(b)

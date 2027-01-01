@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.screens.shorts
 
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -92,12 +93,12 @@ data class ShortsUiState(
     val qualityMode: String = "auto",
     val isFollowing: Boolean = false,
     val isFavorite: Boolean = false,
-    // Cue de pause/play: token muda a cada toque; a tela anima o icone.
+
     val cueToken: Long = 0L,
     val cueIsPause: Boolean = false,
-    // Erro do player: quando ExoPlayer falha (403, formato expirou), mostra Tentar de novo de verdade.
+
     val playerError: String? = null,
-    // Comentarios reais (NewPipe), nao sample.
+
     val comments: List<YouTubeRepository.YtComment> = emptyList(),
     val isCommentsLoading: Boolean = false,
     val commentsError: String? = null,
@@ -105,7 +106,7 @@ data class ShortsUiState(
     val commentsVideoId: String? = null,
     val commentsTotalCount: Long? = null,
     val commentsNewest: Boolean = false,
-    // Comentarios: curtidas locais (otimistas) + estado do composer.
+
     val commentLikedIds: Set<String> = emptySet(),
     val commentPosting: Boolean = false,
     val commentPostedSerial: Int = 0,
@@ -116,12 +117,6 @@ data class ShortsUiState(
     val feedError: String? = null,
 )
 
-/**
- * Tela Shorts: ExoPlayer PROPRIO (nao toca no PlayerController).
- * O foco de audio (handleAudioFocus = true) pausa a musica principal ao
- * entrar e o release() ao sair devolve o foco -> o MiniPlayer continua
- * exatamente na mesma faixa em que estava.
- */
 @HiltViewModel
 class ShortsViewModel @Inject constructor(
 @ApplicationContext private val context: Context,
@@ -177,14 +172,9 @@ class ShortsViewModel @Inject constructor(
             }
         }
     }
-    // FIX SINGLETON: infos e cache vivem no ShortsCacheHolder (1 so pro app), nao 1 por ViewModel.
+
     private val infoCache = ShortsCacheHolder.infoCache
-    // ============ SHORTS PREFETCH V2 - JANELA [-2, -1, ATUAL, +1, +2] ============
-    // Teu esquema: estando no 3, -1 e -2 ja estao guardados, +1 ja baixa cache cheio, +2 so pega pico.
-    // -1, -2: KEEP. Nao re-baixa se valido por 30 min, nao apaga ao trocar de pagina.
-    // +1 (teu "short 2"): FULL. Fast-path InnerTube + warm 600KB (~3s) em WiFi, 350KB em dados.
-    // +2 (teu "short 1"): PEEK. Fast-path + warm 300KB (~1.5s) em 360p, delay 800ms pra nao roubar banda.
-    // Info TTL 30 min: URL googlevideo dura ~6h, 30 min e seguro. Bytes ficam no SimpleCache 250MB LRU.
+
     private val infoCacheAt = ShortsCacheHolder.infoCacheAt
     private val SHORTS_INFO_TTL_MS = ShortsCacheHolder.INFO_TTL_MS
 
@@ -209,8 +199,7 @@ class ShortsViewModel @Inject constructor(
         val toRemove = infoCache.keys.filter { id ->
             val expired = (now - (infoCacheAt[id] ?: 0L)) > SHORTS_INFO_TTL_MS
             val idx = items.indexOfFirst { t -> t.id == id }
-            // Remove everything 3+ positions behind current (or outside current loaded list).
-            // LibraryCache is NEVER touched here.
+
             val passedThreeBehind = idx != -1 && idx <= current - 3
             val orphaned = idx == -1 && infoCache.size > 12
             expired || passedThreeBehind || orphaned
@@ -230,7 +219,6 @@ class ShortsViewModel @Inject constructor(
         }
     }
 
-
     private var favKeys: Set<String> = emptySet()
     private var loadJob: Job? = null
 
@@ -246,7 +234,6 @@ class ShortsViewModel @Inject constructor(
             caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
     }.getOrDefault(true)
 
-    /** Escolhe o stream pelo modo: auto(wifi=melhor, dados=menor), high=melhor, save=480/360. */
     private fun pickStream(streams: List<YouTubeRepository.ShortVideoStream>, mode: String): YouTubeRepository.ShortVideoStream? {
         if (streams.isEmpty()) return null
         val sorted = streams.sortedByDescending { it.height }
@@ -288,7 +275,7 @@ class ShortsViewModel @Inject constructor(
         )
         .build()
         .apply {
-            repeatMode = Player.REPEAT_MODE_ONE // Short roda em loop.
+            repeatMode = Player.REPEAT_MODE_ONE
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     _state.update { it.copy(isPlaying = isPlaying) }
@@ -327,8 +314,7 @@ class ShortsViewModel @Inject constructor(
                     }
                 }
                 override fun onPlayerError(error: PlaybackException) {
-                    // Antes: nao tinha listener de erro -> ficava preto, sem mensagem, Tentar de novo nao fazia nada.
-                    // Agora: marca erro, tira loading, e tenta o proximo stream da lista (ex: HLS falhou -> tenta progressivo).
+
                     val msg = error.message ?: "Falha ao reproduzir"
                     Log.w("VzTuneShorts", "player error: $msg")
                     _state.update { it.copy(isLoading = false, playerError = msg) }
@@ -363,13 +349,10 @@ class ShortsViewModel @Inject constructor(
 
     private val prefetchJobs = mutableMapOf<String, Job>()
 
-    /** Assim que assenta num Short, ja resolve o link do proximo, do anterior e do +2.
-     *  Quando o usuario desliza, o cache ja tem tudo -> toca sem delay de busca. */
-    // SHORTS_PREFETCH_V2
     private fun prefetchAround(index: Int) {
         pruneCache(index)
         if (items.size <= 1) return
-        // +1: FULL bytes warm, +2: PEEK bytes warm
+
         val fullTrack = items.getOrNull(index + 1)
         if (fullTrack != null && getValidCached(fullTrack.id) == null && prefetchJobs[fullTrack.id]?.isActive != true) {
             prefetchJobs[fullTrack.id] = viewModelScope.launch {
@@ -382,7 +365,7 @@ class ShortsViewModel @Inject constructor(
                 prefetchOne(peekTrack.id, maxBytes = 300L * 1024L, delayMs = 600L)
             }
         }
-        // Batch pre-resolve stream URLs for upcoming loaded Shorts (kept up to 30 min, evicted at index - 3)
+
         scheduleBatchPrefetch(fromIndex = index + 1)
     }
 
@@ -436,7 +419,6 @@ class ShortsViewModel @Inject constructor(
     private fun keyOf(index: Int): String =
         items.getOrNull(index)?.let { StoredTrack.from(it).key } ?: ""
 
-    // Fallback de streams: quando o stream atual falha (403 / formato), tenta o proximo da lista antes de mostrar erro.
     private var currentStreams: List<YouTubeRepository.ShortVideoStream> = emptyList()
     private var currentStreamIndex: Int = 0
     private var currentVideoId: String? = null
@@ -446,14 +428,13 @@ class ShortsViewModel @Inject constructor(
 
     private fun tryNextStream() {
         val nextIdx = currentStreamIndex + 1
-        if (nextIdx >= currentStreams.size) return // acabou a lista, deixa o erro na tela pro usuario tentar de novo
+        if (nextIdx >= currentStreams.size) return
         val next = currentStreams[nextIdx]
         currentStreamIndex = nextIdx
         _state.update { it.copy(playerError = null, isLoading = true) }
         playStream(next, player.currentPosition)
     }
 
-    /** Tentar de novo DE VERDADE: limpa cache quebrado, para o player, zera erro e recarrega do zero. */
     fun retryCurrent() {
         if (isFeedMode && items.isEmpty()) {
             loadNextFeedBatch(initial = true)
@@ -548,7 +529,7 @@ class ShortsViewModel @Inject constructor(
         if (firstCommentsLoaded && current.hasMoreComments) loadMoreComments()
         else requestFirstComments(vid, current.commentsNewest)
     }
-    /** Comentar / responder dentro do app, com o login unico do Auth. Sem abrir o YouTube. */
+
     fun postShortComment(text: String, parentId: String? = null) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -581,7 +562,6 @@ class ShortsViewModel @Inject constructor(
         }
     }
 
-    /** Curtir / descurtir comentario, otimista: muda na hora, desfaz se falhar. */
     fun toggleShortCommentLike(comment: Comment) {
         val id = comment.id
         if (id.isBlank()) return
@@ -602,7 +582,7 @@ class ShortsViewModel @Inject constructor(
                 _state.update { st ->
                     st.copy(commentLikedIds = if (was) st.commentLikedIds + id else st.commentLikedIds - id)
                 }
-                // Erro vira barra vermelha com o (!) — tocar no ícone abre os motivos.
+
                 InfoCenter.showError(
                     InfoCenter.COMMENTS, msg, InfoAction.LIKE_COMMENT,
                     extractHttpCode((result as? AccountResult.Failure)?.message),
@@ -611,7 +591,6 @@ class ShortsViewModel @Inject constructor(
         }
     }
 
-        /** Chamado quando o pager assenta numa pagina: carrega info + troca o video. */
     private data class RememberedPosition(val videoId: String, val index: Int, val positionMs: Long, val wasPlaying: Boolean)
     private var rememberedPosition: RememberedPosition? = null
     private var playbackSuspended = false
@@ -725,8 +704,7 @@ class ShortsViewModel @Inject constructor(
             if (!playbackSuspended) resumeFromRemembered()
             return
         }
-        // ACCOUNT - Debounce 3s: so checa like + inscricao se ficar 3s no mesmo Short.
-        // Se deslizar rapido, cancela e nao faz pedido. Fura os 5 minutos de cache.
+
         accountCheckJob?.cancel()
         val settledTrackId = track.id
         accountCheckJob = viewModelScope.launch {
@@ -812,7 +790,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
             return
         }
         loadJob = viewModelScope.launch {
-            // Fast-path: InnerTube primeiro (1 request) -> toca na hora, igual YouTube.
+
             val fast = musicRepository.getShortStreamsFast(track.id)
             if (_state.value.index != index) return@launch
             if (fast.isNotEmpty()) {
@@ -826,7 +804,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
                 }
                 playStream(pick, 0L)
             }
-            // Detalhes (likes, comentarios, descricao, data) chegam depois, sem reiniciar o video.
+
             val full = musicRepository.getShortPlaybackInfo(track.id)
             if (full != null) {
                 putCached(track.id, full)
@@ -842,7 +820,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
     @OptIn(UnstableApi::class)
     private fun playStream(stream: YouTubeRepository.ShortVideoStream?, startPosMs: Long) {
         if (stream == null) return
-        // Guarda lista pra fallback: se esse stream falhar, tryNextStream pega o proximo.
+
         val infoStreams = _state.value.info?.streams.orEmpty()
         if (infoStreams.isNotEmpty()) {
             currentStreams = infoStreams
@@ -877,7 +855,6 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
         playStream(stream, player.currentPosition)
     }
 
-    /** Modo de qualidade persistido: fica salvo ate o usuario trocar de novo. */
     fun selectQualityMode(mode: String) {
         prefs.edit().putString("quality_mode", mode).apply()
         _state.update { it.copy(qualityMode = mode) }
@@ -968,7 +945,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
         feedSignalJob?.cancel()
         loadJob?.cancel()
         libraryCache.unpin("shorts")
-        player.release() // devolve o foco de audio -> musica principal retoma.
+        player.release()
         super.onCleared()
     }
 
@@ -1024,7 +1001,7 @@ playStream(pickStream(cached.streams, _state.value.qualityMode), 0L)
                     byBucket[bucket]?.add(t)
                 }
             }
-            // Mix ratios: 30% Explore/Novelty, 30% Topics, 25% Channels, 15% Related
+
             val mixed = mixFeedWithDiversity(
                 explore = byBucket[FeedBucket.EXPLORE].orEmpty().shuffled(),
                 topics = byBucket[FeedBucket.TOPICS].orEmpty().shuffled(),

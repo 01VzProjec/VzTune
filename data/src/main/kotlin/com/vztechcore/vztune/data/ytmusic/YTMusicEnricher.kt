@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.ytmusic
 
 import com.vztechcore.vztune.core.domain.music.Source
@@ -15,15 +20,11 @@ import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Applies cached search metadata and enriches individual content when requested. */
 @Singleton
 class YTMusicEnricher @Inject constructor(
     private val youTubeRepository: YouTubeRepository,
 ) {
 
-    // ================= HITS =================
-
-    // Search results must not wait for individual player or browse requests.
     fun enrichHits(hits: List<SearchHit>): List<SearchHit> = hits.map { hit ->
         when (hit) {
             is SearchHit.SongHit -> enrichSongHit(hit)
@@ -31,8 +32,6 @@ class YTMusicEnricher @Inject constructor(
             else -> hit
         }
     }
-
-    // ================= SONG =================
 
     private fun countArtists(artist: String?): Int {
         if (artist.isNullOrBlank() || isLikelyMetadata(artist)) return 0
@@ -43,7 +42,6 @@ class YTMusicEnricher @Inject constructor(
         val track = hit.track
         val currentCount = countArtists(track.artist)
 
-        // If track already has a valid artist string (not metadata), keep it!
         if (!isLikelyMetadata(track.artist)) {
             val cached = YTMusicCaches.authorCache[track.id]
             if (!cached.isNullOrBlank() && countArtists(cached) > currentCount) {
@@ -55,7 +53,6 @@ class YTMusicEnricher @Inject constructor(
             return hit
         }
 
-        // Only resolve author if current track.artist IS metadata or blank/unknown
         val cachedAuthor = YTMusicCaches.authorCache[track.id]
         if (!cachedAuthor.isNullOrBlank() && !isLikelyMetadata(cachedAuthor)) {
             return SearchHit.SongHit(track.copy(artist = cachedAuthor))
@@ -63,8 +60,6 @@ class YTMusicEnricher @Inject constructor(
 
         return hit
     }
-
-    // ================= PLAYLIST =================
 
     private fun enrichPlaylistHit(hit: SearchHit.PlaylistHit): SearchHit {
         val playlist = hit.playlist
@@ -82,13 +77,9 @@ class YTMusicEnricher @Inject constructor(
                 ownerAvatarUrl = playlist.ownerAvatarUrl ?: meta.ownerAvatarUrl,
                 views = playlist.views ?: meta.views,
             )
-        )   
+        )
     }
 
-    /**
-     * Lightweight enrichment for playlists from other sources (YouTube search):
-     * only fills views and owner, keeping the original cover.
-     */
         private fun isPlaceholderOwner(owner: String?): Boolean {
         if (owner.isNullOrBlank()) return true
         val low = owner.trim().lowercase()
@@ -105,11 +96,11 @@ class YTMusicEnricher @Inject constructor(
                 async {
                     semaphore.withPermit {
                         val p = hit.playlist
-                        // PART FIX PLAYLIST OWNER YOUTUBE - playlist YouTube ja vem com dono da busca; YT Music nao carrega ela, entao nao tenta enriquecer (apagava o dono)
+
                         if (p.source == Source.YOUTUBE) return@withPermit hit
                         val hasViews = !p.views.isNullOrBlank()
                         val hasOwner = !p.owner.isNullOrBlank() && !isPlaceholderOwner(p.owner)
-                        // FIX ENRICHER PLAYLIST PLACEHOLDER - "Playlist" nao e dono, tem que buscar o real no browse
+
                         if (hasViews && hasOwner) return@withPermit hit
                         val meta = YTMusicPlaylistMeta.fetch(p.id)
                         SearchHit.PlaylistHit(
@@ -123,8 +114,6 @@ class YTMusicEnricher @Inject constructor(
             }.awaitAll()
         }
     }
-
-    // ================= TRACKS =================
 
     suspend fun enrichTracks(
         items: List<Track>,
@@ -246,8 +235,6 @@ class YTMusicEnricher @Inject constructor(
         return working
     }
 
-    // ================= UTILITIES =================
-
     fun isLikelyMetadata(s: String): Boolean {
         if (s.isBlank()) return true
         if (YTMusicTextUtils.isTypeWord(s)) return true
@@ -260,8 +247,6 @@ class YTMusicEnricher @Inject constructor(
         if (YTMusicTextUtils.isDate(s)) return true
         return false
     }
-
-    // ================= INTERNAL =================
 
     private fun extractArtistFromPlayer(playerJson: JSONObject): String {
         val videoDetails = playerJson.optJSONObject("videoDetails")

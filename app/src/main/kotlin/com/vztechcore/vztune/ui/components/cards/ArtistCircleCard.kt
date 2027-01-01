@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 
-/** Circular artist photo with the name centered below (related artists, followed artists). */
 @Composable
 fun ArtistCircleCard(
     name: String,

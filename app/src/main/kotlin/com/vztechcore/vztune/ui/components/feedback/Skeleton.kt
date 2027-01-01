@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Moving light band drawn over the element (the "shimmer" of loading skeletons). */
 fun Modifier.shimmer(): Modifier = composed {
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress = transition.animateFloat(
@@ -54,7 +53,7 @@ fun Modifier.shimmer(): Modifier = composed {
     drawWithContent {
         drawContent()
         val w = size.width.coerceAtLeast(1f)
-        // Progress is read inside the draw phase, so no recomposition per frame.
+
         val startX = -w + progress.value * 2f * w
         drawRect(
             Brush.horizontalGradient(
@@ -66,7 +65,6 @@ fun Modifier.shimmer(): Modifier = composed {
     }
 }
 
-/** Fades the content out towards the bottom edge, so skeletons "hide" at the end of the screen. */
 fun Modifier.fadeOutBottom(fadeFraction: Float = 0.5f): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
@@ -96,7 +94,6 @@ fun SkeletonBlock(
     )
 }
 
-/** Placeholder for a song / playlist / album row (square thumbnail + 2 text lines). */
 @Composable
 fun TrackRowSkeleton(horizontalPadding: Dp = 16.dp, modifier: Modifier = Modifier) {
     Row(
@@ -115,7 +112,6 @@ fun TrackRowSkeleton(horizontalPadding: Dp = 16.dp, modifier: Modifier = Modifie
     }
 }
 
-/** Placeholder for a 16:9 video card (thumbnail + title + channel + more button area). */
 @Composable
 fun VideoCardSkeleton(horizontalPadding: Dp = 12.dp, modifier: Modifier = Modifier) {
     Column(
@@ -140,7 +136,6 @@ fun VideoCardSkeleton(horizontalPadding: Dp = 12.dp, modifier: Modifier = Modifi
     }
 }
 
-/** A stack of skeleton rows or video cards. Apply [fadeOutBottom] on the parent to hide the end. */
 @Composable
 fun SkeletonColumn(
     count: Int,

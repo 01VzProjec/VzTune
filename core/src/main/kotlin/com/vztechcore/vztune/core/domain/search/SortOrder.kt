@@ -5,10 +5,6 @@
 
 package com.vztechcore.vztune.core.domain.search
 
-/**
- * Sort options for a media list (playlist or album).
- * Persisted per playlist/album id via MediaListPreferencesStore.
- */
 enum class SortOrder(val label: String) {
     MANUAL("Manual"),
     RECENT_TO_OLD("Recente → Antigas"),

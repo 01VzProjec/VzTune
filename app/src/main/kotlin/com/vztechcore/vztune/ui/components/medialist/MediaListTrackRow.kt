@@ -31,10 +31,6 @@ import com.vztechcore.vztune.ui.components.player.LocalNowPlaying
 import com.vztechcore.vztune.ui.components.player.playbackOf
 import com.vztechcore.vztune.ui.components.text.ChipRow
 
-/**
- * Atalhos finos. Logica mora em TrackRow / VideoCard (components/cards).
- * Mesma assinatura pra nao quebrar MediaListScreen, ArtistScreen e overlays.
- */
 @Composable
 internal fun MediaListTrackRow(
     track: Track,
@@ -64,7 +60,7 @@ internal fun MediaListVideoCard(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 12.dp,
 ) {
-    // VZTUNE_PATCH_002_VIDEO_AVATAR
+
     val avatar = rememberMediaListAvatar(track)
     val displayTrack = remember(track, avatar) {
         if (avatar == null) track else track.copy(channelAvatarUrl = avatar)

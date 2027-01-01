@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Joins artist catalog tracks with exact video-ID matches in local and active-account playlists.
 package com.vztechcore.vztune.ui.screens.artist
 
 import com.vztechcore.vztune.ui.components.badges.ArtistPlatform
@@ -27,7 +26,7 @@ internal val ArtistLibraryLocation.platform: ArtistPlatform
     }
 
 internal fun buildArtistLibraryUsage(catalog: List<Track>, favorites: List<Track>, playlists: List<LocalPlaylist>, account: AccountState): List<ArtistLibraryUsage> {
-    // Both supported sources share YouTube video IDs; different uploads remain separate.
+
     val index = catalog.filter { it.id.isNotBlank() }.associateBy { it.id }
     val matches = linkedMapOf<String, LinkedHashMap<String, ArtistLibraryLocation>>()
     fun add(id: String, place: ArtistLibraryLocation) {
@@ -35,7 +34,7 @@ internal fun buildArtistLibraryUsage(catalog: List<Track>, favorites: List<Track
     }
     favorites.forEach { add(it.id, ArtistLibraryLocation("favorite", "Favoritos", "VzTune", isLike = true)) }
     playlists.forEach { playlist ->
-        // Prefer the user's cover and fall back to artwork already used by the playlist.
+
         val place = ArtistLibraryLocation("local:${playlist.id}", playlist.name, "VzTune",
             thumbnail = playlist.coverPath?.takeIf { it.isNotBlank() } ?: playlist.mosaic.firstOrNull())
         playlist.tracks.mapNotNull { it.toTrack() }.forEach { add(it.id, place) }

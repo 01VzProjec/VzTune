@@ -78,7 +78,7 @@ internal fun InfoBar(message: InfoMessage, onIconClick: () -> Unit, onDismiss: (
         InfoType.WARNING -> Color(0xFFFF9F0A)
         InfoType.ERROR -> Color(0xFFFF453A)
     }
-    // Sucesso não tem o que explicar: o ícone é só decorativo. Erro/aviso abre o submenu.
+
     val canExplain = message.type != InfoType.SUCCESS
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -87,7 +87,7 @@ internal fun InfoBar(message: InfoMessage, onIconClick: () -> Unit, onDismiss: (
         modifier = Modifier.fillMaxWidth(0.9f),
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
-            // Faixa da esquerda: a cor é a situação.
+
             Box(Modifier.width(6.dp).fillMaxHeight().background(strip))
             if (canExplain) {
                 IconButton(onClick = onIconClick, modifier = Modifier.size(40.dp).align(Alignment.CenterVertically)) {
@@ -111,7 +111,6 @@ internal fun InfoBar(message: InfoMessage, onIconClick: () -> Unit, onDismiss: (
 
 enum class NetworkStatus { ONLINE, WEAK, OFFLINE }
 
-/** Verifica estado da rede usando ACCESS_NETWORK_STATE (já declarado no Manifest). */
 fun checkNetworkStatus(context: Context): NetworkStatus = runCatching {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         ?: return NetworkStatus.ONLINE
@@ -129,7 +128,6 @@ fun checkNetworkStatus(context: Context): NetworkStatus = runCatching {
 
 data class ErrorReason(val title: String, val body: String)
 
-/** Motivos possíveis — são possibilidades, não certeza. Ordem: código HTTP primeiro. */
 fun errorReasons(
     action: InfoAction,
     code: String?,

@@ -107,11 +107,9 @@ class MainActivity : ComponentActivity() {
             val playbackState by vm.playbackState.collectAsStateWithLifecycle()
             val downloadedKeys by vm.downloadedKeys.collectAsStateWithLifecycle()
 
-            // Ask for POST_NOTIFICATIONS once, on Android 13+.
-            // Without it, the player notification is silently dropped.
             val permissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
-                onResult = { /* user answered; nothing else to do here */ },
+                onResult = {  },
             )
             LaunchedEffect(Unit) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

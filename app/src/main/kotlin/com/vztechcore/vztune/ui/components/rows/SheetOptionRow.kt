@@ -30,10 +30,6 @@ import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.media.Download
 import com.vztechcore.vztune.ui.theme.DownloadGreen
 
-/**
- * UNICA linha de opcao dos bottom sheets.
- * Antes: SheetOptionRow + ListOptionRow copiados, so mudava nome e enabled.
- */
 @Composable
 fun SheetOptionRow(
     icon: ImageVector,
@@ -58,10 +54,6 @@ fun SheetOptionRow(
     }
 }
 
-/**
- * UNICA linha de progresso de download dos sheets.
- * Antes: SheetDownloadProgressRow + BatchDownloadProgressRow copiados.
- */
 @Composable
 fun SheetDownloadProgressRow(
     progress: Float,

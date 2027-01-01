@@ -50,7 +50,6 @@ internal fun MediaListCircleButton(
     }
 }
 
-/** True once the list scrolled past the hero header, i.e. when the sticky top bar should show. */
 @Composable
 internal fun rememberHeaderCollapsed(listState: LazyListState): State<Boolean> = remember(listState) {
     derivedStateOf {
@@ -58,7 +57,6 @@ internal fun rememberHeaderCollapsed(listState: LazyListState): State<Boolean> =
     }
 }
 
-/** Fading host of the sticky top bar; place it inside the Box that holds the list. */
 @Composable
 internal fun BoxScope.CollapsedHeaderHost(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(

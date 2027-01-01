@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Renders the artist hero, verified audience stats, subscriptions, and shuffle.
 package com.vztechcore.vztune.ui.components.headers
 
 import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
@@ -66,21 +65,13 @@ import com.vztechcore.vztune.ui.screens.medialist.MediaListCircleButton
 
 internal val ArtistActionHeight = 44.dp
 
-// Camaleão desativado - sempre preto AMOLED. Mantido pra compatibilidade.
 @Composable
 fun rememberArtistAccent(thumbnailUrl: String?): Color = Color.Black
 
-// Camaleão desativado - sempre preto sólido. Mantido pra compatibilidade.
 @Composable
 fun rememberArtistChameleonBrush(accent: Color): Brush =
     Brush.verticalGradient(listOf(Color.Black, Color.Black))
 
-/**
- * Hero do artista como era antes: foto cheia em cima, nome e stats embaixo à esquerda,
- * botões pill embaixo: Seguir na esquerda, Aleatório na direita.
- * Fundo sempre preto AMOLED, sem camaleão.
- * Barra superior: Voltar na esquerda, 3 pontinhos (menu) na direita.
- */
 @Composable
 fun ArtistHeader(
     state: ArtistUiState,
@@ -107,7 +98,7 @@ fun ArtistHeader(
             .fillMaxWidth()
             .background(Color.Black)
     ) {
-        // Foto quadrada 1:1, nunca esticada como retângulo
+
         Box(
             Modifier
                 .fillMaxWidth()
@@ -115,7 +106,6 @@ fun ArtistHeader(
         ) {
             ArtistPhoto(imageUrl = state.thumbnailUrl, name = state.name)
 
-            // Sombra em cima pra barra ficar legível
             Box(
                 Modifier
                     .align(Alignment.TopStart)
@@ -128,7 +118,6 @@ fun ArtistHeader(
                     )
             )
 
-            // Barra superior: Voltar esquerda, 3 pontinhos direita
             Row(
                 Modifier
                     .align(Alignment.TopStart)
@@ -177,7 +166,6 @@ fun ArtistHeader(
             }
         }
 
-        // Botões como era antes, mas com Seguir na esquerda e Aleatório na direita
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,10 +199,6 @@ fun ArtistHeader(
     }
 }
 
-/**
- * Foto quadrada 1:1, FillBounds (esticada, sem zoom, sem cortar), com fade pra preto embaixo.
- * Sem foto, ícone grande no fundo preto.
- */
 @Composable
 private fun ArtistPhoto(imageUrl: String?, name: String) {
     if (imageUrl.isNullOrBlank()) {
@@ -251,7 +235,6 @@ private fun ArtistPhoto(imageUrl: String?, name: String) {
     )
 }
 
-/** Pill com ícone + texto. Igual era antes. */
 @Composable
 private fun PillButton(
     label: String,

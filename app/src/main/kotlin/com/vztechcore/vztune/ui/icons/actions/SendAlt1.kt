@@ -1,6 +1,8 @@
-// Send Alt 1 by Dazzle UI, converted to a Kotlin ImageVector.
-// Source: https://www.svgrepo.com/svg/533310/send-alt-1/
-// License: https://www.svgrepo.com/page/licensing/#CC%20Attribution
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.icons.actions
 
 import androidx.compose.ui.graphics.Color

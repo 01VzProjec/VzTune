@@ -34,10 +34,6 @@ import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Extracts the most vibrant color from an image URL.
- * Returns Color.Black if the image is missing or extraction fails.
- */
 @Composable
 fun rememberDominantColor(url: String?): Color {
     var color by remember { mutableStateOf(Color.Black) }
@@ -74,19 +70,13 @@ fun rememberDominantColor(url: String?): Color {
     return color
 }
 
-/**
- * App-wide background glow: a small radial glow in the top-left corner,
- * using the dominant color of the current track image.
- * It does NOT divide the screen anymore: just a little glow in the corner,
- * the rest stays pure black.
- */
 @Composable
 fun EclipseBackground(
     baseColor: Color,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    // 300 ms = igual ao slide das telas.
+
     val animated by animateColorAsState(
         targetValue = baseColor,
         animationSpec = tween(durationMillis = 300),
@@ -98,8 +88,7 @@ fun EclipseBackground(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // Glow bem pequeno, so no canto superior esquerdo (220 dp).
-        // Centro do radial no canto (0, 0), some ate transparente.
+
         Canvas(
             modifier = Modifier
                 .size(220.dp)

@@ -1,19 +1,8 @@
-// Copyright (C) 2026 VzTechCore
-// CookieAccountRepository v2 - SUBSTITUI o antigo.
-// REGRAS NOVAS (combinadas com o usuario):
-// - Sem polling 10 em 10 min. Sem timer. Sem WorkManager.
-// - lastSync = hora da ULTIMA atualizacao (nao hora que saiu do app).
-// - syncIfNeeded(): se agora - lastSync >= intervalo (padrao 3 min) => sync leve.
-//   Senao AlreadyFresh, sem rede.
-// - Sync leve + diff: primeiro pede assinatura leve (ids + contagem + hash).
-//   Compara com o cache. So baixa detalhe do que mudou.
-//   Ex: tinha 10 playlists, criou 1 no YouTube -> baixa so a nova.
-// - refreshManual(): ignora intervalo e automatico desligado. Botao "Atualizar lista".
-// - Acao dentro do app (curtir, inscrever, criar playlist) = otimista: atualiza o
-//   cache local na hora, sem precisar buscar de novo. So depois persiste.
-// - Nunca apaga cache em falha. Sem rede / parse vazio = mantem cache antigo.
-// - Sem chave VzTube, sem servidor, sem OAuth. So cookie + InnerTube.
-// - Publicar / editar VIDEO nao entra aqui. Isso e v2 com chave propria do usuario.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import com.vztechcore.vztune.ui.components.auth.SyncSettings
@@ -103,7 +92,6 @@ class CookieAccountRepository(
         stateFlow.value = stateFlow.value.copy(syncSettings = settings)
     }
 
-    // ---------- SYNC ----------
     override suspend fun syncIfNeeded(): AccountResult {
         val cur = stateFlow.value
         if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
@@ -122,7 +110,7 @@ class CookieAccountRepository(
             }
             val now = System.currentTimeMillis()
             val cur = stateFlow.value
-            // Trava do intervalo - so force fura. Eh a regra "agora - lastSync".
+
             if (!force && !cur.shouldSync(now)) {
                 if (!cur.syncSettings.autoSyncEnabled) return@withLock AccountResult.AutoSyncDisabled
                 return@withLock AccountResult.AlreadyFresh
@@ -141,32 +129,26 @@ class CookieAccountRepository(
                 var subsFull = cur.subscribedChannels
                 var fetchedAny = false
 
-                // 1) Assinatura leve: so ids + contagem. Barato, decide o que baixar.
-                // Se a assinatura leve falhar, cai pro sync completo best-effort antigo.
-                // Se ela vier, usamos diff: so o que mudou e baixado.
-
-                // 2) Inscricoes - so substitui se voltou algo (parse vazio nao apaga cache)
                 runCatching { fetchSubscriptions() }.getOrNull()?.let { if (it.isNotEmpty()) { subs = subs + it.map { c -> c.id }; subsFull = (subsFull + it).distinctBy { c -> c.id }; fetchedAny = true } }
-                // 3) Curtidos YouTube
+
                 runCatching { fetchLiked() }.getOrNull()?.let { if (it.isNotEmpty()) { liked = liked + it; fetchedAny = true } }
-                // 4) Curtidos Music - lista separada, nao mistura com YT
+
                 runCatching { fetchLikedMusic() }.getOrNull()?.let { if (it.isNotEmpty()) { likedMusic = likedMusic + it; fetchedAny = true } }
-                // 5) Playlists criadas - diff por id: so busca detalhe das novas
+
                 runCatching { fetchMyPlaylistsLight() }.getOrNull()?.let { lightLists ->
                     if (lightLists.isNotEmpty()) {
                         val oldById = playlists.associateBy { it.id }
                         val newList = mutableListOf<PlaylistInfo>()
                         for (item in lightLists) {
                             val old = oldById[item.id]
-                            // Se ja tinha e a contagem nao mudou, reaproveita sem request extra.
+
                             if (old != null && old.videoCount == item.videoCount && old.title == item.title) newList.add(old)
                             else newList.add(runCatching { fetchPlaylistDetail(item.id) }.getOrNull() ?: old ?: item)
                         }
                         playlists = (playlists.associateBy { it.id } + newList.associateBy { it.id }).values.toList(); fetchedAny = true
                     }
                 }
-                // A lista de visualizacoes nao comprova autoria de comentarios.
-                // 7) Publicados + infos + tags - so busca detalhe dos videos novos / mudados
+
                 runCatching { fetchMyPublishedLight() }.getOrNull()?.let { lightPubs ->
                     if (lightPubs.isNotEmpty()) {
                         val oldById = published.associateBy { it.id }
@@ -205,7 +187,6 @@ class CookieAccountRepository(
         }
     }
 
-    // ---------- SINGLE CHECKS ----------
     override suspend fun checkChannel(channelId: String): Boolean? = checkMutex.withLock {
         if (!CHANNEL_RE.matches(channelId) || !Auth.isLoggedIn) return@withLock null
         val revision = Auth.accountRevision
@@ -289,7 +270,6 @@ class CookieAccountRepository(
         if (n != cur.subscribedChannelIds) { stateFlow.value = cur.copy(subscribedChannelIds = n); try { Auth.subscriptions[id] = sub } catch (_: Exception) { }; persistCurrent() }
     }
 
-    // ---------- PLAYLISTS (cookie + InnerTube) ----------
     override suspend fun createPlaylist(title: String, description: String, privacy: String): AccountResult {
         if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         if (title.isBlank()) return AccountResult.Failure("De um nome pra playlist.")
@@ -298,7 +278,7 @@ class CookieAccountRepository(
             val res = postInnerTube("playlist/create", body)
             val newId = res.optString("playlistId").ifBlank { res.optJSONObject("playlist")?.optString("playlistId").orEmpty() }
             if (newId.isBlank()) return AccountResult.Failure("YouTube nao devolveu o id da playlist.")
-            // Otimista: ja entra na lista local na hora, sem esperar sync.
+
             val cur = stateFlow.value
             val created = PlaylistInfo(newId, title.trim(), description, privacy, 0, emptyList(), null, true)
             stateFlow.value = cur.copy(myPlaylists = listOf(created) + cur.myPlaylists)
@@ -343,7 +323,6 @@ class CookieAccountRepository(
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel remover.") }
     }
 
-    // ---------- ACOES OTIMISTAS ----------
     override suspend fun toggleLike(videoId: String, context: Context): AccountResult {
         if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         return try { Auth.perform(Auth.Action("like", videoId), context); val (l, s) = pullFromVzAuth(); stateFlow.value = stateFlow.value.copy(likedVideoIds = l, subscribedChannelIds = s); AccountResult.Success } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel curtir.") }
@@ -356,8 +335,7 @@ class CookieAccountRepository(
         if (!Auth.isLoggedIn) return AccountResult.NeedsLogin
         if (text.isBlank()) return AccountResult.Failure("Escreva o comentario.")
         return try {
-            // ANTES o texto era descartado e a acao "comment" caia no caminho de
-            // inscrever-se (e falhava no regex de canal). Agora vai com texto + pai.
+
             val action = if (parentId.isNullOrBlank()) Auth.Action("comment", videoId, text = text)
             else Auth.Action("reply", videoId, text = text, parentId = parentId)
             Auth.perform(action, context)
@@ -378,7 +356,6 @@ class CookieAccountRepository(
         } catch (e: IOException) { AccountResult.NoConnection } catch (e: Exception) { AccountResult.Failure(e.message ?: "Nao foi possivel curtir o comentario.") }
     }
 
-        // ---------- INNERTUBE ----------
     private fun sha1Hex(input: String): String { val md = MessageDigest.getInstance("SHA-1"); val b = md.digest(input.toByteArray(Charsets.UTF_8)); val sb = StringBuilder(); for (x in b) sb.append(String.format("%02x", x)); return sb.toString() }
     private fun sapisidHash(sapisid: String, origin: String): String { val ts = System.currentTimeMillis() / 1000L; return "${ts}_${sha1Hex("$ts $sapisid $origin")}" }
     private fun buildBody(): JSONObject = JSONObject().apply { put("context", JSONObject().apply { put("client", JSONObject().apply { put("clientName", "WEB_REMIX"); put("clientVersion", WEB_REMIX_VERSION); put("hl", "pt-BR"); put("gl", "BR") }) }) }
@@ -402,8 +379,6 @@ class CookieAccountRepository(
         } finally { try { conn.disconnect() } catch (_: Exception) { } }
     }
 
-    // Assinatura leve: so pra decidir se vale a pena buscar detalhe.
-    // Retorna hash dos ids + contagens. Se igual ao cache, sync pode pular o pesado.
     private suspend fun fetchLightSignature(): String {
         val subs = runCatching { fetchSubscriptions() }.getOrNull().orEmpty()
         val liked = runCatching { fetchLiked() }.getOrNull().orEmpty()
@@ -411,7 +386,6 @@ class CookieAccountRepository(
         return sha1Hex("subs=${subs.size}:${subs.map { it.id }.sorted().joinToString(",")}|liked=${liked.size}:${liked.sorted().joinToString(",")}|pls=${pls.size}:${pls.map { it.id + ":" + it.videoCount }.sorted().joinToString(",")}")
     }
 
-    // Coleta generica de videoIds / channelIds do JSON do InnerTube (best-effort).
     private fun collectVideoIds(json: JSONObject): Set<String> {
         val out = mutableSetOf<String>(); val txt = json.toString()
         val re = Regex("\"videoId\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\""); re.findAll(txt).forEach { out.add(it.groupValues[1]) }
@@ -438,7 +412,7 @@ class CookieAccountRepository(
     }
     private suspend fun fetchMyPlaylistsLight(): List<PlaylistInfo> {
         val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_playlists") })
-        // Best-effort: playlists aparecem como playlistId PL... no JSON.
+
         val txt = res.toString(); val re = Regex("\"playlistId\"\\s*:\\s*\"(PL[A-Za-z0-9_-]+)\""); val seen = mutableSetOf<String>(); val out = mutableListOf<PlaylistInfo>()
         re.findAll(txt).forEach { if (seen.add(it.groupValues[1])) out.add(PlaylistInfo(it.groupValues[1], "", "", "PRIVATE", 0)) }
         return out

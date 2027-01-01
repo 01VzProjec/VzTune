@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Seta para baixo (expand_more) - usada no "mostrar mais 4" do Inicio do canal.
 val AppIcons.ExpandMore: ImageVector
     get() = AppIcons.icon(
         name = "ExpandMore",

@@ -24,7 +24,6 @@ data class LibraryAccountSnapshot(
     val vzTubePlaylists: List<LibraryPlaylistItem> = emptyList(),
 )
 
-/** The future authenticated repository supplies a snapshot; null means signed out. */
 @Singleton
 class LibraryAccountBridge @Inject constructor() {
     private val snapshot = MutableStateFlow<LibraryAccountSnapshot?>(null)

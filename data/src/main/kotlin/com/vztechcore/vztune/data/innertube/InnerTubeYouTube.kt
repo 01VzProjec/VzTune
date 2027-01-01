@@ -14,16 +14,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/**
- * InnerTube client for regular YouTube (youtube.com).
- *
- * YT Music already uses [InnerTube] with WEB_REMIX.
- * This one uses WEB / WEB_EMBEDDED / VISIONOS for YouTube:
- * search, browse (channel, playlist, tabs), next and player.
- *
- * Part 1 only: creates the client. No repository uses it yet,
- * so existing behavior does not change.
- */
 object InnerTubeYouTube {
 
     private const val API = "https://www.youtube.com/youtubei/v1"
@@ -42,7 +32,6 @@ object InnerTubeYouTube {
         val referer: String? = null,
     )
 
-    // Main client for search / browse / next
     private val WEB = Client(
         name = "WEB",
         version = "2.20261120.00.00",
@@ -51,7 +40,6 @@ object InnerTubeYouTube {
         referer = "https://www.youtube.com/",
     )
 
-    // Embedded client, more permissive for player in some cases
     private val WEB_EMBEDDED = Client(
         name = "WEB_EMBEDDED",
         version = "1.20251120.01.00",
@@ -60,7 +48,6 @@ object InnerTubeYouTube {
         referer = "https://www.youtube.com/",
     )
 
-    // Fallback client for player when WEB returns 403 / no URLs
     private val VISIONOS = Client(
         name = "VISIONOS",
         version = "1.9.27",
@@ -115,10 +102,6 @@ object InnerTubeYouTube {
             put("videoId", videoId)
         })
 
-    /**
-     * Player endpoint. Tries WEB first, then VISIONOS as fallback.
-     * Returns raw player JSON, caller parses streamingData.
-     */
     suspend fun player(videoId: String): JSONObject = coroutineScope {
         val webResult = runCatching {
             playerWithClient(videoId, WEB)
@@ -138,14 +121,12 @@ object InnerTubeYouTube {
         if (visionResult != null && isPlayable(visionResult)) {
             return@coroutineScope visionResult
         }
-        // Return best we have, or throw if nothing playable
+
         webResult ?: embeddedResult ?: visionResult ?: throw Exception("Not playable")
     }
 
-    /** Attempt 1 helper: query only the WEB InnerTube client for the exact video ID. */
     fun playerWeb(videoId: String): JSONObject = playerWithClient(videoId, WEB)
 
-    /** Attempt 3 helper: query fallback clients (WEB_EMBEDDED then VISIONOS) for the exact video ID. */
     suspend fun playerFallback(videoId: String): JSONObject = coroutineScope {
         val embeddedResult = runCatching {
             playerWithClient(videoId, WEB_EMBEDDED)
@@ -216,11 +197,10 @@ object InnerTubeYouTube {
     }
 
     fun findContinuationToken(node: Any?): String? {
-        // Reuse the same logic already tested in InnerTube for YT Music
+
         return InnerTube.findContinuationToken(node)
     }
 
-    // Keep JSONArray import used, helper for future parsers
     @Suppress("unused")
     private fun isEmptyArray(arr: JSONArray?): Boolean = arr == null || arr.length() == 0
 }

@@ -10,10 +10,6 @@ import androidx.compose.runtime.compositionLocalOf
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 
-/**
- * Provides the set of downloaded track keys across the Compose hierarchy
- * so track cards on any screen automatically reflect offline availability.
- */
 val LocalDownloadedKeys = compositionLocalOf<Set<String>> { emptySet() }
 
 @Composable

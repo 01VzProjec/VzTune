@@ -56,8 +56,8 @@ import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.navigation.Search
 import com.vztechcore.vztune.ui.navigation.AppTab
 
-private val BarFill = Color.Black.copy(alpha = 0.75f) // Same as MiniPlayerBar
-private val BarBorder = Color.White.copy(alpha = 0.15f) // Same as MiniPlayerBar
+private val BarFill = Color.Black.copy(alpha = 0.75f)
+private val BarBorder = Color.White.copy(alpha = 0.15f)
 private val SelectedFill = Color.White.copy(alpha = 0.15f)
 
 @Composable

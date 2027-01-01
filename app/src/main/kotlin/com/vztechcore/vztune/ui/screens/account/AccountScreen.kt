@@ -103,7 +103,7 @@ fun AccountScreen(
                 ),
             contentPadding = PaddingValues(bottom = 120.dp),
         ) {
-            // Top header bar
+
             item {
                 Row(
                     modifier = Modifier
@@ -160,7 +160,6 @@ fun AccountScreen(
                 return@LazyColumn
             }
 
-            // YouTube-style banner + overlapping avatar header
             item {
                 AccountProfileHeader(
                     account = account,
@@ -181,13 +180,11 @@ fun AccountScreen(
                 )
             }
 
-            // Quick account stats grid
             item {
                 Spacer(Modifier.height(18.dp))
                 AccountStatsRow(account = account)
             }
 
-            // Subscribed channels carousel
             if (account.subscribedChannels.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(20.dp))
@@ -211,7 +208,6 @@ fun AccountScreen(
                 }
             }
 
-            // Playlists carousel
             if (account.myPlaylists.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(20.dp))
@@ -233,7 +229,6 @@ fun AccountScreen(
                 }
             }
 
-            // Published videos section
             if (account.myPublishedVideos.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(20.dp))
@@ -247,7 +242,6 @@ fun AccountScreen(
                 }
             }
 
-            // Syncing indicator
             if (account.isSyncing) {
                 item {
                     Box(
@@ -261,14 +255,12 @@ fun AccountScreen(
                 }
             }
 
-            // Local app stats card
             item {
                 Spacer(Modifier.height(20.dp))
                 VzStatsPlaceholderCard(account = account)
             }
         }
 
-        // Fullscreen pinch-zoom viewer for banner / avatar
         ImageViewerOverlay(
             url = viewerImageUrl,
             onDismiss = { viewerImageUrl = null },
@@ -304,7 +296,7 @@ private fun AccountProfileHeader(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
-        // Banner with real image when available, dark gradient fallback otherwise
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -331,7 +323,7 @@ private fun AccountProfileHeader(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                // Subtle edge vignette so the banner blends smoothly into the dark theme
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -349,7 +341,6 @@ private fun AccountProfileHeader(
 
         Spacer(Modifier.height(14.dp))
 
-        // Avatar + identity row
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
@@ -430,7 +421,6 @@ private fun AccountProfileHeader(
             }
         }
 
-        // Quick action pills
         Spacer(Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -1,28 +1,14 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.ytmusic
 
 import java.text.Normalizer
 
-/**
- * Resolve o artista certo quando só temos o NOME (clique em artista dentro de álbum/faixa).
- *
- * Bug antigo: searchArtists(nome).firstOrNull() pegava o primeiro da busca.
- * Com nomes repetidos (ex: "MC Ryan", "Henrique e Juliano", "Matheus") o primeiro
- * quase sempre era o artista errado ou o canal "- Topic".
- *
- * Sistema do SimpMusic (StringMatcher.kt no TXT):
- * - Levenshtein pra pegar o nome MAIS PARECIDO, não o primeiro.
- * - Navegação usa channelId (UC...) direto quando já tem, nunca re-busca por nome.
- *
- * Aqui + a verificação que você pediu:
- * - 1. Rankeia candidatos por Levenshtein no nome normalizado (sem acento, sem " - Topic").
- * - 2. Desempata Topic: mesmo nome, o oficial (sem " - Topic") ganha.
- * - 3. Verifica catálogo: abre a página dos 3 mais parecidos e só aceita quem tem
- *    aquela faixa / aquele álbum no catálogo. Quem não tem, não é ele.
- * - 4. Sem contexto de faixa/álbum (ex: clique no dono da playlist), cai pro mais parecido.
- */
 internal object ArtistResolver {
 
-    /** Normaliza pra comparar: minúsculo, sem acento, sem " - Topic", sem pontuação, espaços únicos. */
     fun normalize(raw: String): String {
         var s = raw.trim().lowercase()
         s = s.removeSuffix(" - topic").removeSuffix("- topic").trim()
@@ -35,7 +21,6 @@ internal object ArtistResolver {
     fun isTopicName(raw: String): Boolean =
         raw.contains(" - topic", ignoreCase = true) || raw.trim().endsWith("topic", ignoreCase = true)
 
-    // Levenshtein VERBATIM do SimpMusic (extension/StringMatcher.kt). Não mudei nada.
     fun levenshtein(lhs: CharSequence, rhs: CharSequence): Int {
         val lhsLength = lhs.length
         val rhsLength = rhs.length
@@ -60,20 +45,18 @@ internal object ArtistResolver {
     fun distance(query: String, candidateName: String): Int =
         levenshtein(normalize(query), normalize(candidateName))
 
-    /** Título de faixa/álbum bate? Igual normalizado, ou quase igual, ou um contém o outro. */
     fun titlesMatch(catalogTitle: String, targetTitle: String): Boolean {
         val a = normalize(catalogTitle)
         val b = normalize(targetTitle)
         if (a.isBlank() || b.isBlank()) return false
         if (a == b) return true
-        // "Nome (feat. X)" / "Nome (Deluxe)" no catálogo vs "Nome" limpo no clique
+
         if (a.contains(b) || b.contains(a)) return true
-        // Erro de digitação / acento que sobrou: distância pequena
+
         val maxDist = maxOf(2, b.length / 5)
         return levenshtein(a, b) <= maxDist
     }
 
-    /** O candidato tem ESSA playlist no catálogo? featured/destaque contém o id ou o título da playlist. */
     fun playlistContains(
         featured: List<com.vztechcore.vztune.core.domain.music.Playlist>,
         playlistId: String?,
@@ -88,10 +71,6 @@ internal object ArtistResolver {
         return false
     }
 
-    /**
-     * O candidato tem essa faixa / esse álbum no catálogo?
-     * topSongs + videos provam a faixa, albums + singles provam o álbum.
-     */
     fun catalogContains(
         topSongTitles: List<String>,
         videoTitles: List<String>,

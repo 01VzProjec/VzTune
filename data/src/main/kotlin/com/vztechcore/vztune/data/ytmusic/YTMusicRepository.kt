@@ -1,4 +1,8 @@
-// Exposes artist browse data and forwards optional audience and live-show fields.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.ytmusic
 
 import android.os.SystemClock
@@ -131,8 +135,7 @@ class YTMusicRepository @Inject constructor(
         val year: String?,
         val views: String?,
         val tracks: List<Track>,
-        // UC... do canal dono da playlist (vem do header do InnerTube).
-        // Sem isso a playlist caía no findChannelOrArtist() por nome e abria artista errado.
+
         val ownerChannelId: String? = null,
     )
 
@@ -160,7 +163,6 @@ class YTMusicRepository @Inject constructor(
         val verifiedKind: VerifiedKind = VerifiedKind.NONE,
     )
 
-    /** One page of an artist "see all" list. Only the list matching the requested kind is filled. */
     data class ArtistListPage(
         val tracks: List<Track> = emptyList(),
         val albums: List<Album> = emptyList(),
@@ -184,8 +186,6 @@ class YTMusicRepository @Inject constructor(
         val year: String?,
         val channelId: String?,
     )
-
-    // ================= SEARCH =================
 
     suspend fun search(
         query: String,
@@ -256,7 +256,7 @@ class YTMusicRepository @Inject constructor(
                     InnerTube.searchCancellable(query, params, token)
                 } catch (failure: java.io.IOException) {
                     if (failure !is SocketTimeoutException && failure !is ConnectException) throw failure
-                    // Retry only after the first call fails, within the original budget.
+
                     delay(350L)
                     InnerTube.searchCancellable(query, params, token)
                 }
@@ -277,10 +277,6 @@ class YTMusicRepository @Inject constructor(
         }
     }
 
-    /**
-     * Resolves the official YouTube Music [Album] (or Single/EP) that contains [track]
-     * using the song's exact `MPREb_` browseId from InnerTube instead of guessing.
-     */
     suspend fun findAlbumForTrack(track: Track): Album? = withContext(Dispatchers.IO) {
         val primaryArtist = track.artist
             .substringBefore(",")
@@ -294,7 +290,6 @@ class YTMusicRepository @Inject constructor(
             it.isNotBlank() && !it.equals("Desconhecido", ignoreCase = true)
         }
 
-        // 1. Search the exact song in YT Music to read its official MPREb_ album reference
         val songQuery = listOfNotNull(track.title, primaryArtist).joinToString(" ").trim()
         val exactRef = if (songQuery.isNotBlank()) {
             runCatching {
@@ -317,7 +312,6 @@ class YTMusicRepository @Inject constructor(
             )
         }
 
-        // 2. Fallback only when track already carried an explicit album name
         val targetTitle = albumHint ?: return@withContext null
         val albumSearchQuery = listOfNotNull(targetTitle, primaryArtist).joinToString(" ").trim()
         if (albumSearchQuery.isBlank()) return@withContext null
@@ -340,14 +334,8 @@ class YTMusicRepository @Inject constructor(
         }
     }
 
-    /**
-     * Fills missing views / owner on playlist hits that did not come from YouTube Music
-     * (e.g. NewPipe results). Cover and mosaic are left untouched.
-     */
     suspend fun fillPlaylistStats(hits: List<SearchHit.PlaylistHit>): List<SearchHit.PlaylistHit> =
         enricher.fillPlaylistStats(hits)
-
-    // ================= SUGGESTIONS =================
 
     suspend fun suggestions(query: String): SearchSuggestions =
         withContext(Dispatchers.IO) {
@@ -359,7 +347,6 @@ class YTMusicRepository @Inject constructor(
                 return@withContext SearchSuggestions(songs = emptyList(), queries = cachedQueries)
             }
 
-            // Only query autocomplete endpoint; skip hidden SONGS search to avoid burst 403 blocks.
             val queries = runCatching {
                 val json = InnerTube.searchSuggestions(trimmed)
                 YTMusicSearchParser.parseSuggestions(json)
@@ -375,10 +362,8 @@ class YTMusicRepository @Inject constructor(
             )
         }
 
-    // ================= BROWSE =================
-
     suspend fun browseAlbum(albumId: String): AlbumResult = withContext(Dispatchers.IO) {
-        // Normalize OLAK5uy_ playlist-backed album IDs so InnerTube browse always resolves them
+
         val browseId = if (albumId.startsWith("OLAK5uy_")) "VL$albumId" else albumId
 
         val json = YTMusicCaches.albumCache.get(browseId) ?: try {
@@ -400,7 +385,6 @@ class YTMusicRepository @Inject constructor(
         val desc = extractDescription(json)
         val (artistId, year) = extractAlbumHeaderExtras(json)
 
-        // Check both musicShelfRenderer and musicPlaylistShelfRenderer used by two-column album layouts
         val primaryShelf = YTMusicTextUtils.findFirst(json, "musicShelfRenderer")
             ?: YTMusicTextUtils.findFirst(json, "musicPlaylistShelfRenderer")
 
@@ -408,7 +392,6 @@ class YTMusicRepository @Inject constructor(
             .ifEmpty { collectMusicItems(json) }
             .distinctBy { it.id }
 
-        // Fallback: some MPREb_ pages only expose the album's OLAK5uy_ playlistId in the Play button
         if (rawTracks.isEmpty()) {
             val fallbackPlaylistId = findAlbumAudioPlaylistId(json)
             if (!fallbackPlaylistId.isNullOrBlank() && fallbackPlaylistId != browseId) {
@@ -448,10 +431,6 @@ class YTMusicRepository @Inject constructor(
         )
     }
 
-    /**
-     * Fetches the artist profile and other albums/singles by the same artist,
-     * excluding the currently opened album.
-     */
     suspend fun getMoreAlbumsByArtist(
         artistName: String?,
         artistId: String?,
@@ -462,7 +441,7 @@ class YTMusicRepository @Inject constructor(
             ?: artistName?.takeIf { it.isNotBlank() && !it.equals("Desconhecido", ignoreCase = true) }
                 ?.let { name ->
                     val primary = name.substringBefore(",").substringBefore("&").trim()
-                    // Verifica que o artista tem esse álbum no catálogo, senão pega o homônimo errado
+
                     runCatching {
                         resolveArtist(primary, albumTitle = excludeAlbumTitle)?.id
                     }.getOrNull()
@@ -532,8 +511,6 @@ class YTMusicRepository @Inject constructor(
         )
     }
 
-    // ================= ARTISTS =================
-
     suspend fun searchArtists(query: String): List<Artist> = withContext(Dispatchers.IO) {
         val out = mutableListOf<Artist>()
         val cacheKey = "ARTISTS|${query.trim().lowercase()}"
@@ -547,28 +524,9 @@ class YTMusicRepository @Inject constructor(
         mergeChannelSearchVerification(out).distinctBy { it.id }.filter { !it.thumbnailUrl.isNullOrBlank() }.take(30)
     }
 
-    /**
-     * Resolves an artist or YouTube channel profile (including avatar thumbnail) by name.
-     * Sem contexto de faixa/álbum: usa só o nome mais parecido (Levenshtein, SimpMusic).
-     * Com contexto, usa resolveArtist() com verificação de catálogo.
-     */
     suspend fun findChannelOrArtist(name: String): Artist? =
         resolveArtist(name, trackTitle = null, albumTitle = null)
 
-    /**
-     * Resolve o artista CERTO pra um nome clicado dentro de álbum/faixa.
-     *
-     * Antigo: searchArtists(nome).firstOrNull() -> pegava o primeiro, que com nome
-     * repetido era quase sempre o artista errado ou o "- Topic".
-     *
-     * Novo (SimpMusic + verificação que você pediu):
-     * 1. Busca candidatos (até 30), rankeia por Levenshtein no nome normalizado,
-     *    desempata Topic (oficial sem " - Topic" ganha).
-     * 2. Se tem nome exato não-Topic, devolve ele direto sem gastar browse.
-     * 3. Se tem faixa/álbum de contexto, abre a página dos 3 mais parecidos e só
-     *    aceita quem tem aquela faixa / aquele álbum no catálogo. Quem não tem, não é ele.
-     * 4. Sem verificação ou ninguém verificado, cai pro mais parecido.
-     */
     suspend fun resolveArtist(
         artistName: String,
         trackTitle: String? = null,
@@ -581,10 +539,8 @@ class YTMusicRepository @Inject constructor(
             return@withContext null
         }
 
-        // 1. Candidatos: filtro ARTISTS primeiro, igual antes
         var candidates = searchArtists(cleanQuery)
 
-        // 2. Fallback pra busca geral (canal/curador UC...) quando ARTISTS não achou nada
         if (candidates.isEmpty()) {
             val fallbackOut = mutableListOf<Artist>()
             runCatching {
@@ -596,7 +552,6 @@ class YTMusicRepository @Inject constructor(
         }
         if (candidates.isEmpty()) return@withContext null
 
-        // Rankeia: menor Levenshtein primeiro, não-Topic antes de Topic, ordem original desempata
         val ranked = candidates.mapIndexed { idx, artist ->
             Triple(artist, ArtistResolver.distance(cleanQuery, artist.name), idx)
         }.sortedWith(
@@ -605,26 +560,23 @@ class YTMusicRepository @Inject constructor(
                 .thenBy { it.third }
         )
 
-        // FIX15 th vs TH: 'th' e 'TH' normalizam igual (distancia 0) mas sao contas diferentes.
-        // Se um candidato tem o nome EXATAMENTE igual (case-sensitive), ele ganha - sem gastar browse quando nao tem contexto.
         val caseSensitiveExact = ranked.firstOrNull { it.first.name == cleanQuery && !ArtistResolver.isTopicName(it.first.name) }
         if (caseSensitiveExact != null && trackTitle.isNullOrBlank() && albumTitle.isNullOrBlank() && playlistId.isNullOrBlank() && playlistTitle.isNullOrBlank()) {
             return@withContext caseSensitiveExact.first
         }
-        // Exato não-Topic: é ele, sem gastar browse
+
         val exactNonTopic = ranked.firstOrNull {
             it.second == 0 && !ArtistResolver.isTopicName(it.first.name)
         }
         if (exactNonTopic != null && caseSensitiveExact == null && trackTitle.isNullOrBlank() && albumTitle.isNullOrBlank() && playlistId.isNullOrBlank() && playlistTitle.isNullOrBlank()) {
             return@withContext exactNonTopic.first
         }
-        // Exato (mesmo que seja Topic) sem contexto: também é ele, sem gastar browse
+
         val exactAny = ranked.firstOrNull { it.second == 0 }
         if (exactAny != null && caseSensitiveExact == null && trackTitle.isNullOrBlank() && albumTitle.isNullOrBlank() && playlistId.isNullOrBlank() && playlistTitle.isNullOrBlank()) {
             return@withContext exactAny.first
         }
 
-        // 3. Verificação de catálogo: só pros 3 mais parecidos, pra não estourar rede
         val hasContext = !trackTitle.isNullOrBlank() || !albumTitle.isNullOrBlank() || !playlistId.isNullOrBlank() || !playlistTitle.isNullOrBlank()
         if (hasContext) {
             for ((candidate, _, _) in ranked.take(3)) {
@@ -652,7 +604,7 @@ class YTMusicRepository @Inject constructor(
                     )
                 }
                 if (contains) {
-                    // Devolve com o nome/foto da página verificada (mais confiável que o da busca)
+
                     return@withContext Artist(
                         id = candidate.id,
                         name = detail.name.takeUnless { it == "Artista" || it == "Unknown Artist" }
@@ -663,18 +615,11 @@ class YTMusicRepository @Inject constructor(
                     )
                 }
             }
-            // Ninguém verificado: se tem exato case-sensitive (th vs TH), ele ganha do mais parecido. Senão cai pro mais parecido abaixo.
+
             if (caseSensitiveExact != null) return@withContext caseSensitiveExact.first
-            // Ninguém verificado: cai pro mais parecido abaixo (não retorna null, senão o clique morre)
+
         }
 
-        // 4. Mais parecido (SimpMusic: bestMatchingIndex por Levenshtein)
-        // FIX7 threshold: se NENHUM candidato tem nome parecido, nao navega.
-        // Antes devolvia ranked.first() mesmo com distancia 11 (ex: "Sanary Xenon"
-        // -> "360View Lab", que so tem "Sanary" num video "SANARY SUR MER").
-        // Agora retorna null e a UI nao abre canal errado.
-        // Threshold: max(3, len/3) - erro de digitacao pequeno passa, nome totalmente
-        // diferente nao passa.
         val best = ranked.first()
         val maxDist = maxOf(3, cleanQuery.length / 3)
         if (best.second > maxDist) {
@@ -719,8 +664,6 @@ class YTMusicRepository @Inject constructor(
 
             val parsed = YTMusicArtistParser.parseArtistPage(browseId, json)
 
-            // FIX16: YT Music manda so 5 musicas na pagina do artista. O slide e 4 fileiras de 4 = 16.
-            // Se ainda falta, busca a pagina "ver tudo" (songsMore) e completa ate 16, sem repetir.
             var topSongs16 = parsed.topSongs
             if (topSongs16.size < 16 && parsed.songsMore != null) {
                 val more = runCatching { browseArtistList(ArtistListKind.SONGS, parsed.name, parsed.songsMore, null) }.getOrNull()
@@ -763,10 +706,6 @@ class YTMusicRepository @Inject constructor(
             )
         }
 
-    /**
-     * Loads one page of an artist "see all" list (songs, videos, albums, singles or featured playlists).
-     * Pass [continuation] = null for the first page, then the token returned in the previous page.
-     */
     suspend fun browseArtistList(
         kind: ArtistListKind,
         artistName: String,
@@ -782,21 +721,6 @@ class YTMusicRepository @Inject constructor(
         ArtistListPage(page.tracks, page.albums, page.playlists, page.continuation)
     }
 
-    /**
-     * FIX 6 (método do SimpMusic): artista/canal DONO de um vídeo, pelo channelId
-     * que o próprio vídeo carrega (player.videoDetails.channelId).
-     *
-     * NUNCA busca por nome: o channelId do player é a fonte da verdade.
-     *
-     * Distinção que faltava (era isso que abria artista parecido):
-     *  - Se o YT Music tem página de artista pra esse UC... (topSongs/álbuns/
-     *    vídeos/relacionados), devolve como YOUTUBE_MUSIC, com nome/foto da página.
-     *  - Se NÃO tem página (canal puro de vídeo: podcast, gamer, vlogger...),
-     *    devolve como YOUTUBE, com o nome do author do vídeo. A tela de artista
-     *    entende source=YOUTUBE como "canal" e carrega os vídeos DELE via NewPipe,
-     *    em vez de chutar um artista do YT Music com nome parecido.
-     */
-    /** Public metadata lookup for a single YouTube Music song by video ID. */
     suspend fun getSongById(videoId: String): Track? = withContext(Dispatchers.IO) {
         val playerJson = runCatching { InnerTube.player(videoId) }.getOrNull()
             ?: return@withContext null
@@ -830,11 +754,7 @@ class YTMusicRepository @Inject constructor(
             if (channelId == null || author == null) return@withContext null
             val cleanName = YTMusicTextUtils.cleanArtistName(author)
             if (cleanName.isBlank()) return@withContext null
-            // FIX7: "Ir para o canal" NUNCA vira artista do YT Music.
-            // O author do video e quem postou. Se o YT Music tiver pagina
-            // pra esse UC, ela pode ser de OUTRO artista com nome parecido
-            // (ex: musica "Jazzghost" do Moldrin dentro do video do gamer
-            // Jazzghost) e era isso que abria o Moldrin. Sempre YOUTUBE.
+
             return@withContext Artist(
                 id = channelId,
                 name = cleanName,
@@ -842,8 +762,6 @@ class YTMusicRepository @Inject constructor(
                 source = Source.YOUTUBE,
             )
         }
-
-    // ================= QUEUE =================
 
     suspend fun buildSongQueue(seed: Track): List<Track> = withContext(Dispatchers.IO) {
         val query = buildString {
@@ -879,8 +797,6 @@ class YTMusicRepository @Inject constructor(
         list.take(50)
     }
 
-    // ================= VIDEO DETAILS =================
-
     suspend fun getVideoDetails(videoId: String): VideoDetails? =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -911,8 +827,6 @@ class YTMusicRepository @Inject constructor(
             }.getOrNull()
         }
 
-
-    /** Creditos que o InnerTube disponibiliza: artista(s), album, ano, views, descricao + compositores/produtores/letra extraidos da descricao. */
     data class TrackCredits(
         val artists: List<String>,
         val albumTitle: String?,
@@ -955,8 +869,6 @@ class YTMusicRepository @Inject constructor(
             lyricists = parseRole(listOf("letra", "lyricist", "letrista")),
         )
     }
-
-    // ================= HELPERS =================
 
     private fun extractPlaylistHeaderExtras(json: JSONObject): PlaylistHeaderExtras {
         val header = YTMusicTextUtils.findFirst(json, "musicResponsiveHeaderRenderer")
@@ -1125,17 +1037,15 @@ class YTMusicRepository @Inject constructor(
     }
 
     private fun extractVideoIdFromRenderer(r: JSONObject, columns: JSONArray?): String? {
-        // 1. Standard playlist/search item data
+
         r.optJSONObject("playlistItemData")?.optString("videoId")
             ?.takeIf { it.isNotBlank() && it != "null" }
             ?.let { return it }
 
-        // 2. Top-level navigationEndpoint
         r.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")?.optString("videoId")
             ?.takeIf { it.isNotBlank() && it != "null" }
             ?.let { return it }
 
-        // 3. First column title run navigationEndpoint (common on album tracklists)
         columns?.optJSONObject(0)
             ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
             ?.optJSONObject("text")
@@ -1147,7 +1057,6 @@ class YTMusicRepository @Inject constructor(
             ?.takeIf { it.isNotBlank() && it != "null" }
             ?.let { return it }
 
-        // 4. Overlay play button endpoint (used on newer YTMusic album rows without playlistItemData)
         r.optJSONObject("overlay")
             ?.optJSONObject("musicItemThumbnailOverlayRenderer")
             ?.optJSONObject("content")

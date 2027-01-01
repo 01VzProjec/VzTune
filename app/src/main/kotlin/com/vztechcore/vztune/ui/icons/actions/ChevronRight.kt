@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Chevron > fino Material padrao (chevron_right) - usado no > dos cabecalhos
 val AppIcons.ChevronRight: ImageVector
     get() = AppIcons.icon(
         name = "ChevronRight",

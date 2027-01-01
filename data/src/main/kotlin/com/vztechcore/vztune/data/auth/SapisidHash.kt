@@ -1,27 +1,18 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// SAPISIDHASH generation for authenticated InnerTube requests.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import java.security.MessageDigest
 
-/**
- * Builds `Authorization: SAPISIDHASH <ts>_<sha1>`.
- * Formula used by YouTube web clients:
- *   hash = SHA1("<timestamp> <SAPISID> <origin>")
- *   value = "<timestamp>_<hash>"
- * Timestamp is seconds since epoch and must match the one in the hash,
- * otherwise YouTube answers 401.
- */
 object SapisidHash {
     fun header(sapisid: String, origin: String): String {
         val ts = System.currentTimeMillis() / 1000L
         return "${ts}_${sha1Hex("$ts $sapisid $origin")}"
     }
 
-    /**
-     * Builds the full Authorization header containing all applicable hashes
-     * (SAPISIDHASH, SAPISID1PHASH, SAPISID3PHASH) for modern YouTube cookies.
-     */
     fun authorizationHeader(cookies: Map<String, String>, origin: String): String? {
         val ts = System.currentTimeMillis() / 1000L
         val parts = mutableListOf<String>()

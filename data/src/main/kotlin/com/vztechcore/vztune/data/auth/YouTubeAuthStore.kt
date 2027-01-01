@@ -1,7 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// Private storage for cookie accounts. Plain app-private
-// SharedPreferences on purpose: the app already has a
-// preferencesDataStore delegate for settings, no collision here.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import android.content.Context

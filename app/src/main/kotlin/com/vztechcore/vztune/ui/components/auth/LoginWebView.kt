@@ -1,16 +1,8 @@
-// Copyright (C) 2026 VzTechCore
-// Tela de login por WebView.
-// FIX topbar v2:
-// - Voltar usa AppIcons.ArrowBackIos (icone de verdade), NUNCA o texto "<".
-// - Vice-versa NAO tem onClick, NAO troca WebView. E so simbolo:
-//   "conta do YouTube conectada ao VzTube". So visual, sem acao.
-// - Sem troca de WebView: SO login do YT Music (Google -> music.youtube.com).
-//   Removido stage / youtubeAttempted / loadUrl(YOUTUBE_URL) que bugava.
-// - Frase antiga removida. Agora: "Faca login no VzTube usando a pagina do Google"
-//   (depois vai pra pagina explicativa propria, ai pode apagar essa linha).
-// Fluxo: 1) Google Sign-In direto  2) music.youtube.com -> pega cookies  3) salva e fecha.
-// 1 login vale para YouTube + YT Music, porque o cookie e do mesmo dominio .youtube.com.
-// Sem OAuth, sem "Autorizar YouTube".
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.components.auth
 
 import android.annotation.SuppressLint
@@ -78,8 +70,6 @@ private const val GOOGLE_SIGNIN_URL =
     "https://accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin?action_handle_signin%3Dtrue%26app%3Dm%26hl%3Dpt%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F%26feature%3D__FEATURE__%26noapp%3D1&hl=pt-BR&ltmpl=music&passive=true&service=youtube&uilel=3&flowName=GlifWebSignIn&flowEntry=ServiceLogin"
 
 private const val MUSIC_URL = "https://music.youtube.com/"
-// YOUTUBE_URL removido de proposito: nao troca mais de WebView.
-// So usa o login do YT Music. O cookie do Music ja vale pro YouTube.
 
 private const val DESKTOP_UA =
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -103,12 +93,6 @@ fun AuthGateSheet(
     }
 }
 
-/**
- * Icone vice-versa - SO SIMBOLO, SEM ACAO.
- * Significa: "conta do YouTube conectada ao VzTube".
- * NAO tem onClick, NAO troca WebView, NAO carrega outra URL.
- * Se um dia quiser acao, nao coloca aqui: cria botao separado.
- */
 @Composable
 fun ViceVersaIcon(
     modifier: Modifier = Modifier,
@@ -157,7 +141,7 @@ fun LoginWebViewContent(
     fun checkCookies(view: WebView, currentUrl: String?) {
         if (saved) return
         val url = currentUrl.orEmpty()
-        // Espera o redirect final cair no YouTube Music / YouTube (estilo SimpMusic).
+
         val onTargetDomain = url.startsWith("https://music.youtube.com") ||
             url.startsWith("https://www.youtube.com")
         if (!onTargetDomain) return
@@ -181,14 +165,12 @@ fun LoginWebViewContent(
     }
 
     Column(modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
-        // Barra superior:
-        // Esquerda: ArrowBackIos de verdade | Meio: titulo | Direita: logo VzTube + vice-versa (so simbolo) + YouTube retangular
+
         Row(
             Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Voltar: icone ArrowBackIos, NUNCA texto "<".
-            // Se voltar no WebView der pra voltar, volta na pagina. Senao fecha a tela.
+
             IconButton(onClick = {
                 val wv = webViewRef
                 if (wv != null && wv.canGoBack()) {
@@ -217,8 +199,7 @@ fun LoginWebViewContent(
                 modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
             )
             Spacer(Modifier.width(4.dp))
-            // Vice-versa: SO SIMBOLO, sem IconButton, sem onClick, sem troca de WebView.
-            // Box estatico, nao clica.
+
             Box(
                 modifier = Modifier.size(48.dp),
                 contentAlignment = Alignment.Center
@@ -244,8 +225,7 @@ fun LoginWebViewContent(
                 }) { Text("Desconectar", color = Color.White) }
             }
         } else {
-            // Frase nova. Frase antiga ("Faca login na pagina do Google, dentro do app. O VzTune nunca ve sua senha.") REMOVIDA.
-            // Quando a pagina explicativa propria existir, pode apagar esse Text inteiro.
+
             Text(
                 "Faca login no VzTube usando a pagina do Google",
                 color = Color.LightGray,
@@ -336,10 +316,7 @@ fun LoginWebViewContent(
 
 @Composable
 fun LoginExplainerSheet(onDismiss: () -> Unit) {
-    // TRAVA ANTI-LOOP: se a conta ja esta ligada, NAO abre o WebView de novo.
-    // Antes, qualquer tela que abrisse esse sheet com conta ja ligada caia no
-    // WebView do Google, que mostrava "voce ja esta conectado", e ao voltar a
-    // tela anterior pedia pra conectar de novo. Agora mostra isso e pronto.
+
     if (Auth.isLoggedIn) {
         AlertDialog(
             onDismissRequest = onDismiss,

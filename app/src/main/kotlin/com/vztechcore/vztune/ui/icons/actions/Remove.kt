@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Menos (-) Material - botao de diminuir velocidade na tela Shorts.
 val AppIcons.Remove: ImageVector
     get() = AppIcons.icon(
         name = "Remove",

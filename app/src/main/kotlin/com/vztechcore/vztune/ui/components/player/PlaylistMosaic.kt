@@ -20,7 +20,6 @@ import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.R
 
-/** 2x2 grid of thumbnails that fills its parent (size/clip are decided by the caller). */
 @Composable
 fun PlaylistMosaic(thumbnails: List<String>, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxSize()) {
@@ -39,8 +38,7 @@ private fun MosaicColumn(top: String?, bottom: String?, modifier: Modifier) {
 
 @Composable
 private fun MosaicCell(url: String?, modifier: Modifier) {
-    // Holder 1:1 por baixo de cada celula: enquanto a thumb do mosaico
-    // carrega/falha, aparece o holder no lugar do vazio.
+
     Box(
         modifier = modifier
             .fillMaxWidth()

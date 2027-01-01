@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Envelope. Usado em "Enviar e-mail" na descricao.
 val AppIcons.Mail: ImageVector
     get() = AppIcons.icon(
         name = "Mail",

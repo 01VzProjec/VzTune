@@ -1,11 +1,8 @@
-// Copyright (C) 2026 VzTechCore
-// AccountRepo v2 - SUBSTITUI o antigo. Singleton que as telas usam.
-// Sem Hilt, pra nao quebrar DI. Init em VzTuneApplication apos Auth.init.
-// Novos metodos:
-// - onEnterApp() -> chama em onResume da Main / onStart: se passou intervalo, sync.
-// - onEnterPage() -> mesma regra, pra canal / video / playlist.
-// - refreshManual() -> botao "Atualizar lista", ignora intervalo.
-// - createPlaylist / editPlaylist / etc -> delegam pro repositorio.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import com.vztechcore.vztune.ui.components.auth.SyncSettings
@@ -32,13 +29,12 @@ object AccountRepo {
         val app = context.applicationContext
         val repo = CookieAccountRepository(app, _account); impl = repo
         try { repo.restoreFromCache() } catch (_: Exception) { }
-        // Primeira entrada: syncIfNeeded respeita lastSync, nao busca a toa.
+
         scope.launch { runCatching { repo.syncIfNeeded() } }
     }
     fun isLiked(v: String?) = impl?.isLiked(v) ?: _account.value.isLiked(v)
     fun isSubscribed(c: String?) = impl?.isSubscribed(c) ?: _account.value.isSubscribed(c)
-    // Chama quando entrar no app (onResume) ou entrar numa pagina.
-    // A regra de 3 min mora dentro do syncIfNeeded, aqui nao tem timer.
+
     fun onEnterApp() { scope.launch { runCatching { impl?.syncIfNeeded() } } }
     fun onEnterPage() { scope.launch { runCatching { impl?.syncIfNeeded() } } }
     suspend fun sync(force: Boolean = false) = impl?.sync(force) ?: AccountResult.NeedsLogin

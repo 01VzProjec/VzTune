@@ -13,7 +13,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.vztechcore.vztune.R
 
-// Plus Jakarta Sans family — declared in res/font/font_jakarta.xml
 val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
@@ -22,9 +21,8 @@ val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
 )
 
-// Default Material 3 typography with Plus Jakarta Sans
 val VzTypography = Typography(
-    // Display
+
     displayLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Bold,
@@ -45,7 +43,6 @@ val VzTypography = Typography(
         lineHeight = 44.sp,
     ),
 
-    // Headline
     headlineLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.SemiBold,
@@ -65,7 +62,6 @@ val VzTypography = Typography(
         lineHeight = 32.sp,
     ),
 
-    // Title
     titleLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.SemiBold,
@@ -87,7 +83,6 @@ val VzTypography = Typography(
         letterSpacing = 0.1.sp,
     ),
 
-    // Body
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Normal,
@@ -110,7 +105,6 @@ val VzTypography = Typography(
         letterSpacing = 0.4.sp,
     ),
 
-    // Label
     labelLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Medium,

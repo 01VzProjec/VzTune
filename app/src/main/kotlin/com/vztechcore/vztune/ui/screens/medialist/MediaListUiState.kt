@@ -39,17 +39,14 @@ data class MediaListUiState(
     val manualOrder: List<String> = emptyList(),
     val isShuffling: Boolean = false,
     val isFavorite: Boolean = false,
-    // Playlist created by the user inside the app (stored on the device).
+
     val isLocal: Boolean = false,
     val isYouTubePlaylistOrigin: Boolean = false,
 ) {
     val showTabs: Boolean get() = !isAlbum
 
-    // Só playlist local não pode favoritar. Álbum e playlist do YouTube podem.
-    // Barra de cima fica: Lupa, Favoritar, 3 pontinhos.
     val showFavorite: Boolean get() = !isLocal
 
-    // Albums keep their official tracklist order without sorting controls.
     val isSortEnabled: Boolean get() = !isAlbum && selectedTab == MediaListTab.ALL
 
     val filteredTracks: List<Track>

@@ -27,10 +27,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 
 private const val ANIMATION_DURATION = 3200
 
-/**
- * VzTechCore loading animation: the condensed Vz logo drawing itself.
- * The logo only fills ~30% of the square canvas, so give it a generous size (e.g. 96-160.dp).
- */
 @Composable
 fun Loading(
     modifier: Modifier = Modifier
@@ -43,7 +39,6 @@ fun Loading(
         label = "Loading"
     )
 
-    // "V" letter animation
     val vProgress by transition.animateFloat(
         initialValue = 0f,
         targetValue = 0f,
@@ -62,7 +57,6 @@ fun Loading(
         label = "VProgress"
     )
 
-    // "Z" letter animation
     val zProgress by transition.animateFloat(
         initialValue = 0f,
         targetValue = 0f,
@@ -81,7 +75,6 @@ fun Loading(
         label = "ZProgress"
     )
 
-    // Original paths of the Vz identity (512x512 design space)
     val vPath = remember {
         Path().apply {
             moveTo(180f, 200f)
@@ -184,13 +177,6 @@ fun Loading(
     }
 }
 
-/**
- * Static version of the VzTechCore logo — no animation.
- * Used as a placeholder (e.g. an empty playlist without a cover).
- *
- * It draws the exact same V + Z as [Loading], so the brand stays consistent
- * between the loading screens and the empty cards.
- */
 @Composable
 fun LogoStatic(modifier: Modifier = Modifier) {
     val vPath = remember {

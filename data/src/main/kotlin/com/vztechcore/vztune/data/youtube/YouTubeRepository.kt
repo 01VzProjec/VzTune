@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.youtube
 
 import kotlinx.coroutines.flow.update
@@ -39,10 +44,6 @@ import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * The metadata a YouTube search match returns.
- * Used by YTMusicEnricher as a last-resort artist / duration / thumb resolver.
- */
 data class VideoMetadata(
     val videoId: String,
     val channelName: String,
@@ -51,7 +52,6 @@ data class VideoMetadata(
     val thumbnailUrl: String?,
 )
 
-/** Canal real do YouTube que postou um vídeo (via NewPipe, não via busca por nome). */
 data class YouTubeChannelInfo(
     val channelId: String,
     val channelName: String,
@@ -59,7 +59,6 @@ data class YouTubeChannelInfo(
     val channelUrl: String?,
 )
 
-/** Info técnica do stream de áudio resolvido pelo NewPipe (usada na tela TrackInfo). */
 data class AudioStreamInfo(
     val itag: String?,
     val mimeType: String?,
@@ -67,7 +66,7 @@ data class AudioStreamInfo(
 )
 
 @Singleton
-// V8 - log que nao se perde: qualquer ponto do Repo escreve, o return do Path2 le.
+
 object ChannelDebugLog { @Volatile var last: String = "" }
 
 class YouTubeRepository @Inject constructor(
@@ -77,15 +76,6 @@ class YouTubeRepository @Inject constructor(
         NewPipeInitializer.ensureInitialized(downloader)
     }
 
-    /**
-     * FIX 6: uma sessão de busca por (query + aba), não uma única sessão global.
-     * Antes, ALL e VIDEOS compartilhavam a mesma sessão: quando o prefetch de abas
-     * carregava VIDEOS depois de ALL, o "carregar mais" de ALL passava a paginar
-     * a busca de VIDEOS. Com uma sessão por searchId, cada aba pagina a sua própria
-     * busca, mesmo com o prefetch rodando em segundo plano.
-     * searchId vem do MusicRepository ("$query|ALL", "$query|VIDEOS", ...).
-     * buildVideoQueue() usa searchId = query (padrão), então não interfere nas abas.
-     */
     private data class VideoSearchSession(
         val extractor: SearchExtractor,
         var nextPage: Page?,
@@ -96,8 +86,6 @@ class YouTubeRepository @Inject constructor(
         var nextPage: Page?,
     )
 
-    // Sessao de paginacao dos videos do canal (UU): guarda o extractor + a proxima pagina.
-    // Sem guardar o extractor nao da pra chamar getPage() depois.
     private data class ChannelVideosSession(
         val extractor: PlaylistExtractor,
         var nextPage: Page?,
@@ -106,7 +94,6 @@ class YouTubeRepository @Inject constructor(
 
     private val channelVideoSessions = mutableMapOf<String, ChannelVideosSession>()
 
-    // PART 2+3 - InnerTube continuation tokens (separate from NewPipe Page)
     private val ytVideoContinuations = mutableMapOf<String, String?>()
     private val ytPlaylistContinuations = mutableMapOf<String, String?>()
     private val ytShortContinuations = mutableMapOf<String, String?>()
@@ -117,8 +104,6 @@ class YouTubeRepository @Inject constructor(
     private val playlistSearches = mutableMapOf<String, PlaylistSearchSession>()
     private val shortSearches = mutableMapOf<String, VideoSearchSession>()
 
-    // Sessao de paginacao do canal: guarda o extractor + a proxima pagina.
-    // Sem guardar o extractor nao da pra chamar getPage() depois.
     private fun parseChannelStreamItems(items: List<InfoItem>, channelName: String): List<Track> {
         return items.filterIsInstance<StreamInfoItem>().mapNotNull { stream ->
             val vid = extractVideoId(stream.url) ?: return@mapNotNull null
@@ -126,7 +111,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    // FIX18 - Tem mais videos no UU? Usado pra mostrar/esconder o botao Buscar mais.
     fun hasMoreChannelVideos(channelId: String): Boolean {
         if (ytChannelVideoContinuations[channelId] != null) return true
         if (ytChannelVideoContinuations.entries.any { (k, v) -> v != null && (k == channelId || channelId.contains(k) || k.contains(channelId)) }) return true
@@ -134,11 +118,8 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return channelVideoSessions.entries.any { (k, v) -> v.nextPage != null && (k == channelId || channelId.contains(k) || k.contains(channelId)) }
     }
 
-    // FIX18 - Buscar mais: proxima pagina do UU (mais ~100). Retorna vazio se acabou.
-    // FIX20 - Buscar mais videos: +500 por clique (5 paginas). Antes era 1 pagina (100).
     suspend fun loadMoreChannelVideos(channelId: String, pageSize: Int = 500): List<Track> = withContext(Dispatchers.IO) {
 
-        // PART 2+3 - InnerTube continuation first for loadMoreChannelVideos
         val ytCont = ytChannelVideoContinuations[channelId]
             ?: ytChannelVideoContinuations.entries.firstOrNull { (k, v) -> v != null && (channelId.contains(k) || k.contains(channelId)) }?.value
         if (ytCont != null) {
@@ -168,7 +149,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }.getOrDefault(emptyList())
     }
 
-    // FIX edit-6 - Shorts do canal ganha Buscar mais igual videos/playlists.
     fun hasMoreChannelShorts(channelId: String): Boolean {
         if (ytChannelShortsContinuations[channelId] != null) return true
         return ytChannelShortsContinuations.entries.any { (k, v) -> v != null && (k == channelId || channelId.contains(k) || k.contains(channelId)) }
@@ -201,7 +181,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         ytChannelShortsContinuations.clear()
     }
 
-    /** Canal do YouTube (não-artista do YT Music): vídeos que ele postou. */
     data class ChannelPage(
         val videos: List<Track>,
         val shorts: List<Track> = emptyList(),
@@ -215,7 +194,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val subscriberCount: String?,
         val hasMoreVideos: Boolean = false,
         val hasMorePlaylists: Boolean = false,
-        // Total de videos do canal (InnerTube), nome da aba de playlists (Playlists / Albuns / Albuns e Singles) e dados da aba Sobre.
+
         val videoCountText: String? = null,
         val playlistsLabel: String? = null,
         val about: ChannelAboutInfo? = null,
@@ -226,8 +205,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val items: List<SearchHit.VideoHit>,
         val hasMore: Boolean,
     )
-
-    // ================= SEARCH =================
 
     suspend fun autocompleteQueries(query: String): List<String> = withContext(Dispatchers.IO) {
         if (query.isBlank() || !NewPipeInitializer.ensureInitialized(downloader)) return@withContext emptyList()
@@ -241,7 +218,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         searchId: String = query,
     ): VideoPage = withContext(Dispatchers.IO) {
 
-        // PART 2+3 - InnerTube first for searchVideos
         if (!loadMore) {
             runCatching {
                 val json = InnerTubeYouTube.search(query)
@@ -297,7 +273,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         searchId: String = query,
     ): List<SearchHit.PlaylistHit> = withContext(Dispatchers.IO) {
 
-        // PART 2+3 - InnerTube first for searchPlaylists
         if (!loadMore) {
             runCatching {
                 val json = InnerTubeYouTube.search(query, "EgIQAw%3D%3D")
@@ -305,7 +280,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 val cont = YouTubeSearchParser.parseContinuation(json)
                 ytPlaylistContinuations[searchId] = cont
                 if (items.isNotEmpty() || cont != null) return@withContext items
-                // Fallback: busca sem filtro - as vezes o filtro de playlist volta 0 no YouTube
+
                 runCatching {
                     val json2 = InnerTubeYouTube.search(query)
                     val items2 = YouTubeSearchParser.parsePlaylists(json2).take(pageSize)
@@ -353,11 +328,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    
-    /**
-     * Busca canais do YouTube pelo nome (menu "Canais encontrados" / "Contas encontradas").
-     * InnerTube primeiro (filtro de canais), NewPipe como fallback. Devolve [Artist] com source = YOUTUBE.
-     */
     suspend fun searchChannels(query: String, pageSize: Int = 15): List<Artist> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         runCatching {
@@ -399,12 +369,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val hasMore: Boolean,
     )
 
-
-        // FIX9_SEARCHSHORTS_DONE - Shorts definitivo (FIX8 + All)
-    // FIX8_SHORTS - Shorts definitivo: 3 tentativas + parser que nao joga tudo fora.
-    // Antes: filtro "shorts" falhava e o parser so aceitava /shorts/, entao busca generica voltava vazia.
-    // Agora: 1) filtro shorts, 2) busca normal, 3) busca "query shorts". Parser aceita /shorts/ e, como fallback, watch curto (<=65s).
-
     suspend fun searchShorts(
         query: String,
         loadMore: Boolean,
@@ -412,7 +376,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         searchId: String = query,
     ): ShortPage = withContext(Dispatchers.IO) {
 
-        // PART 2+3 - InnerTube first for searchShorts
         if (!loadMore) {
             runCatching {
                 val json = InnerTubeYouTube.search(query)
@@ -450,7 +413,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 ShortPage(emptyList(), false)
             }
         }
-        // Tentativa 1: filtro shorts oficial
+
         val attempt1 = runCatching {
             val extractor = ServiceList.YouTube.getSearchExtractor(query, listOf("shorts"), null)
             extractor.fetchPage()
@@ -462,7 +425,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             null
         }.getOrNull()
         if (attempt1 != null) return@withContext attempt1
-        // Tentativa 2: busca normal, filtra so /shorts/
+
         val attempt2 = runCatching {
             val extractor = ServiceList.YouTube.getSearchExtractor(query)
             extractor.fetchPage()
@@ -474,7 +437,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             null
         }.getOrNull()
         if (attempt2 != null) return@withContext attempt2
-        // Tentativa 3: busca "query shorts" + parser frouxo (watch curto conta como Shorts)
+
         return@withContext runCatching {
             val extractor = ServiceList.YouTube.getSearchExtractor("$query shorts")
             extractor.fetchPage()
@@ -489,13 +452,8 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    // FIX9_ALL - Quando a busca ja veio filtrada pra Shorts, TODO item E Shorts.
-    // Nao filtra por /shorts/ nem por duracao: o NewPipe devolve Shorts com URL watch?v=
-    // mesmo filtrado, e o FIX8 jogava tudo fora por causa disso.
-    // NewPipe oficial: StreamInfoItem.isShortFormContent() e o sinal que o app NewPipe usa pra dizer que e Short.
-    // Antes: pegava TUDO (video normal junto). Agora: se o NewPipe marcou como Short, aceita; senao, cai pros outros parsers.
     private fun parseShortItemsAll(items: List<InfoItem>): List<SearchHit.ShortHit> {
-        // Dedup por videoId + mantem ordem do YouTube (nao reordena, igual NewPipe)
+
         val seen = mutableSetOf<String>()
         return items.filterIsInstance<StreamInfoItem>().mapNotNull { stream ->
             val rawUrl = stream.url ?: return@mapNotNull null
@@ -535,7 +493,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
     private fun parseShortItemsLoose(items: List<InfoItem>): List<SearchHit.ShortHit> {
         return items.filterIsInstance<StreamInfoItem>().mapNotNull { stream ->
             val rawUrl = stream.url ?: return@mapNotNull null
-            // Sinal oficial NewPipe primeiro, depois URL /shorts/, depois duracao curta 1..65s (fallback)
+
             val isShortForm = runCatching { stream.isShortFormContent }.getOrDefault(false)
             val isShortsUrl = rawUrl.contains("/shorts/")
             val isShortDuration = stream.duration in 1..65
@@ -554,25 +512,8 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    // Compat: nome antigo usado em outros lugares aponta para o parser estrito.
     private fun parseShortItems(items: List<InfoItem>): List<SearchHit.ShortHit> = parseShortItemsStrict(items)
 
-    // ================= SMART VIDEO MATCH (for artist fallback) =================
-
-    /**
-     * Finds the best YouTube video match for the given title/artist hints
-     * and returns the full metadata (channel, duration, thumbnail).
-     *
-     * Scoring:
-     *   +1000 if the videoId matches exactly (strongest signal)
-     *   +200  if the thumbnail URL matches exactly
-     *   +100  if the title matches case-insensitively
-     *   +50   if the uploader contains the artist hint
-     *   +30   if the duration is within 5s of durationHint
-     *   +10   if the duration is within 15s of durationHint
-     *
-     * Returns null if no candidate reaches MIN_SCORE (60).
-     */
     suspend fun findVideoMetadata(
         videoId: String?,
         title: String,
@@ -583,14 +524,12 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
         if (title.isBlank()) return@withContext null
 
-        // 1) Try exact videoId lookup first — most accurate.
         if (!videoId.isNullOrBlank()) {
             runCatching {
                 extractMetadataForId(videoId)
             }.getOrNull()?.let { return@withContext it }
         }
 
-        // 2) Search + score.
         val query = buildString {
             append(title)
             if (!artistHint.isNullOrBlank()) {
@@ -651,16 +590,11 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    /** Public metadata lookup for a single YouTube video or Short by ID. */
     suspend fun getVideoMetadataById(videoId: String): VideoMetadata? = withContext(Dispatchers.IO) {
         if (videoId.isBlank() || !NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
         extractMetadataForId(videoId)
     }
 
-    /**
-     * Direct lookup by videoId via getStreamExtractor — no scoring needed.
-     * Falls back to null on any error (removed video, private, etc).
-     */
     private fun extractMetadataForId(videoId: String): VideoMetadata? {
         return runCatching {
             val extractor = ServiceList.YouTube.getStreamExtractor(
@@ -688,12 +622,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return s
     }
 
-    // ================= FIX AUDIO ORIGINAL PT-BR =================
-    // JazzGhost, Athos e outros canais BR tem 2 faixas: original PT e dublada EN.
-    // Antes: escolhia pelo maior bitrate, e a dublagem EN vencia.
-    // Agora: score por lingua e original, bitrate so desempatar.
-    // Score: ORIGINAL +100, portugues +80, id pt +60, default +20, id 0 +20, id .4 +10
-    // Penalidade: english/ingles -80, id en -60, dub sem original -40
     private fun scoreInnerTubeAudioFormat(track: org.json.JSONObject?): Int {
         if (track == null) return 0
         val id = track.optString("id").orEmpty().lowercase()
@@ -725,8 +653,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return v
     }
 
-    // ================= STREAM RESOLUTION =================
-
     suspend fun getStreamUrl(
         videoId: String,
         titleHint: String? = null,
@@ -740,12 +666,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return null
     }
 
-    /**
-     * Resolves a stream URL strictly for [videoId] without ever swapping track identity.
-     * Attempt 1: InnerTube WEB (audio-preferred).
-     * Attempt 2: NewPipe www then music (audio-preferred, same ID).
-     * Attempt 3: InnerTube WEB_EMBEDDED / VISIONOS, HLS, or progressive video (same ID).
-     */
     suspend fun getStreamUrlForAttempt(
         videoId: String,
         attempt: Int,
@@ -846,13 +766,8 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return null
     }
 
-    /**
-     * Retorna info técnica (itag / mime / bitrate) do melhor stream de áudio.
-     * Usado pela tela TrackInfo pra exibir detalhes técnicos.
-     */
     suspend fun getAudioStreamInfo(videoId: String): AudioStreamInfo? = withContext(Dispatchers.IO) {
 
-        // PART 5 - InnerTube first for getAudioStreamInfo
         runCatching {
             val playerJson5 = InnerTubeYouTube.player(videoId)
             val streaming5 = playerJson5.optJSONObject("streamingData")
@@ -945,9 +860,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         throw Exception("No streams available for $url")
     }
 
-
-    // ================= FALLBACK THUMBNAIL =================
-
     suspend fun findVideoThumbnail(
         videoId: String,
         title: String,
@@ -994,8 +906,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    // ================= PARSERS =================
-
     private fun parseVideoItems(items: List<InfoItem>): List<SearchHit.VideoHit> {
         return items.filterIsInstance<StreamInfoItem>().mapNotNull { stream ->
             val videoId = extractVideoId(stream.url) ?: return@mapNotNull null
@@ -1012,7 +922,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
             )
         }
     }
-
 
     private fun parsePlaylistItems(items: List<InfoItem>): List<SearchHit.PlaylistHit> {
         return items.filterIsInstance<PlaylistInfoItem>().mapNotNull { playlist ->
@@ -1050,14 +959,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
         null
     }
 
-    /**
-     * Resolve o CANAL que postou o vídeo pelo videoId, via StreamExtractor do NewPipe.
-     * Nunca busca por nome: uploaderUrl é a fonte da verdade (UC... ou @handle).
-     * Retorna null quando o NewPipe não expõe o canal -> o chamador deve ESCONDER
-     * "Ir para o canal", nunca cair pra busca por nome no YT Music.
-     */
-    // FIX8_CHANNEL_VIDEO - Canal real do video via NewPipe, 3 URLs. Sem busca por nome, sem YT Music.
-    // VZTUNE_PATCH_002_VIDEO_AVATAR
     private val avatarVideos = android.util.LruCache<String, String>(400)
     private val avatarChannels = android.util.LruCache<String, String>(200)
     private val avatarMisses = android.util.LruCache<String, Long>(200)
@@ -1114,11 +1015,10 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
 
     suspend fun getChannelForVideo(videoId: String): YouTubeChannelInfo? = withContext(Dispatchers.IO) {
 
-
         if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
         val cleanId = videoId.trim().substringAfter("v=").substringAfter("/shorts/").substringBefore("?").substringBefore("&").trim()
         if (cleanId.isBlank()) return@withContext null
-        // PART 2+3 - InnerTube first for getChannelForVideo
+
         runCatching {
             val player = InnerTubeYouTube.player(cleanId)
             val details = player.optJSONObject("videoDetails")
@@ -1160,17 +1060,12 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
         null
     }
 
-
-    // FIX8_CHANNEL_PLAYLIST - Dono real da playlist. Distingue video de musica.
-    // PL/UU/UC = playlist de video -> NewPipe. OLAK/RD/RDAMVM = radio/mix do YT Music -> nao tem dono de canal, retorna null.
-    // VL = prefixo do YT Music, tira. UU = playlist de uploads -> UC direto, sem precisar de extractor.
     suspend fun getChannelForPlaylist(playlistId: String): YouTubeChannelInfo? = withContext(Dispatchers.IO) {
-
 
         if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
         var rawId = playlistId.trim().removePrefix("YT:").removePrefix("VL").trim()
         if (rawId.isBlank()) return@withContext null
-        // PART 2+3 - InnerTube first for getChannelForPlaylist (UC/UU only)
+
         runCatching {
             val ucFromUu = if (rawId.startsWith("UU") && rawId.length >= 24) "UC" + rawId.drop(2) else null
             val ucDirect = if (rawId.startsWith("UC") && rawId.length >= 24) rawId else ucFromUu
@@ -1187,11 +1082,11 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
                 }
             }
         }.onFailure { Log.w(TAG, "InnerTube getChannelForPlaylist failed: ${it.message}") }
-        // Radio / mix nao tem dono de canal
+
         if (rawId.startsWith("OLAK") || rawId.startsWith("RD") || rawId.startsWith("RDAMVM") || rawId.startsWith("RDEM")) {
             return@withContext null
         }
-        // UU... = uploads do canal -> UC... direto
+
         if (rawId.startsWith("UU") && rawId.length >= 24) {
             val uc = "UC" + rawId.drop(2)
             val header = runCatching {
@@ -1207,11 +1102,11 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
             if (header != null && header.channelName.isNotBlank()) return@withContext header
             return@withContext YouTubeChannelInfo(uc, "", null, "https://www.youtube.com/channel/$uc")
         }
-        // UC direto = ja e o canal
+
         if (rawId.startsWith("UC") && rawId.length >= 24) {
             return@withContext YouTubeChannelInfo(rawId, "", null, "https://www.youtube.com/channel/$rawId")
         }
-        // Playlist de video normal: PlaylistExtractor -> uploaderUrl -> UC
+
         return@withContext runCatching {
             val extractor = ServiceList.YouTube.getPlaylistExtractor("https://www.youtube.com/playlist?list=$rawId")
             extractor.fetchPage()
@@ -1228,11 +1123,10 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
         }.getOrNull()
     }
 
-
     private fun extractChannelId(uploaderUrl: String): String? {
         val ucRegex = Regex("UC[\\w-]{22}")
         ucRegex.find(uploaderUrl)?.let { return it.value }
-        // @handle, /c/, /user/: ChannelExtractor resolve o id real.
+
         return runCatching {
             val extractor = ServiceList.YouTube.getChannelExtractor(uploaderUrl)
             extractor.fetchPage()
@@ -1240,21 +1134,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
         }.getOrNull()
     }
 
-    /**
-     * FIX 6 HOTFIX: vídeos do CANAL REAL, pelo UC... dele.
-     *
-     * Por que NÃO ChannelExtractor.initialPage: na NewPipeExtractor v0.26.5 o
-     * ChannelExtractor NÃO estende ListExtractor<InfoItem> — não tem initialPage/getPage.
-     * Foi exatamente isso que quebrou o build (linha 596). Ele só expõe
-     * cabeçalho (nome, avatar, inscritos), que continua sendo usado aqui.
-     *
-     * Os vídeos vêm da playlist "Uploads" do canal: todo canal do YouTube tem
-     * uma playlist de sistema com id UU + resto do UC... (ex.: UCabc -> UUabc).
-     * PlaylistExtractor SIM estende ListExtractor<InfoItem> — mesma API do SearchExtractor
-     * que este arquivo já usa (initialPage/getPage) — então lista os vídeos do
-     * canal pelo ID, nunca por nome. O comportamento é o mesmo do FIX 6,
-     * só muda a fonte da lista.
-     */
     private data class ChannelHeader(
         val name: String,
         val avatar: String?,
@@ -1263,10 +1142,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
         val subs: String?,
     )
 
-    // FIX8_BROWSE_CHANNEL - Canal grande abre mesmo se UU vier vazio. Aceita UC, @handle e URL.
-    // Antes: se UU viesse vazio, retornava null e a tela mostrava erro. Agora: retorna cabecalho + tenta 3 fontes.
-        // FIX19 - So aceita conteudo do MESMO criador. Normaliza: minusculo, sem " - Topic", sem espacos extras.
-    // "TH" vs "TH - Topic" = mesmo criador. "th" vs "TH2" / "The ..." = criador diferente, descarta.
     private fun isSameCreator(owner: String?, channelName: String): Boolean {
         if (owner.isNullOrBlank() || channelName.isBlank()) return false
         fun norm(s: String): String {
@@ -1278,7 +1153,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
         return norm(owner) == norm(channelName)
     }
 
-    // FIX20 - Sessao de playlists do canal (/playlists). Igual a de videos: guarda extractor + nextPage pra Buscar mais nao recomecar.
     private data class ChannelPlaylistsSession(
         val extractor: SearchExtractor,
         var nextPage: Page?,
@@ -1300,7 +1174,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
     }
     suspend fun loadMoreChannelPlaylists(channelId: String, pageSize: Int = 500): List<Playlist> = withContext(Dispatchers.IO) {
 
-        // PART 2+3 - InnerTube continuation first for loadMoreChannelPlaylists
         val ytContPl = ytChannelPlaylistContinuations[channelId]
             ?: ytChannelPlaylistContinuations.entries.firstOrNull { (k, v) -> v != null && (channelId.contains(k) || k.contains(channelId)) }?.value
         if (ytContPl != null) {
@@ -1339,7 +1212,6 @@ channelAvatarUrl = runCatching { stream.uploaderAvatars?.lastOrNull()?.url }.get
     )
     suspend fun browseYouTubePlaylist(playlistId: String): YouTubePlaylistPage? = withContext(Dispatchers.IO) {
 
-        // PART 4 - InnerTube first for browseYouTubePlaylist
         runCatching {
             val raw4 = playlistId.trim().removePrefix("YT:").trim()
             val listId4 = if (raw4.startsWith("http")) {
@@ -1395,16 +1267,10 @@ suspend fun browseChannelVerifiedKind(channelId: String): VerifiedKind = resolve
 
 suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext(Dispatchers.IO) {
 
-
         if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext null
         val input = channelIdOrHandle.trim()
         if (input.isBlank()) return@withContext null
-                        // FIX CHANNEL COMPLETO - busca COMPLETA, nao so a 1a pagina.
-        // Antes: pegava 1 pagina (100 no UU, ~30 na aba) e guardava token pro loadMore. Se a tela nao chama loadMore, vinha incompleto.
-        // Agora: pagina UU + aba ate acabar ou bater o teto (1000 videos, 500 shorts, 200 playlists, 10 paginas cada).
-        // E SEMPRE busca a aba cheia, mesmo que a Home ja tenha 5 videos em destaque (destaque != lista completa).
-        // Fonte primaria pra videos/shorts e UU (ordem estavel, 100/pagina): UULF = videos, UUSH = shorts. Aba e fallback.
-        // Playlists nao tem UU, entao pagina a aba Playlists com continuation ate o fim.
+
         runCatching {
             val uc = Regex("UC[\\w-]{22}").find(input)?.value
             if (uc != null) {
@@ -1413,7 +1279,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                 rememberChannelVerification(uc, homeParsed.verifiedKind)
                 val channelName = homeParsed.channelName
                 var uulfCountText: String? = null
-                // ---- VIDEOS via UULF loop ----
+
                 var videos = mutableListOf<com.vztechcore.vztune.core.domain.music.Track>()
                 var videosCont: String? = null
                 runCatching {
@@ -1435,7 +1301,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                         pages++
                     }
                 }.onFailure { Log.w(TAG, "UULF loop failed: ${it.message}") }
-                // Se UULF deu 0, tenta UU (tudo) e depois aba Videos
+
                 if (videos.isEmpty()) {
                     runCatching {
                         var seenTokens = mutableSetOf<String>()
@@ -1479,7 +1345,7 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                         }.onFailure { Log.w(TAG, "Videos tab loop failed: ${it.message}") }
                     }
                 }
-                // ---- SHORTS via UUSH loop ----
+
                 var shorts = mutableListOf<com.vztechcore.vztune.core.domain.music.Track>()
                 var shortsCont: String? = null
                 runCatching {
@@ -1520,17 +1386,17 @@ suspend fun browseChannel(channelIdOrHandle: String): ChannelPage? = withContext
                                 shortsCont = next
                                 pages++
                             }
-                            // Shorts tab as vezes devolve videos longos no campo videos - junta se shorts ainda vazio
+
                             if (shorts.isEmpty() && parsed.videos.isNotEmpty()) shorts += parsed.videos
                         }.onFailure { Log.w(TAG, "Shorts tab loop failed: ${it.message}") }
                     }
                 }
-                // Se videos vieram de UU (tudo), tira os que sao shorts
+
                 if (shorts.isNotEmpty() && videos.isNotEmpty()) {
                     val shortIds = shorts.map { it.id }.toSet()
                     videos = videos.filter { it.id !in shortIds }.toMutableList()
                 }
-                // Preenche artista em branco com nome do canal (lockup nao traz autor)
+
 if (channelName.isNotBlank()) {
     val chAvatar = homeParsed.avatarUrl
     videos = videos.map { t ->
@@ -1544,7 +1410,7 @@ if (channelName.isNotBlank()) {
         v
     }.toMutableList()
 }
-                // ---- PLAYLISTS via aba Playlists loop (SEMPRE, mesmo que Home tenha destaque) ----
+
                 var playlists = mutableListOf<com.vztechcore.vztune.core.domain.music.Playlist>()
                 var playlistsCont: String? = null
                 val playlistsParams = YouTubeChannelParser.tabParams(homeJson, "playlists")
@@ -1568,7 +1434,7 @@ if (channelName.isNotBlank()) {
                         }
                     }.onFailure { Log.w(TAG, "Playlists tab loop failed: ${it.message}") }
                 }
-                // FIX PLAYLIST CANAL VAZIA - se aba Playlists voltou 0, usa Home + busca NewPipe antes de devolver vazio.
+
                 if (playlists.isEmpty()) {
                     if (homeParsed.playlists.isNotEmpty()) {
                         playlists += homeParsed.playlists
@@ -1599,14 +1465,13 @@ if (channelName.isNotBlank()) {
                         }
                     }.onFailure { Log.w(TAG, "Playlists NewPipe fallback failed: ${it.message}") }
                 }
-                // Guarda token restante pro loadMore (se bateu o teto, ainda tem mais)
+
                 ytChannelVideoContinuations[uc] = videosCont
-                // edit-6: guarda token de shorts tambem, senao Buscar mais de shorts nao aparece
+
                 ytChannelShortsContinuations[uc] = shortsCont
                 ytChannelShortsContinuations[input] = shortsCont
                 ytChannelVideoContinuations[input] = videosCont
-                // FIX PLAYLISTS V2 - param FIXO NewPipe, nao depende de tabParams da Home.
-                // tabParams pode vir null / errado e ai a aba nunca era nem buscada.
+
                 runCatching {
                     var jsonV2 = InnerTubeYouTube.browse(uc, "EgZwbGF5bGlzdHPyBgQKAkIA")
                     var parsedV2 = YouTubeChannelParser.parseChannelPage(jsonV2)
@@ -1631,7 +1496,7 @@ if (channelName.isNotBlank()) {
                     }
                     if (fixedCont != null) playlistsCont = fixedCont
                 }.onFailure { Log.w(TAG, "Playlists fixed-param failed: ${it.message}") }
-                // FIX PLAYLISTS V2 - Home scan: Home as vezes tem prateleira Playlists com lockup.
+
                 if (playlists.isEmpty()) {
                     runCatching {
                         val homeAll = YouTubeChannelParser.parseChannelPage(homeJson).playlists
@@ -1639,7 +1504,7 @@ if (channelName.isNotBlank()) {
                         playlists += homeAll.filter { it.id !in idsHome }.map { if (it.owner.isNullOrBlank() && channelName.isNotBlank()) it.copy(owner = channelName) else it }
                     }.onFailure { Log.w(TAG, "Playlists home scan failed: ${it.message}") }
                 }
-                // FIX PLAYLISTS V2 - busca InnerTube por playlists (usa nosso parser lockup, nao o NewPipe).
+
                 if (playlists.isEmpty() && channelName.isNotBlank()) {
                     runCatching {
                         val searchJson = InnerTubeYouTube.search(channelName, "EgIQAw%3D%3D")
@@ -1652,7 +1517,7 @@ if (channelName.isNotBlank()) {
                         playlists += filtered.filter { it.id !in idsSearch }
                     }.onFailure { Log.w(TAG, "Playlists InnerTube search failed: ${it.message}") }
                 }
-                // FIX PLAYLISTS V3 - whole-JSON, ignora aba selecionada. So roda se ainda ta vazio.
+
                 if (playlists.isEmpty()) {
                     runCatching {
                         val jsonV3 = InnerTubeYouTube.browse(uc, "EgZwbGF5bGlzdHPyBgQKAkIA")
@@ -1686,7 +1551,7 @@ if (channelName.isNotBlank()) {
                 }
                 ytChannelPlaylistContinuations[uc] = playlistsCont
                 ytChannelPlaylistContinuations[input] = playlistsCont
-                // FIX PLAYLISTS V5 Path1 - debug NO COMECO, mesmo se falhar mostra o erro.
+
                 var debugPlV5 = ""
                 if (playlists.isEmpty()) {
                     runCatching {
@@ -1697,7 +1562,7 @@ if (channelName.isNotBlank()) {
                         Log.w(TAG, "Playlists V5 Path1 $debugPlV5")
                     }.onFailure { debugPlV5 = "[DEBUG V5 Path1 browse falhou: ${it.message}]"; Log.w(TAG, "Playlists V5 Path1 failed: ${it.message}") }
                 }
-                // Canal de artista/oficial: sem playlists, a aba Lancamentos tem albuns/singles (a aba vira "Álbuns" / "Álbuns e Singles").
+
                 var playlistsLabel: String? = null
                 if (playlists.isEmpty()) {
                     runCatching {
@@ -1717,7 +1582,7 @@ if (channelName.isNotBlank()) {
                     playlists.addAll(fallback)
                     if (detail != null) debugPlV5 = listOf(debugPlV5, detail).filter { it.isNotBlank() }.joinToString(" ")
                 }
-                // Sobre: fotos, banners, tags e TOTAL de videos (header do canal; senao header da playlist de uploads).
+
                 val about = YouTubeChannelParser.parseAbout(homeJson)
                 if (videos.isNotEmpty() || shorts.isNotEmpty() || playlists.isNotEmpty() ||
                     homeJson.optJSONObject("metadata")?.optJSONObject("channelMetadataRenderer") != null) {
@@ -1740,10 +1605,10 @@ if (channelName.isNotBlank()) {
                         about = about,
                     )
                 }
-                // Tudo vazio via InnerTube: nao retorna, deixa o NewPipe abaixo tentar.
+
             }
         }.onFailure { Log.w(TAG, "InnerTube browseChannel failed, fallback NewPipe: ${it.message}") }
-        // Normaliza: UC..., @handle, youtube.com/channel/UC, youtube.com/@handle, youtube.com/c/nome
+
         val channelUrl = when {
             input.startsWith("https://") || input.startsWith("http://") -> input
             input.startsWith("@") -> "https://www.youtube.com/$input"
@@ -1762,7 +1627,7 @@ if (channelName.isNotBlank()) {
                 subs = runCatching { extractor.subscriberCount.takeIf { it > 0 }?.let { formatSubscribers(it) } }.getOrNull(),
             )
         }.getOrNull()
-        // Resolve UC real: do header via ChannelExtractor.id, ou do input se ja for UC, ou via uploaderUrl
+
         val resolvedUc = runCatching {
             val ex = ServiceList.YouTube.getChannelExtractor(channelUrl)
             ex.fetchPage()
@@ -1771,9 +1636,9 @@ if (channelName.isNotBlank()) {
         val channelName = header?.name.orEmpty()
         if (header == null && resolvedUc == null) return@withContext null
         val uc = resolvedUc ?: "UC"
-        // Videos: fonte 1 = UU, fonte 2 = /videos como playlist, fonte 3 = busca por nome do canal
+
         var videos: List<Track> = emptyList()
-        // FIX18 - Videos: de comeco 300 (paginando o UU, ~100 por pagina). Guarda sessao pra Buscar mais.
+
         if (uc.startsWith("UC") && uc.length >= 24) {
             videos = runCatching {
                 val uploadsId = "UU" + uc.drop(2)
@@ -1810,18 +1675,13 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 parseVideoItems(ex.initialPage.items).map { it.track }.filter { isSameCreator(it.artist, channelName) }.take(20)
             }.getOrDefault(emptyList())
         }
-        // Shorts do canal: tenta /shorts como playlist, se falhar busca Shorts pelo nome
+
         var shorts: List<Track> = emptyList()
-        // FIX18 - Shorts: so da aba /shorts (resolucao de Shorts) E com hashtag no titulo.
-        // FIX20 - Shorts fora do canal (UI sem aba Shorts). Nao busca /shorts aqui.
+
         shorts = emptyList()
-        // FIX20 - Fallback Shorts removido (canal sem Shorts).
-        // Playlists do canal: busca de playlists pelo nome do canal (ou @handle), paginada.
-        // Por que NAO PlaylistExtractor em /channel/UC/playlists: ele espera uma URL de playlist (?list=...),
-        // nao a aba de playlists do canal, entao sempre voltava vazio. A busca e a fonte de playlists
-        // que o NewPipe expoe aqui: devolve as playlists do canal (as principais). Sessao de verdade = Buscar mais funciona.
+
         var channelPlaylists: List<Playlist> = emptyList()
-        // FIX PLAYLISTS V2 - Path 2: tenta aba fixa InnerTube ANTES da busca NewPipe.
+
         if (uc.startsWith("UC") && uc.length >= 24 && channelName.isNotBlank()) {
             runCatching {
                 val tabJson = InnerTubeYouTube.browse(uc, "EgZwbGF5bGlzdHPyBgQKAkIA")
@@ -1837,7 +1697,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 }
             }.onFailure { Log.w(TAG, "Playlists Path2 fixed-param failed: ${it.message}") }
         }
-        // FIX PLAYLISTS V3 Path2 - whole-JSON, ignora aba selecionada.
+
         if (channelPlaylists.isEmpty() && uc.startsWith("UC") && uc.length >= 24 && channelName.isNotBlank()) {
             runCatching {
                 val tabJsonV3 = InnerTubeYouTube.browse(uc, "EgZwbGF5bGlzdHPyBgQKAkIA")
@@ -1870,7 +1730,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 collected.distinctBy { it.id }.take(500)
             }.getOrDefault(emptyList())
         }
-        // FIX PLAYLISTS V5 Path2 - debug NO COMECO, cobre quando cai no NewPipe.
+
         var debugPlV5Path2 = ""
         if (channelPlaylists.isEmpty() && uc.startsWith("UC") && uc.length >= 24 && channelName.isNotBlank()) {
             runCatching {
@@ -1898,8 +1758,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         )
     }
 
-
-    // FIX V7-COMPILE - helper fora do browseChannel, nao mexe nas chaves dele.
     private suspend fun fetchPlaylistsTabV7(uc: String, channelName: String): List<Playlist> {
         if (!uc.startsWith("UC") || uc.length < 24 || channelName.isBlank()) return emptyList()
         return runCatching {
@@ -1910,7 +1768,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }.getOrDefault(emptyList())
     }
 
-    // V8 - Playlists via ChannelTabExtractor do NewPipe (o que o app NewPipe usa).
     private suspend fun fetchPlaylistsViaChannelTab(channelUrl: String, channelName: String): Pair<List<Playlist>, String?> {
         return try {
             val channel = ServiceList.YouTube.getChannelExtractor(channelUrl)
@@ -1955,10 +1812,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return Regex("UC[\\w-]{22}").find(raw)?.value
     }
 
-    /** Carrega mais videos do canal: avanca ate 5 paginas da UU por chamada. Retorna SO os novos. */
-    /** Carrega mais playlists do canal: avanca ate 3 paginas por chamada. Retorna SO as novas. */
-    /** "hoje", "ha 1 dia", "ha 3 semanas", "ha 5 meses", "ha 2 anos" a partir do uploadDate do NewPipe. */
-    /** "agora", "há X min", "há X horas", "há 1 dia", "há X semanas", "há X meses", "há X anos". */
     fun formatPublished(uploadDate: DateWrapper?): String? {
         val odt = runCatching { uploadDate?.offsetDateTime() }.getOrNull() ?: return null
         val now = OffsetDateTime.now()
@@ -1977,10 +1830,9 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             else -> { val y = days / 365; if (y == 1L) "há 1 ano" else "há $y anos" }
         }
     }
-    /** Faixas de uma playlist do YouTube (PL..., UU..., OL...). Usado no menu da playlist do canal. */
+
     suspend fun getYouTubePlaylistTracks(playlistId: String): List<Track> = withContext(Dispatchers.IO) {
 
-        // PART 4 - InnerTube first for getYouTubePlaylistTracks
         runCatching {
             val raw4t = playlistId.trim().removePrefix("YT:").trim()
             val listId4t = if (raw4t.startsWith("http")) {
@@ -2069,11 +1921,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         list.distinctBy { it.id }.take(50)
     }
 
-    // ================= COMENTARIOS REAIS - NewPipe CommentsExtractor, SEM conta =================
-    // Mesmo sistema do app NewPipe (github.com/teamnewpipe/newpipe):
-    // ServiceList.YouTube.getCommentsExtractor("https://www.youtube.com/watch?v=ID") -> fetchPage() -> initialPage / getPage(next)
-    // CommentsInfoItem: name = texto, uploaderName, uploaderAvatars, textualUploadDate, likeCount, replyCount
-    // Nao precisa conta, nao precisa API key. Paginacao via Page guardada aqui por videoId.
     private val innerCommentPages = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val innerReplyPages = android.util.LruCache<String, String>(500)
     private val pipeReplyPages = android.util.LruCache<String, Page>(500)
@@ -2225,7 +2072,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
                 } else break
             }
             val more = session.inner != null || session.pipe != null
-            // Mantem no cache o restante da pagina recebida, sem baixar paginas a toa.
+
             YtReplyBatch(session.items.values.toList(), more)
         }
     }
@@ -2240,18 +2087,16 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val time = try { item.textualUploadDate.orEmpty().ifBlank { "" } } catch (_: Exception) { "" }
         val likes = try { item.likeCount.toLong().coerceAtLeast(0L) } catch (_: Exception) { 0L }
         val replies = try { item.replyCount.coerceAtLeast(0) } catch (_: Exception) { 0 }
-        // FIX crash Key already used: item.url de comentario E A URL DO VIDEO, igual pra todos.
-        // Id tem que ser unico por comentario: videoId + indice + hash do conteudo.
+
         val contentHash = (handle + "|" + text + "|" + time).hashCode()
         val id = item.commentId?.takeIf { it.isNotBlank() } ?: "${videoId}_c${index}_${contentHash}"
         val replyPage = runCatching { item.replies }.getOrNull()
         if (replyPage != null) pipeReplyPages.put("$videoId:$id", replyPage)
-    
+
         return YtComment(id = id, avatarUrl = avatar, handle = handle, text = text, timeLabel = time, likeCount = likes, replyCount = replies,
             channelId = commentAuthorId(item.uploaderUrl), hasReplies = replyPage != null || replies > 0)
     }
 
-    // VzTune Patch 004
     private fun exactCommentHeaderTotal(json: JSONObject): Int? {
         val number = Regex("""(?i)^([0-9]+|[0-9]{1,3}(?:[., ][0-9]{3})+)(?:\s+(?:coment[aá]rios?|comments?))?$""")
         for (header in commentObjects(json, "commentsHeaderRenderer")) {
@@ -2362,11 +2207,9 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
             YtCommentsPage(emptyList(), true, error = "Não deu para carregar mais comentários.")
         }
     }
-    // ================= SHORTS (tela cheia) =================
-    /** Stream de video pra tela Shorts. [audioUrl] != null = video-only que precisa merge com audio. */
+
     data class ShortVideoStream(val url: String, val qualityLabel: String, val height: Int, val audioUrl: String? = null)
 
-    /** Tudo que a tela Shorts precisa de um video: streams + detalhes. */
     data class ShortPlaybackInfo(
         val streams: List<ShortVideoStream>,
         val viewCount: Long? = null,
@@ -2379,7 +2222,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val commentCount: Long? = null,
     )
 
-    /** Comentario real do YouTube via NewPipe CommentsExtractor, SEM conta. Igual app NewPipe. */
     data class YtComment(
         val id: String,
         val avatarUrl: String?,
@@ -2393,7 +2235,7 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         val hasReplies: Boolean = replyCount > 0,
         val replies: List<YtComment> = emptyList(),
     )
-    /** Pagina de comentarios: nextPage e opaco (Page do NewPipe serializado como string nao da, entao guardamos sessao no repo). */
+
     data class YtCommentsPage(
         val comments: List<YtComment>,
         val hasMore: Boolean,
@@ -2404,7 +2246,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
 
     private val shortMonths = listOf("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez")
 
-    /** Escolhe o audio ORIGINAL / pt-BR (evita a dublagem em ingles que o YouTube empurra). */
     private fun pickBestAudio(np: org.schabi.newpipe.extractor.stream.StreamExtractor?): String? = runCatching {
         val list = np?.audioStreams?.filter { !it.content.isNullOrBlank() } ?: return@runCatching null
         if (list.isEmpty()) return@runCatching null
@@ -2414,7 +2255,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         list.sortedWith(compareByDescending<AudioStream> { score(it) }.thenByDescending { it.averageBitrate }).first().content
     }.getOrNull()
 
-    /** Audio do InnerTube: prefere pt / faixa original / default, nunca a dublagem inglesa por bitrate. */
     private fun pickInnerTubeAudio(adaptive: JSONArray?): String? {
         if (adaptive == null) return null
         var best: String? = null
@@ -2432,7 +2272,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return best
     }
 
-    /** Streams so do InnerTube (rapido, 1 request) - usado pra tocar na hora. */
     private fun buildInnerTubeStreams(player: JSONObject, npAudio: String?): List<ShortVideoStream> {
         val out = mutableListOf<ShortVideoStream>()
         val streaming = player.optJSONObject("streamingData") ?: return out
@@ -2462,13 +2301,11 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return out.sortedByDescending { it.height }
     }
 
-    /** Fast-path: so InnerTube, sem NewPipe. Toca quase instantaneo igual o YouTube. */
     suspend fun getShortStreamsFast(videoId: String): List<ShortVideoStream> = withContext(Dispatchers.IO) {
-        // 1) InnerTube rapido (1 request) - quando funciona, toca na hora.
+
         val fromIt = runCatching { buildInnerTubeStreams(InnerTubeYouTube.player(videoId), null) }.getOrDefault(emptyList())
         if (fromIt.isNotEmpty()) return@withContext fromIt
-        // 2) Fallback NewPipe - mesmo sistema do app NewPipe, SEM conta.
-        // Sem isso, quando InnerTube volta 403 / sem formats, o Short ficava preto e Tentar de novo repetia o mesmo vazio.
+
         if (!NewPipeInitializer.ensureInitialized(downloader)) return@withContext emptyList()
         return@withContext runCatching {
             val ex = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
@@ -2552,7 +2389,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         }
     }
 
-    /** Descricao HTML do NewPipe -> texto limpo igual YouTube: <br> vira linha, link vira a URL, hashtag mantida. */
     private fun htmlDescriptionToText(html: String): String {
         var s = html
         s = s.replace(Regex("(?i)<br\\s*/?>"), "\n")
@@ -2564,7 +2400,6 @@ Track(id = vid, title = stream.name ?: "Untitled", artist = channelName, duratio
         return s.replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
-    /** Completo (streams + detalhes). Usado no prefetch dos vizinhos. */
     suspend fun getShortPlaybackInfo(videoId: String): ShortPlaybackInfo? = withContext(Dispatchers.IO) {
         val primary = runCatching { InnerTubeYouTube.player(videoId) }.getOrElse {
             if (it is kotlinx.coroutines.CancellationException) throw it

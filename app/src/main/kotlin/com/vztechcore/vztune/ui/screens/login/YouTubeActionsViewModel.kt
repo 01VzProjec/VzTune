@@ -1,7 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// Small ViewModel any screen can inject to run an authenticated
-// action (like / subscribe / comment / playlist) without copying
-// coroutine + error handling into every screen.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.screens.login
 
 import androidx.lifecycle.ViewModel

@@ -45,18 +45,6 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 
-/**
- * VzDescription - componente compartilhado de descricao.
- * Usa o MESMO sistema do canal (LinkifiedText):
- *  URL = azul marinho 0xFF2F6BFF, sheet Copiar / Abrir no navegador
- *  E-mail = azul claro 0xFF5AB0FF, clica -> sheet Enviar e-mail / Copiar e-mail (Enviar e-mail e o principal)
- *  @nick = azul claro, clica -> copia
- *  Telefone / WhatsApp = verde 0xFF3DDC84, clica -> sheet Salvar número (adivinha o pais, 00 + picker) / Abrir no WhatsApp / Copiar
- *  #hashtag = azul claro, so cor
- *
- * Usa em: Descricao de Shorts, Videos, Musicas, Canais, Artistas, etc.
- * Nao duplica regex / cor / sheet em cada tela.
- */
 @Composable
 fun DescriptionText(
     text: String,
@@ -76,7 +64,6 @@ fun DescriptionText(
     )
 }
 
-/** Uma linha de stat da descricao: valor em cima, label embaixo. */
 @Composable
 fun DescStat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -86,11 +73,6 @@ fun DescStat(value: String, label: String) {
     }
 }
 
-/**
- * BottomSheet de descricao reutilizavel.
- * Shorts usa com showDescription=true inicial. Videos / Musicas / Canais usam do mesmo jeito,
- * so mudando titulo, stats e descricao. Fecha com X ou arrastando.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DescriptionSheet(

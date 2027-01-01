@@ -18,11 +18,11 @@ data class ArtistListUiState(
     val playlists: List<Playlist> = emptyList(),
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
-    // Token of the next page; null means everything was loaded.
+
     val continuation: String? = null,
     val errorMessage: String? = null,
 ) {
-    /** Screen title in Portuguese, by kind. */
+
     val title: String
         get() = when (kind) {
             ArtistListKind.SONGS -> "Músicas"

@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Person
 
-/** Separa o campo owner ("Artista A, Artista B") em nomes individuais. */
 fun parseMediaListArtists(owner: String): List<String> {
     if (owner.isBlank()) return emptyList()
     return owner.split(",", ";")
@@ -39,10 +38,6 @@ fun parseMediaListArtists(owner: String): List<String> {
         .distinct()
 }
 
-/**
- * Picker de artista do cabecalho da playlist/album quando ha mais de um artista.
- * Mostra os nomes; o clique escolhe um e chama onPick.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaListArtistPickerSheet(

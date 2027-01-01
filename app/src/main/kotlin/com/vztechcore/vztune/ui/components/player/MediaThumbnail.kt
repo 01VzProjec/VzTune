@@ -71,9 +71,6 @@ fun MediaThumbnail(
         else -> modifier.size(size)
     }
 
-    // Holder por baixo da thumb: 1:1 (holder.png) p/ faixas e playlists,
-    // 16:9 (holder_video.png) p/ videos. Aparece enquanto a thumb carrega,
-    // falha ou ainda nao existe - no lugar do cinza.
     val holderRes = if (shape == ThumbnailShape.WIDE) R.drawable.holder_video else R.drawable.holder
 
     Box(

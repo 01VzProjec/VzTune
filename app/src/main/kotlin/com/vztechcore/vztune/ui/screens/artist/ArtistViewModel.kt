@@ -2,7 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-// Loads artist data, builds the shuffle queue, and observes saved track memberships.
+
 package com.vztechcore.vztune.ui.screens.artist
 
 import com.vztechcore.vztune.core.domain.music.VerifiedKind
@@ -77,21 +77,12 @@ initialTab = route.initialTab,
                 _uiState.update { it.copy(isFollowing = following) }
             }
         }
-        // ACCOUNT - Check de 1 canal, fura os 5 minutos. Nao puxa lista toda.
-        // Se o canal for UC... checa inscricao real no YouTube. Se nao for UC,
-        // o repositorio retorna null e mantem o cache.
+
         if (route.isYouTubeChannel) viewModelScope.launch {
             runCatching { AccountRepo.checkChannel(route.id) }
         }
     }
 
-    // FIX8_ARTIST - Se UC tem canal real, o canal e a verdade. Se YT Music devolver nome totalmente diferente, ignora YT Music.
-    // Antes: se YT Music devolvesse qualquer artista nao-vazio (ex: Moldrin para JazzGhost), mostrava o errado e nunca tentava o canal.
-    // FIX14 REBUILD - Regra: tem faixa de musica = ARTISTA (so InnerTube). Sem musica = CANAL (NewPipe).
-    // Antes: juntava os dois mundos e o artista caia como canal. Agora nao mistura mais.
-        // FIX19 - Separacao total: quem veio do YouTube fica no YouTube, quem veio do YT Music fica no YT Music.
-    // Antes: carregava os dois mundos e se o YT Music tivesse QUALQUER faixa (mesmo de outro artista com nome parecido, ex: musica "TH" dentro do video do canal "th") mostrava o YT Music e descartava o canal. O YT Music tinha preferencia.
-    // Agora: route.isYouTubeChannel == true -> SO NewPipe browseChannel, sem InnerTube. false -> SO InnerTube browseArtist, sem NewPipe. Sem fallback pro outro mundo.
     private fun loadContent() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -111,10 +102,10 @@ initialTab = route.initialTab,
                             topSongs = emptyList(), songsMore = null,
                             albums = emptyList(), albumsMore = null,
                             singles = emptyList(), singlesMore = null,
-                            videos = channel.videos.take(200), videosMore = null, // edit-5: so 200 de primeira
+                            videos = channel.videos.take(200), videosMore = null,
                             featured = emptyList(), featuredMore = null, relatedArtists = emptyList(),
-                            shorts = channel.shorts.take(100), // edit-5: so 100 shorts
-                            channelPlaylists = channel.playlists.take(100), // edit-5: so 100 playlists
+                            shorts = channel.shorts.take(100),
+                            channelPlaylists = channel.playlists.take(100),
                             bannerUrl = channel.bannerUrl ?: it.bannerUrl,
                             videoCountText = channel.videoCountText,
                             playlistsLabel = channel.playlistsLabel,
@@ -130,7 +121,7 @@ initialTab = route.initialTab,
                 _uiState.update { it.copy(isLoading = false, errorMessage = "Não foi possível carregar este canal.") }
                 return@launch
             }
-            // YT Music: SO InnerTube, nunca NewPipe
+
             val music = runCatching { ytMusicRepository.browseArtist(route.id) }.getOrNull()
             if (music != null) _uiState.update { it.copy(verifiedKind = it.verifiedKind.mergeVerification(music.verifiedKind)) }
             if (music != null && (music.topSongs.isNotEmpty() || music.albums.isNotEmpty() || music.singles.isNotEmpty() || music.videos.isNotEmpty())) {
@@ -151,7 +142,7 @@ initialTab = route.initialTab,
                         shorts = emptyList(), channelPlaylists = emptyList(), bannerUrl = null, isYouTubeChannel = false,
                     )
                 }
-                // Only join a public channel when its stable ID exactly matches the artist ID.
+
                 if (Regex("UC[A-Za-z0-9_-]{22}").matches(route.id)) {
                     val channel = musicRepository.browseChannel(route.id)
                     if (channel != null) _uiState.update {
@@ -164,14 +155,12 @@ initialTab = route.initialTab,
         }
     }
 
-/** Tocar tudo: toca todas as musicas do artista em ordem (nao embaralhado). */
     fun onPlayAllClick() {
         val songs = _uiState.value.topSongs
         if (songs.isEmpty()) return
         playerController.playQueue(songs, 0)
     }
 
-    // Play the artist catalog in shuffled order; do not append recommendations.
     fun onRandomClick() {
         val state = _uiState.value
         val pool = if (state.isYouTubeChannel) state.topSongs.ifEmpty { state.videos }
@@ -187,7 +176,6 @@ initialTab = route.initialTab,
         }
     }
 
-    // Perfis com o MESMO nome no outro mundo: canal do YouTube -> artistas do YT Music; artista -> canais do YouTube.
     private fun loadFoundProfiles() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingFoundProfiles = true) }
@@ -212,7 +200,6 @@ initialTab = route.initialTab,
         if (idx >= 0) playerController.playQueue(songs, idx) else playerController.playQueue(listOf(track), 0)
     }
 
-    // FIX18 - Buscar mais: busca proxima pagina do UU e soma na mesma lista. Mais recentes / Em alta ganham mais itens. Mais antigos se atualiza sozinho porque ele e a mesma lista invertida, sem botao proprio.
     fun loadMoreChannelVideos() {
         val state = _uiState.value
         if (state.isLoadingMoreChannelVideos) return
@@ -232,7 +219,6 @@ initialTab = route.initialTab,
         }
     }
 
-    // FIX20 - Buscar mais playlists: proxima pagina do /playlists, soma na mesma lista.
     fun loadMoreChannelPlaylists() {
         val state = _uiState.value
         if (state.isLoadingMoreChannelPlaylists) return
@@ -252,7 +238,6 @@ initialTab = route.initialTab,
         }
     }
 
-    // edit-6 - Buscar mais Shorts: proxima pagina, soma na mesma lista.
     fun loadMoreChannelShorts() {
         val state = _uiState.value
         if (state.isLoadingMoreChannelShorts) return
@@ -272,17 +257,15 @@ initialTab = route.initialTab,
         }
     }
 
-    // edit-6 - Inscreva-se no YouTube (local, gate de login feito na UI). FASE 2: chama InnerTube logado.
     fun onToggleYouTubeSubscribe() {
         _uiState.update { it.copy(isSubscribedYouTube = !it.isSubscribedYouTube) }
     }
 
-    // FIX ABA CANAL: aba atual no ViewModel, sobrevive a navegacao.
     fun onChannelTabSelected(tab: Int) {
         if (tab == _uiState.value.selectedChannelTab) return
         _uiState.update { it.copy(selectedChannelTab = tab) }
     }
-    // FIX SCROLL: salva posicao por aba, restaura ao voltar pra ela.
+
     fun onChannelScrollSaved(tab: Int, index: Int, offset: Int) {
         val cur = _uiState.value
         if (cur.channelScrollIndexByTab[tab] == index && cur.channelScrollOffsetByTab[tab] == offset) return
@@ -300,9 +283,8 @@ initialTab = route.initialTab,
         if (idx >= 0) playerController.playQueue(videos, idx) else playerController.playQueue(listOf(track), 0)
     }
 
-
         private suspend fun loadChannelPlaylistTracks(playlist: Playlist): List<Track> {
-        // FIX19 - Playlist do canal: YouTube -> NewPipe, YT Music -> InnerTube. Nunca cruza.
+
         if (playlist.source == Source.YOUTUBE) {
             return runCatching { musicRepository.getYouTubePlaylistTracks(playlist.id) }.getOrDefault(emptyList())
         }

@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Reuses the app icon and the library's platform assets, including the combined remote badge.
 package com.vztechcore.vztune.ui.components.badges
 
 import androidx.compose.foundation.Image
@@ -19,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.R
 
-/** Remote means the cache did not establish which surface owns the playlist. */
 internal enum class ArtistPlatform(val label: String) {
     VZTUBE("VzTube"), YOUTUBE("YouTube"), YT_MUSIC("YT Music"), REMOTE("YouTube / YT Music"),
 }

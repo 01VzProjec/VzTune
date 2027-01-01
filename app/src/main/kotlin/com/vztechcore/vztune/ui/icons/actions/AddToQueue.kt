@@ -8,11 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-/**
- * AddToQueue: seta DESCE. A faixa vai pro FINAL da fila, ou seja, desce pra baixo.
- * Nao confundir com PlayNext, que SOBE pro topo (proxima faixa).
- * Antes os dois desenhos estavam trocados na fonte (nao no uso).
- */
 val AppIcons.AddToQueue: ImageVector
     get() = AppIcons.icon(
         name = "AddToQueue",

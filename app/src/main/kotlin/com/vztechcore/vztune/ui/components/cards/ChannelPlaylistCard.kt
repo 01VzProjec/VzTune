@@ -88,9 +88,3 @@ fun ChannelPlaylistCard(playlist: Playlist, onClick: () -> Unit, onMoreClick: ()
         }
     }
 }
-
-/**
- * Card do Short (grade 9:16). SEM overlay "Tocando/Pausado" - o playback
- * agora mora na tela Shorts. Bolha de duração no canto SUPERIOR ESQUERDO
- * (quando a API informa a duração; a listagem de Shorts nem sempre traz).
- */

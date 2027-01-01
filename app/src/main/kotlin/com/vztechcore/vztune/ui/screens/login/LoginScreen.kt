@@ -1,6 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// Screens: login (WebView + manual cookies), account list, settings.
-// English code, Portuguese UI. Uses only Material3 + Coil, no new deps.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.screens.login
 
 import android.annotation.SuppressLint

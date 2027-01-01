@@ -10,7 +10,6 @@ import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.core.domain.music.Track
 
-/** Switches the bottom-bar tab, preserving each tab's saved state. */
 fun NavController.navigateToTab(tab: AppTab) {
     val route = when (tab) {
         AppTab.HOME -> Routes.Home
@@ -26,7 +25,6 @@ fun NavController.navigateToTab(tab: AppTab) {
     }
 }
 
-/** Albums and singles open the album screen (same MediaList screen with isAlbum = true). */
 fun NavController.openAlbum(album: Album) {
     navigate(
         Routes.MediaList(

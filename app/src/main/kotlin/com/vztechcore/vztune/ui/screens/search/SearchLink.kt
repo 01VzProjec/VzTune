@@ -96,7 +96,6 @@ fun parseSearchLink(input: String): SearchLink? {
     val queryParams = parseQueryParams(rawQuery)
     val segments = rawPath.split('/').filter { it.isNotEmpty() }
 
-    // Validate `v` strictly whenever present (case-insensitive key matching).
     val hasVideoParam = queryParams.containsKey("v")
     val videoParam = queryParams["v"]
     if (hasVideoParam && (videoParam == null || !VIDEO_ID_REGEX.matches(videoParam))) {
@@ -106,7 +105,7 @@ fun parseSearchLink(input: String): SearchLink? {
     val listId = queryParams["list"]?.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
 
     if (normalizedHost == "youtu.be") {
-        // Limitation: youtu.be/<id> URLs do not distinguish Shorts from standard videos.
+
         if (segments.size != 1) return null
         val id = segments[0]
         if (!VIDEO_ID_REGEX.matches(id)) return null

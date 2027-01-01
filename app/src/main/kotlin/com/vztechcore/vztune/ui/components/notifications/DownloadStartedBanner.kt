@@ -32,11 +32,6 @@ import kotlinx.coroutines.delay
 private val SubmenuSurfaceColor = Color(0xFF121829)
 private val ActionBlueColor = Color(0xFF60A5FA)
 
-/**
- * Mensagem flutuante exibida na tela sempre que uma faixa inicia o download.
- * Usa exatamente a mesma cor de fundo do [TrackOptionsSheet] (#121829),
- * thumbnail pequena à esquerda, texto "{nome da faixa} em download" e botão azul "Ver".
- */
 @Composable
 fun DownloadStartedBanner(
     track: Track?,

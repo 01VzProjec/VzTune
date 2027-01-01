@@ -217,7 +217,6 @@ internal fun PlaylistDetailsSheet(
 
 }
 
-
 @Composable
 private fun playlistFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White, unfocusedTextColor = Color.White,

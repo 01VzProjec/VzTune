@@ -41,11 +41,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Central download manager for VzTune with a FIFO queue and up to [MAX_CONCURRENT_DOWNLOADS] (30)
- * simultaneous transfers. Automatically pauses transfers into cache (.tmp) when internet drops
- * and resumes them from the exact byte offset as soon as connectivity returns.
- */
 @Singleton
 class TrackDownloader @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -72,7 +67,6 @@ class TrackDownloader @Inject constructor(
     private val _downloads = MutableStateFlow<Map<String, TrackDownloadItem>>(emptyMap())
     val downloads: StateFlow<Map<String, TrackDownloadItem>> = _downloads.asStateFlow()
 
-    /** Emits a track whenever a new download starts so the UI can show a notification banner. */
     private val _startedEvent = MutableSharedFlow<Track>(extraBufferCapacity = 8)
     val startedEvent: SharedFlow<Track> = _startedEvent.asSharedFlow()
 
@@ -212,7 +206,6 @@ class TrackDownloader @Inject constructor(
         }
     }
 
-    /** Enqueues multiple tracks at once (e.g., an album or playlist), running up to 30 simultaneously. */
     fun downloadAll(tracks: List<Track>) {
         if (tracks.isEmpty()) return
         scope.launch {
@@ -270,7 +263,6 @@ class TrackDownloader @Inject constructor(
         val current = _downloads.value[key] ?: return
         if (current.status != DownloadStatus.DOWNLOADING && current.status != DownloadStatus.QUEUED) return
 
-        // Manual pause should not auto-resume until user presses resume
         networkPausedKeys.remove(key)
         updateItem(key) {
             it.copy(status = DownloadStatus.PAUSED, updatedAtMs = System.currentTimeMillis())
@@ -422,10 +414,6 @@ class TrackDownloader @Inject constructor(
         }
     }
 
-    /**
-     * Promotes queued items to [DownloadStatus.DOWNLOADING] until [MAX_CONCURRENT_DOWNLOADS] (30)
-     * workers are active simultaneously.
-     */
     private fun scheduleNext() {
         if (!isNetworkAvailable()) {
             pauseAllDueToNetworkLoss()
@@ -591,7 +579,7 @@ class TrackDownloader @Inject constructor(
             }
             throw ce
         } catch (ioe: IOException) {
-            // Network drop or socket interrupted: preserve .tmp cache and pause until connection returns
+
             Log.w(TAG, "Network interrupted for '${track.title}', keeping cache and pausing: ${ioe.message}")
             pauseSingleDueToNetwork(key)
         } catch (e: Exception) {

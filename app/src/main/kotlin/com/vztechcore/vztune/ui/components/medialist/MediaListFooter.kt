@@ -39,13 +39,6 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.core.domain.music.Album
 import com.vztechcore.vztune.ui.components.AppCredits
 
-/**
- * Footer of the playlist / album screen.
- *
- * It shows the description and, for albums, the "More from this artist" row.
- * Tapping an album in that row calls [onAlbumClick]. The navigation host is
- * responsible for opening the tapped album, see AppNavHost.
- */
 @Composable
 internal fun MediaListFooter(
     state: MediaListUiState,
@@ -76,7 +69,6 @@ internal fun MediaListFooter(
     }
 }
 
-/** Horizontal "More from this artist" section. */
 @Composable
 private fun MoreAlbumsSection(
     artistName: String?,
@@ -128,7 +120,6 @@ private fun MoreAlbumsSection(
     }
 }
 
-/** Small album card in the "More from this artist" row. */
 @Composable
 private fun AlbumCarouselCard(
     album: Album,

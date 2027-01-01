@@ -14,10 +14,6 @@ import com.vztechcore.vztune.data.innertube.InnerTubeYouTube
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Parses YouTube InnerTube search JSON (youtube.com).
- * Generic walker: collects renderers anywhere in the tree.
- */
 object YouTubeSearchParser {
 
     fun parseVideos(json: JSONObject): List<SearchHit.VideoHit> {
@@ -39,7 +35,6 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
         return out.distinctBy { it.track.id }
     }
 
-    /** Foto do canal num videoRenderer da busca (channelThumbnailSupportedRenderers). */
     fun channelAvatarOf(r: JSONObject): String? {
         val node = r.optJSONObject("channelThumbnailSupportedRenderers")
             ?.optJSONObject("channelThumbnailWithLinkRenderer")
@@ -48,7 +43,7 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
     }
         fun parsePlaylists(json: JSONObject): List<SearchHit.PlaylistHit> {
         val out = mutableListOf<SearchHit.PlaylistHit>()
-        // Layout antigo: playlistRenderer / gridPlaylistRenderer (ainda usado em algumas abas)
+
         val renderers = mutableListOf<JSONObject>()
         collect(json, "playlistRenderer", renderers)
         collect(json, "gridPlaylistRenderer", renderers)
@@ -69,9 +64,7 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
             val count = countText?.filter { it.isDigit() }?.toIntOrNull()
             out += SearchHit.PlaylistHit(Playlist(id = pid, title = title, owner = owner.ifBlank { null }, thumbnailUrl = thumb, trackCount = count, source = Source.YOUTUBE))
         }
-        // Layout 2026: lockupViewModel com LOCKUP_CONTENT_TYPE_PLAYLIST / PODCAST
-        // Ex: contentId=PL..., title=metadata.lockupMetadataViewModel.title.content,
-        // dono=metadataRows -> parte com tap pra UC..., thumb=sources[] maior width, count=badge "11 videos"
+
         val lockups = mutableListOf<JSONObject>()
         collect(json, "lockupViewModel", lockups)
         for (lvm in lockups) {
@@ -89,8 +82,7 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
     }
 
     fun lockupPlaylistId(lvm: JSONObject): String? {
-        // FIX PLAYLIST CANAL - aba Playlists usa browseEndpoint (VLPL...), nao watchEndpoint.
-        // Busca usa watchEndpoint (PL...). Tenta os dois + contentId, normaliza VL.
+
         fun normalize(raw: String?): String? {
             var v = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
             if (v.startsWith("VL")) v = v.removePrefix("VL")
@@ -133,7 +125,7 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
     }
 
     fun lockupOwner(lvm: JSONObject): String? {
-        // FIX OWNER LOCKUP - metadataRows pode estar em 3 lugares, runs pode ser commandRuns OU runs com navigationEndpoint.
+
         val meta = lvm.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel") ?: return null
         val rowSets = mutableListOf<JSONArray>()
         meta.optJSONObject("metadata")?.optJSONObject("contentMetadataViewModel")?.optJSONArray("metadataRows")?.let { rowSets += it }
@@ -250,10 +242,6 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
         return low in setOf("playlist", "podcast", "mix", "video", "videos", "episode", "episodes", "vídeo", "vídeos", "álbum", "album", "música", "music")
     }
 
-    /**
-     * Canais do YouTube numa busca com filtro de canais.
-     * Devolve [Artist] com source = YOUTUBE (o app trata como canal, nunca como artista do YT Music).
-     */
     fun parseChannels(json: JSONObject): List<Artist> {
         val out = mutableListOf<Artist>()
         val renderers = mutableListOf<JSONObject>()
@@ -263,7 +251,7 @@ Track(id = videoId, title = title, artist = channel, durationSeconds = duration,
             val name = textOf(r.optJSONObject("title")) ?: continue
             val thumb = thumbnailOf(r.optJSONObject("thumbnail"))
                 ?.let { if (it.startsWith("//")) "https:$it" else it }
-            // O YouTube troca os campos: o @handle costuma vir em subscriberCountText e os inscritos em videoCountText.
+
             val subs = listOf(r.optJSONObject("subscriberCountText"), r.optJSONObject("videoCountText"))
                 .mapNotNull { textOf(it) }
                 .firstOrNull { it.contains("inscrit", ignoreCase = true) || it.contains("subscriber", ignoreCase = true) }

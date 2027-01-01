@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.components.comments
 
 import com.vztechcore.vztune.ui.components.text.DescriptionText
@@ -54,7 +55,6 @@ data class Comment(val id: String, val avatarUrl: String?, val handle: String, v
     val hasReplies: Boolean = replyCount > 0,
 )
 
-// APENAS FALLBACK - comentarios reais agora vem de YouTubeRepository.getVideoComments via NewPipe. Mantido pra nao quebrar preview / teste.
 fun sampleCommentsFor(videoId: String): List<Comment> {
     return listOf(
         Comment("c1", null, "@jazzghost", "Esse Short ficou muito bom! Quem mais veio pelo VzTune? https://youtube.com", "ha 2 horas", 128, replies = listOf(
@@ -75,7 +75,7 @@ fun CommentsSheet(videoId: String, commentCountLabel: String, comments: List<Com
     var showSortMenu by remember { mutableStateOf(false) }
     var openRepliesFor by remember(videoId) { mutableStateOf<Comment?>(null) }
     val sorted = remember(comments, sort) { when (sort) { CommentSort.RECENT -> comments; CommentSort.TOP -> comments.sortedByDescending { it.likeCount } } }
-    // VzTune Patch 004
+
     val panelModifier = if (panelHeight != Dp.Unspecified) Modifier.height(panelHeight) else Modifier
     ModalBottomSheet(modifier = panelModifier, scrimColor = Color.Transparent, onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF121829), contentColor = Color.White) {
         if (openRepliesFor != null) {

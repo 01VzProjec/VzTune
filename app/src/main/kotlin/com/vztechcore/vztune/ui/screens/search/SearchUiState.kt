@@ -16,7 +16,7 @@ data class SearchUiState(
     val selectedFilter: SearchFilter = SearchFilter.ALL,
     val hits: List<SearchHit> = emptyList(),
     val history: List<String> = emptyList(),
-    // Tracks played from the Search screen, most recent first.
+
     val recentTracks: List<Track> = emptyList(),
     val suggestions: SearchSuggestions = SearchSuggestions(),
     val suggestionSources: Map<String, Set<com.vztechcore.vztune.core.domain.music.Source>> = emptyMap(),
@@ -41,7 +41,6 @@ data class SearchUiState(
         get() = hasSearched && !isLoading && errorMessage == null &&
             hits.isEmpty() && query.isNotBlank()
 
-    // Home of the Search screen: recent tracks + search history (focused or not).
     val showHomeState: Boolean
         get() = query.isBlank() && !hasSearched
 

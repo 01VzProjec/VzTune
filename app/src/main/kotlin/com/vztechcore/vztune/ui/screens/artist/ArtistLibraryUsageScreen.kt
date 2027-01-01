@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Shows all matching tracks and opens a read-only bottom sheet of their saved locations.
 package com.vztechcore.vztune.ui.screens.artist
 
 import androidx.activity.compose.BackHandler

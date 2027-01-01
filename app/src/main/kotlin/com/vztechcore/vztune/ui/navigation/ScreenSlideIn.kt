@@ -17,27 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 
-/**
- * Animação de entrada da própria tela — suave e rápida.
- *
- * A tela desliza da direita (detalhe ou aba à direita) ou da esquerda
- * (aba à esquerda) + fade. Roda só na primeira composição da tela.
- *
- * Ao voltar (pop), a tela que volta já estava composta, então não anima
- * de novo — a tela que sai usa a popExit do NavHost (sai p/ direita).
- *
- * Por que na tela e não só no NavHost? Telas independentes (Search,
- * playlist, álbum, artista, Library...) carregam dado assíncrono do
- * ViewModel, então o slide do NavHost rolava antes do conteúdo existir
- * e parecia que não animava. Animando na tela, o slide acontece junto
- * com o conteúdo.
- */
 @Composable
 fun ScreenSlideIn(
     fromLeft: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // -1f = vem da esquerda (fora da tela), 1f = vem da direita.
+
     val offset = remember { Animatable(if (fromLeft) -1f else 1f) }
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {

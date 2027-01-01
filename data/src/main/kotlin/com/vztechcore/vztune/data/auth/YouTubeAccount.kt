@@ -1,20 +1,12 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// YouTube cookie account model. English code, Portuguese UI strings
-// live in the screens, never here.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import java.util.UUID
 
-/**
- * One YouTube account signed in with cookies (WebView login).
- * Separate from the old OAuth account in Auth, which keeps working
- * untouched. This model only holds what InnerTube needs: the cookie
- * jar + the channel identity shown in the UI.
- * SECURITY: [cookies] works like a password. Stored only in
- * app-private SharedPreferences, never logged, never put in a Bundle,
- * never sent anywhere except *.youtube.com / *.google.com via
- * AuthenticatedInnerTube.
- */
 data class YouTubeAccount(
     val id: String = UUID.randomUUID().toString(),
     val channelId: String? = null,

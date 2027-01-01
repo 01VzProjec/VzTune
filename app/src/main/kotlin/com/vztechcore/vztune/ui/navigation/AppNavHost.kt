@@ -100,8 +100,6 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         else -> AppTab.HOME
     }
 
-    // Última aba visitada — dá o sentido do slide nas trocas de aba.
-    // Só atualiza quando a tela atual É uma aba (detalhe não conta).
     var lastTab by remember { mutableStateOf(AppTab.HOME) }
     fun tabFromLeft(tab: AppTab): Boolean = tab.ordinal < lastTab.ordinal
     LaunchedEffect(backStackEntry) {
@@ -232,18 +230,16 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             NavHost(
                 navController = navController,
                 startDestination = Routes.Home,
-                // Entrada: a própria tela anima (ScreenSlideIn) — NavHost não anima.
+
                 enterTransition = { EnterTransition.None },
-                // Saída: SEGURA a tela atual parada enquanto a nova desliza por cima.
-                // Antes era None e a tela atual sumia na hora -> flash preto que
-                // parecia "delay pra começar". Agora a transição é contínua.
+
                 exitTransition = { vzHoldTransition() },
                 popEnterTransition = { vzPopEnterTransition() },
                 popExitTransition = { vzPopExitTransition() },
             ) {
                 composable<Routes.Home> {
                     ScreenSlideIn(fromLeft = tabFromLeft(AppTab.HOME)) {
-                        com.vztechcore.vztune.ui.screens.debuglog.DebugLogScreen()
+                        Box(Modifier.fillMaxSize())
                     }
                 }
                 composable<Routes.Feed> { feedEntry ->
@@ -344,7 +340,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                 navController.navigate(
                                     Routes.MediaList(
                                         id = item.id,
-                                        // Favorito de álbum abre como álbum, senão crashava com key duplicada
+
                                         isAlbum = item.isAlbum,
                                         title = item.title,
                                         subtitle = item.subtitle,
@@ -677,7 +673,7 @@ onShortClick = { t ->
                             onPlaylistPlayNext = vm::onPlaylistPlayNext,
                             onPlaylistAddToQueue = vm::onPlaylistAddToQueue,
                             onSavePlaylistToLibrary = vm::onSavePlaylistToLibrary,
-                            // Trocar canal <-> artista com o mesmo nome: substitui a tela atual (voltar nao passa pela errada).
+
                             onChannelTabSelected = vm::onChannelTabSelected,
                             onChannelScrollSaved = vm::onChannelScrollSaved,
                             onProfileClick = { profile ->
@@ -844,7 +840,7 @@ isShortsScreen = isShortsScreen,
                 onDismissBanner = bannerVm::dismissBanner,
                 onViewDownloadsClick = { navController.navigate(Routes.Downloads) },
             )
-            // Barra de informações global: qualquer tela pode mandar mensagem por InfoCenter.
+
             InfoBarHost(InfoCenter.GLOBAL)
         }
     }

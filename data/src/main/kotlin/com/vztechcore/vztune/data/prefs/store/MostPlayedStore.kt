@@ -17,7 +17,6 @@ import javax.inject.Singleton
 
 private const val MAX_TRACKED = 300
 
-/** Play counter per track; feeds Library > Mais ouvidas. */
 @Singleton
 class MostPlayedStore @Inject constructor(
     @ApplicationContext context: Context,
@@ -28,12 +27,11 @@ class MostPlayedStore @Inject constructor(
     serializer = StoredPlayCount.serializer(),
     idOf = { it.track.key },
 ) {
-    /** Tracks ordered from the most to the least played. */
+
     val tracks: Flow<List<Track>> = items.map { list ->
         list.sortedByDescending { it.count }.mapNotNull { it.track.toTrack() }
     }
 
-    /** Counts one more play of [track]. */
     suspend fun record(track: Track) {
         val stored = StoredTrack.from(track)
         edit { current ->

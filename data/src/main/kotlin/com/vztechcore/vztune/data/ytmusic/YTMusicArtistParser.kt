@@ -1,4 +1,8 @@
-// Parses artist browse responses and preserves explicit listener and live-show metadata.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.ytmusic
 
 import com.vztechcore.vztune.data.youtube.parseProfileHeaderVerifiedKind
@@ -14,10 +18,6 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.innertube.InnerTube
 import org.json.JSONObject
 
-/**
- * Parser dedicated to extracting complex Artist data,
- * inspired by the robustness of SimpMusic/InnerTune.
- */
 internal object YTMusicArtistParser {
 
     data class ArtistPage(
@@ -44,7 +44,6 @@ internal object YTMusicArtistParser {
         val verifiedKind: VerifiedKind = VerifiedKind.NONE,
     )
 
-    /** One page of an artist "see all" list. Only the list matching the requested kind is filled. */
     data class ListPage(
         val tracks: List<Track>,
         val albums: List<Album>,
@@ -61,10 +60,10 @@ internal object YTMusicArtistParser {
         val name = extractHeaderTitle(header) ?: "Unknown Artist"
         val thumbnail = header?.let { YTMusicThumbnailUtils.extractHeaderCover(it) }
         val subscribers = formatSubscribers(extractSubscribers(header))
-        // Use the artist header's own subscription target, never a suggested artist's ID.
+
         val subscriptionChannelId = YTMusicTextUtils.findFirst(header, "subscribeButtonRenderer")
             ?.optString("channelId")?.takeIf { Regex("UC[A-Za-z0-9_-]{22}").matches(it) }
-        // Never infer monthly listeners from subscribers or views.
+
         val listeners = Regex("(?i)\\b(?:ouvintes? mensa(?:l|is)|monthly listeners?)\\b")
         val monthlyListeners = listOf("subtitle", "secondSubtitle", "monthlyListenersText")
             .map { YTMusicTextUtils.runsText(header?.optJSONObject(it)) }
@@ -72,7 +71,6 @@ internal object YTMusicArtistParser {
             .firstOrNull { it.any(Char::isDigit) && listeners.containsMatchIn(it) }
         val livePerformances = mutableListOf<Track>()
 
-        // About section: description + total views
         val descShelf = YTMusicTextUtils.findFirst(json, "musicDescriptionShelfRenderer")
         val description = descShelf?.let { YTMusicTextUtils.extractRunsText(it.optJSONObject("description")) }
             ?.takeIf { it.isNotBlank() }
@@ -100,7 +98,7 @@ internal object YTMusicArtistParser {
         val relatedArtists = mutableListOf<Artist>()
 
         YTMusicTextUtils.walk(json) { node ->
-            // Vertical shelf: the first one is the "popular songs" list
+
             node.optJSONObject("musicShelfRenderer")?.let { shelf ->
                 if (!songsSeen) {
                     songsSeen = true
@@ -111,7 +109,6 @@ internal object YTMusicArtistParser {
                 }
             }
 
-            // Horizontal carousels: albums, singles, videos, featured on, related artists
             node.optJSONObject("musicCarouselShelfRenderer")?.let { carousel ->
                 val headerR = carousel.optJSONObject("header")
                     ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
@@ -123,7 +120,7 @@ internal object YTMusicArtistParser {
                     ?.toRef()
 
                 when {
-                    // Use the provider's shelf label, not guesses based on video titles.
+
                     title.trim() in setOf("live performances", "apresentações ao vivo", "performances ao vivo") ->
                         extractTracksFromShelf(carousel, name, livePerformances)
 
@@ -180,7 +177,6 @@ internal object YTMusicArtistParser {
         )
     }
 
-    /** Parses one page (first page or continuation) of an artist "see all" list. */
     fun parseListPage(kind: ArtistListKind, artistName: String, json: JSONObject): ListPage {
         val token = InnerTube.findContinuationToken(json)
         return when (kind) {
@@ -189,7 +185,6 @@ internal object YTMusicArtistParser {
                 albums = emptyList(), playlists = emptyList(), continuation = token,
             )
 
-            // Videos always play through the regular YouTube source
             ArtistListKind.VIDEOS -> ListPage(
                 tracks = YTMusicPlaylistParser.parseTracksAnywhere(json).map { it.copy(source = Source.YOUTUBE) },
                 albums = emptyList(), playlists = emptyList(), continuation = token,
@@ -213,7 +208,6 @@ internal object YTMusicArtistParser {
         }
     }
 
-    /** '1,55 mi de inscritos' -> '1,55 mi ouvintes mensais'. 'Artista' generico -> null (esconde a linha). */
     fun formatRelatedListeners(raw: String?): String? {
         val s = raw?.trim().orEmpty()
         if (s.isBlank() || s.equals("Artista", ignoreCase = true) || s.equals("Artist", ignoreCase = true)) return null
@@ -223,7 +217,7 @@ internal object YTMusicArtistParser {
         if (s.contains("inscrit", ignoreCase = true)) {
             return s.replace(Regex("(?i)de inscritos"), "ouvintes mensais").replace(Regex("(?i)inscritos"), "ouvintes mensais").replace(Regex("(?i)inscrito"), "ouvinte mensal")
         }
-        // So numero: '1,55 mi' -> '1,55 mi ouvintes mensais'
+
         if (s.any { it.isDigit() }) return "$s ouvintes mensais"
         return s
     }
@@ -233,8 +227,6 @@ internal object YTMusicArtistParser {
         return YTMusicTextUtils.runsText(header.optJSONObject("title"))
             .takeIf { it.isNotBlank() }
     }
-
-    // ---------------- header helpers ----------------
 
     private fun JSONObject.toRef(): BrowseRef? {
         val id = optString("browseId").takeIf { it.isNotBlank() && it != "null" } ?: return null
@@ -248,7 +240,6 @@ internal object YTMusicArtistParser {
             ?.optJSONObject("subscriberCountText"))
         if (subText.isNotBlank()) return subText
 
-        // Fallback for some visual headers
         val subtitle = YTMusicTextUtils.runsText(header.optJSONObject("subtitle"))
         if (subtitle.contains("inscritos", true) || subtitle.contains("subscribers", true)) {
             return subtitle.split("•").lastOrNull()?.trim()
@@ -256,22 +247,18 @@ internal object YTMusicArtistParser {
         return null
     }
 
-    /** "1,13 mi" -> "1,13 mi de inscritos" */
     private fun formatSubscribers(raw: String?): String? {
         val text = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
         if (text.contains("inscrit", true) || text.contains("subscri", true)) return text
         return "$text de inscritos"
     }
 
-    /** "512.669.634" -> "512.669.634 visualizações" */
     private fun formatViews(raw: String?): String? {
         val text = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
         if (!text.any { it.isDigit() }) return null
         if (YTMusicTextUtils.isViewCount(text)) return text.replace("views", "visualizações", ignoreCase = true)
         return "$text visualizações"
     }
-
-    // ---------------- shelf helpers ----------------
 
     private fun extractTracksFromShelf(shelf: JSONObject, artistName: String, out: MutableList<Track>) {
         val contents = shelf.optJSONArray("contents") ?: return
@@ -286,7 +273,7 @@ internal object YTMusicArtistParser {
                 val subtitleCol = columns.optJSONObject(1)
                     ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
                 val subtitle = YTMusicTextUtils.runsText(subtitleCol)
-                // Keeps every credited artist ("Mc J mito, DJ TOPO, DJ Yago")
+
                 val artists = YTMusicSearchParser.extractArtistFromSubtitle(subtitleCol, subtitle)
                     ?.takeIf { it.isNotBlank() } ?: artistName
 
@@ -331,7 +318,6 @@ internal object YTMusicArtistParser {
         }
     }
 
-    /** Videos carousel: every item is a music video (watch endpoint), shown as a 16:9 card. */
     private fun extractVideosFromCarousel(shelf: JSONObject, artistName: String, out: MutableList<Track>) {
         val contents = shelf.optJSONArray("contents") ?: return
         for (i in 0 until contents.length()) {
@@ -341,7 +327,6 @@ internal object YTMusicArtistParser {
                 ?.takeIf { it.isNotBlank() && it != "null" } ?: continue
             val title = YTMusicTextUtils.runsText(renderer.optJSONObject("title"))
 
-            // Subtitle: "Artists • 12 mi de visualizações" -> keep only the artists part
             val subtitle = YTMusicTextUtils.runsText(renderer.optJSONObject("subtitle"))
             val artists = subtitle.split("•").map { it.trim() }
                 .firstOrNull { it.isNotBlank() && !YTMusicTextUtils.isViewCount(it) && !YTMusicTextUtils.isTypeWord(it) }

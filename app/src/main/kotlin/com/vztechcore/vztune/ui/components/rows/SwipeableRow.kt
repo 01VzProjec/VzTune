@@ -29,13 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.PlayNext
 
-/**
- * Single source of truth do arrastar.
- * FIX8 SWIPE: arrastar = Tocar como PROXIMA (toca logo depois da atual), nao
- * "Adicionar a fila". Pedido do usuario: o gesto rapido e pra ouvir AGORA, nao
- * pra jogar no fim da fila. [onPlayNext] tem prioridade; [onAddToQueue] so e
- * usado quando ninguem passar onPlayNext.
- */
 @Composable
 fun SwipeableRow(
     onAddToQueue: (() -> Unit)? = null,

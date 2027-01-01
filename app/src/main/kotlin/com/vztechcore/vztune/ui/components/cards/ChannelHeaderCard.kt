@@ -82,7 +82,6 @@ private fun formatOneDecimal(v: Double): String {
     return if (s.endsWith(",0")) s.dropLast(2) else s
 }
 
-/** Duração "m:ss" / "h:mm:ss" pra bolha da thumbnail. Null quando não sabe. */
 fun formatDurationLabel(seconds: Long): String? {
     if (seconds <= 0) return null
     val h = seconds / 3600
@@ -91,8 +90,6 @@ fun formatDurationLabel(seconds: Long): String? {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** "1,2 mi visualizações • há 2 dias" (o que existir dos dois). */
-/** Views compactas pros cards: "534", "1,2 mil", "1,2 mi", "1,2 bi" (sem a palavra visualizacoes). */
 fun formatViewsCompact(count: Long?): String? {
     if (count == null || count <= 0) return null
     return when {
@@ -111,7 +108,6 @@ fun videoViewsDate(track: Track): String? {
 
 fun videoMetaLine(track: Track): String? = videoViewsDate(track)
 
-/** Bolha preta com a duração total do vídeo (canto da thumbnail decidido pelo pai). */
 @Composable
 fun DurationBubble(seconds: Long, modifier: Modifier = Modifier) {
     val label = formatDurationLabel(seconds) ?: return

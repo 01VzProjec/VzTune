@@ -1,6 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// Comment composer for Shorts / videos. Drop it in any sheet:
-// YouTubeCommentComposer(videoId = ..., onLoginClick = { navigate to Routes.Login })
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.components.comments
 
 import androidx.compose.foundation.layout.Column

@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Material "content_copy" (Rounded).
 val AppIcons.ContentCopy: ImageVector
     get() = AppIcons.icon(
         name = "ContentCopy",

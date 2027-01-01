@@ -13,13 +13,6 @@ import androidx.media3.common.util.UnstableApi
 import com.vztechcore.vztune.data.youtube.YouTubeRepository
 import java.io.File
 
-/**
- * FIX SHORTS SINGLETON: o cache e o mapa de infos sao UNICOS do app, nao um por ViewModel.
- * Antes: cada ShortsViewModel criava seu proprio SimpleCache("shorts_cache") e seu proprio
- * infoCache. Abrir Shorts, sair e abrir de novo = 2 caches na mesma pasta + info perdida,
- * e o SimpleCache antigo podia travar / corromper o novo (lock da pasta).
- * Agora: 1 SimpleCache + 1 infoCache pra todo o app. ViewModel novo reusa o que ja foi baixado.
- */
 @OptIn(UnstableApi::class)
 object ShortsCacheHolder {
     private const val CACHE_BYTES = 250L * 1024L * 1024L

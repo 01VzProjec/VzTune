@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.components.sheets
 
 import android.content.Context
@@ -68,7 +69,6 @@ import com.vztechcore.vztune.ui.icons.media.PlaylistAdd
 import com.vztechcore.vztune.ui.icons.media.Radio
 import com.vztechcore.vztune.ui.components.sheets.PlaylistDetailsSheet
 
-
 internal val SheetContainerColor = Color(0xFF121829)
 internal val DangerRed = Color(0xFFF87171)
 
@@ -79,9 +79,6 @@ enum class TrackMenuContext {
     LOCAL_PLAYLIST,
 }
 
-/**
- * Context menu opened from the three-dots button on any track card across the app.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackOptionsSheet(
@@ -144,8 +141,6 @@ fun TrackOptionsSheet(
         return
     }
 
-    // Criar playlist abre POR CIMA do seletor (o seletor continua la atras).
-    // Ao confirmar, a playlist nova ja nasce COM a faixa dentro e aparece com check.
     if (showCreatePlaylist) {
         PlaylistDetailsSheet(
             onDismiss = { showCreatePlaylist = false },
@@ -164,7 +159,7 @@ fun TrackOptionsSheet(
             playlists = localPlaylists,
             track = track,
             onPick = { playlist ->
-                // Fica ABERTO: da pra adicionar em varias e ver o check aparecer.
+
                 onAddToPlaylist(playlist.id, track)
             },
             onRemove = { playlist ->
@@ -182,7 +177,7 @@ fun TrackOptionsSheet(
             onPick = { artistName ->
                 showArtistPicker = false
                 onDismiss()
-                // Passa a faixa: o resolver só aceita quem tem ESSA faixa no catálogo
+
                 onOpenArtistForTrack(track, artistName)
             },
             onDismiss = { showArtistPicker = false },
@@ -202,7 +197,6 @@ fun TrackOptionsSheet(
                 color = Color.White.copy(alpha = 0.08f),
             )
 
-            // FIX10: 3 cards no topo (retangulos medios lado a lado, nome abaixo, icone dentro)
     val isYouTubeVideoTop = track.source == Source.YOUTUBE
     val downloadProgressTop = downloadItem?.progress ?: 0f
     Row(
@@ -225,7 +219,7 @@ fun TrackOptionsSheet(
         TopActionCard(icon = AppIcons.PlaylistAdd, label = "Adicionar a uma playlist", iconTint = Color.White, onClick = { showPlaylistPicker = true })
         TopActionCard(icon = AppIcons.Share, label = "Compartilhar", iconTint = Color.White, onClick = { shareTrack(context, track); onDismiss() })
     }
-    // 1. Baixar (somente playlist local / recentemente tocadas: vira primeiro da lista)
+
     if (menuContext == TrackMenuContext.LOCAL_PLAYLIST || menuContext == TrackMenuContext.RECENT_HISTORY) {
         if (isDownloading) {
             SheetDownloadProgressRow(progress = downloadProgressTop, label = "Baixando...", onClick = { onOpenDownloadsScreen(); onDismiss() })
@@ -235,22 +229,21 @@ fun TrackOptionsSheet(
             SheetOptionRow(icon = AppIcons.Download, label = "Baixar faixa", subtitle = "Ouvir offline", onClick = { onDownload(track); onDismiss() })
         }
     }
-    // 2. Salvar aos favoritos
+
     SheetOptionRow(
         icon = if (isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
         label = if (isFavorite) "Remover dos favoritos" else "Salvar aos favoritos",
         iconTint = if (isFavorite) Color(0xFFEC4899) else Color.White,
-        // Fecha PRIMEIRO e depois alterna: se a troca de estado recompor a tela,
-        // o menu ja foi embora e nao fica aberto igual antes.
+
         onClick = { onDismiss(); onToggleFavorite(track) },
     )
-    // 3. Reproduzir como proxima faixa
+
     SheetOptionRow(icon = AppIcons.PlayNext, label = "Reproduzir como proxima faixa", subtitle = "Toca logo depois da atual", onClick = { onPlayNext(track); onDismiss() })
-    // 4. Adicionar a fila
+
     SheetOptionRow(icon = AppIcons.AddToQueue, label = "Adicionar a fila", subtitle = "Toca no final da fila", onClick = { onAddToQueue(track); onDismiss() })
-    // 5. Iniciar radio
+
     SheetOptionRow(icon = AppIcons.Radio, label = "Iniciar radio", subtitle = "Baseada nesta faixa", onClick = { onStartRadio(track); onDismiss() })
-    // 6. Ir para o album
+
     if (resolvedAlbum != null || !track.album.isNullOrBlank()) {
         SheetOptionRow(
             icon = AppIcons.AlbumIcon,
@@ -262,12 +255,7 @@ fun TrackOptionsSheet(
             },
         )
     }
-    // 7. Ir para a pagina do artista/canal (1 artista / varios artistas / video = canal)
-    // FIX8: SEM foto atras do icone — icone limpo igual as outras linhas.
-    // FIX8: video abre o CANAL REAL que postou (NewPipe uploaderUrl), nunca o 1o
-    // artista da musica. Antes chamava onOpenArtistForTrack(track, artists.first())
-    // e caia num artista/canal aleatorio com nome parecido (ex.: video do album
-    // abrindo o canal do 1o artista em vez de quem postou).
+
     if (artists.isNotEmpty()) {
         val hasMultipleArtists = artists.size > 1 && !isYouTubeVideoTop
         if (hasMultipleArtists) {
@@ -293,12 +281,12 @@ fun TrackOptionsSheet(
             )
         }
     }
-    // 8. Mostrar creditos (somente musica ou video clipe da musica)
+
     val showCreditsOption = track.source == Source.YOUTUBE_MUSIC || (track.source == Source.YOUTUBE && !track.album.isNullOrBlank())
     if (showCreditsOption) {
         SheetOptionRow(icon = AppIcons.Credits, label = "Mostrar creditos da musica", subtitle = "Compositores, produtores e mais", onClick = { showCredits = true })
     }
-    // 9. Track details
+
             SheetOptionRow(
                 icon = AppIcons.Info,
                 label = "Ver informações da faixa",

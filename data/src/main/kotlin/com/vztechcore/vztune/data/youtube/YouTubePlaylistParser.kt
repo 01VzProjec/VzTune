@@ -11,10 +11,6 @@ import com.vztechcore.vztune.data.innertube.InnerTubeYouTube
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Parses YouTube InnerTube browse VL... (playlist) JSON.
- * Collects playlistVideoRenderer anywhere in tree.
- */
 object YouTubePlaylistParser {
 
     data class PlaylistData(
@@ -59,7 +55,7 @@ object YouTubePlaylistParser {
             )
             out += Track(id = videoId, title = title, artist = channel, durationSeconds = duration, thumbnailUrl = thumb, source = Source.YOUTUBE)
         }
-        // Layout 2026: lockupViewModel VIDEO dentro da playlist (mesmo formato da aba Videos)
+
         val lockups = mutableListOf<JSONObject>()
         collect(node, "lockupViewModel", lockups)
         for (lvm in lockups) {
@@ -73,7 +69,7 @@ object YouTubePlaylistParser {
             val thumb = YouTubeSearchParser.lockupThumbnail(lvm)
             var duration = 0L
             var channel = ""
-            // metadataRows: primeira parte que nao e views/ago e o canal; badge com ":" e a duracao
+
             val rows = meta?.optJSONObject("metadata")?.optJSONObject("contentMetadataViewModel")?.optJSONArray("metadataRows")
             if (rows != null) {
                 for (i in 0 until rows.length()) {
@@ -86,7 +82,7 @@ object YouTubePlaylistParser {
                     }
                 }
             }
-            // Duracao via badge
+
             fun walk(n: Any?) {
                 if (duration != 0L) return
                 when (n) {
@@ -106,13 +102,11 @@ walk(lvm.optJSONObject("contentImage"))
 val (lv, ld) = YouTubeChannelParser.lockupViewsDate(lvm)
 out += Track(id = videoId, title = title, artist = channel, durationSeconds = duration, thumbnailUrl = thumb, source = Source.YOUTUBE, viewCount = lv, publishedText = ld)
         }
-        // UUSH / Shorts via UU: usa o MESMO parser de Shorts do canal (reel, shortsLockupViewModel e lockup SHORTS),
-        // que nunca descarta Short sem titulo e sempre devolve thumbnail.
+
         out += YouTubeChannelParser.collectShorts(node)
         return out
     }
 
-    /** Total de videos da playlist de uploads do canal (UULF/UU), ex: "534 vídeos". */
     fun extractVideoCountText(json: JSONObject): String? =
         YouTubeChannelParser.findVideoCountText(json.optJSONObject("header"))
 
@@ -125,7 +119,7 @@ out += Track(id = videoId, title = title, artist = channel, durationSeconds = du
     }
 
     private fun parseHeaderOwner(json: JSONObject): String? {
-        // FIX OWNER PLAYLIST DETALHE - 2026 o header e pageHeaderRenderer, nao playlistHeaderRenderer.
+
         val headers = mutableListOf<JSONObject>()
         collect(json, "playlistHeaderRenderer", headers)
         collect(json, "pageHeaderRenderer", headers)
@@ -169,7 +163,7 @@ out += Track(id = videoId, title = title, artist = channel, durationSeconds = du
     }
 
     private fun parseHeaderOwnerId(json: JSONObject): String? {
-        // FIX OWNER PLAYLIST DETALHE - UC pode estar em pageHeaderRenderer.contentMetadataViewModel.
+
         val headers = mutableListOf<JSONObject>()
         collect(json, "playlistHeaderRenderer", headers)
         collect(json, "pageHeaderRenderer", headers)

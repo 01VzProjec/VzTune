@@ -26,11 +26,6 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // startForegroundService() exige startForeground() em até 5s.
-        // O ExoPlayer pode demorar mais que isso para resolver o URL do áudio
-        // (rede lenta / buffering), então entramos em foreground imediatamente
-        // com uma notificação placeholder. O MediaSessionService substitui ela
-        // pela notificação real de mídia quando o player começar a tocar.
         goForegroundWithPlaceholder()
 
         mediaSession = MediaSession.Builder(this, playerController.player).build()

@@ -19,7 +19,6 @@ import com.vztechcore.vztune.ui.icons.media.PlaylistAdd
 import com.vztechcore.vztune.ui.icons.media.TrendingUp
 import com.vztechcore.vztune.ui.icons.navigation.LibraryMusicFilled
 
-/** The five tabs of the Library screen. */
 enum class LibraryTab(val label: String, val icon: ImageVector) {
     OVERVIEW("Sua biblioteca", AppIcons.LibraryMusicFilled),
     VZTUNE("Playlists do VzTube", AppIcons.StarOutline),
@@ -29,7 +28,6 @@ enum class LibraryTab(val label: String, val icon: ImageVector) {
     DOWNLOADS("Playlists baixadas", AppIcons.Download),
 }
 
-/** The four shortcut cards on top of "Sua biblioteca"; each one opens its own list. */
 enum class LibraryShortcut(val label: String, val icon: ImageVector, val accent: Color) {
     FAVORITES("Favoritos", AppIcons.FavoriteFilled, Color(0xFFEC4899)),
     MOST_PLAYED("Mais visualizados", AppIcons.TrendingUp, Color(0xFF8B5CF6)),
@@ -39,7 +37,6 @@ enum class LibraryShortcut(val label: String, val icon: ImageVector, val accent:
     SOUNDS("Sons salvos", AppIcons.LibraryMusicFilled, Color(0xFF9DB7FF)),
 }
 
-/** One playlist card of the Library grids (local, favorite or downloaded). */
 data class LibraryPlaylistItem(
     val id: String,
     val title: String,

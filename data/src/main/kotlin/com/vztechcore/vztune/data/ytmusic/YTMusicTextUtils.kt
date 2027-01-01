@@ -8,9 +8,6 @@ package com.vztechcore.vztune.data.ytmusic
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Pure text / JSON helpers. No state, no caches, no network.
- */
 internal object YTMusicTextUtils {
 
     val TYPE_WORDS = setOf(
@@ -35,53 +32,33 @@ internal object YTMusicTextUtils {
         RegexOption.IGNORE_CASE,
     )
 
-    // "20 songs", "12 músicas", "3 vídeos"...
     private val COUNT_LABEL_REGEX = Regex(
         "^\\d[\\d.,]*\\s*(músicas?|musicas?|songs?|faixas?|tracks?|itens?|items?|vídeos?|videos?|episódios?|episodios?|episodes?)\\b.*$",
         RegexOption.IGNORE_CASE,
     )
 
-    // "1 hora e 20 minutos", "1 hour, 20 minutes", "45 min"...
     private val TOTAL_DURATION_REGEX = Regex(
         "^(\\d+\\s*(h|hr|hrs|hora|horas|hour|hours|min|mins|minuto|minutos|minute|minutes|s|seg|sec)\\b[\\s,.]*(e|and)?[\\s,.]*)+$",
         RegexOption.IGNORE_CASE,
     )
-
-    // ================= OWNER VALIDATION =================
-    // Rules for deciding whether a string coming from a YTMusic header is a real
-    // account name (channel / playlist creator) and not metadata.
-    //
-    // These used to live inside MediaListViewModel (app layer); moved here so the
-    // parsing/validation logic stays in one place (:data) and the UI never has to
-    // reimplement it.
 
     private val PLACEHOLDER_OWNERS = setOf(
         "criador", "creator", "unknown", "desconhecido", "álbum", "album", "playlist",
     )
 
     private val NON_OWNER_PATTERNS = listOf(
-        // "20 songs", "12 músicas", "1.2M views", "3 mil visualizações"
+
         Regex(
             "^\\d[\\d.,]*\\s*(k|m|b|mil|mi|bi)?\\s*(músicas?|musicas?|songs?|faixas?|tracks?|itens?|items?|vídeos?|videos?|episódios?|episodes?|views?|visualizações|visualizacoes|reproduções|reproducoes|plays?)\\b.*$",
             RegexOption.IGNORE_CASE,
         ),
-        // "1h 30min", "1 hora e 20 minutos total"
+
         Regex(
             "^(\\d+\\s*(h|hr|hrs|hora|horas|hour|hours|min|mins|minuto|minutos|minute|minutes|s|seg|sec)\\b[\\s,.]*(e|and)?[\\s,.]*)+(total)?$",
             RegexOption.IGNORE_CASE,
         ),
     )
 
-    /**
-     * True when [text] looks like a real account name (channel / playlist owner).
-     *
-     * Rejects:
-     *  - counts ("12 songs", "3 vídeos")
-     *  - view counts ("1.2M views", "3 mil visualizações")
-     *  - total durations ("1h 30min")
-     *  - placeholders ("Creator", "Unknown", "Álbum", "Playlist")
-     *  - pure numbers
-     */
     fun isValidOwnerName(text: String?): Boolean {
         if (text.isNullOrBlank()) return false
 
@@ -93,12 +70,6 @@ internal object YTMusicTextUtils {
         return true
     }
 
-    // ================= PLAYLIST IDS =================
-
-    /**
-     * Normalizes playlist browse IDs so InnerTube browse endpoint can load their tracks.
-     * YouTube playlists (PL...) or regular IDs (YT:PL...) need to be prefixed with VL (VLPL...).
-     */
     fun normalizePlaylistBrowseId(rawId: String): String {
         var id = rawId.removePrefix("YT:").trim()
         if (!id.startsWith("VL") && (id.startsWith("PL") || id.startsWith("RD") || id.startsWith("LR") || id.startsWith("SE"))) {
@@ -106,8 +77,6 @@ internal object YTMusicTextUtils {
         }
         return id
     }
-
-    // ================= JSON WALKERS =================
 
     fun walk(node: Any?, block: (JSONObject) -> Unit) {
         when (node) {
@@ -131,8 +100,6 @@ internal object YTMusicTextUtils {
         }
         return null
     }
-
-    // ================= TEXT EXTRACTION =================
 
     fun runsText(container: JSONObject?): String {
         val runs = container?.optJSONObject("text")?.optJSONArray("runs")
@@ -174,8 +141,6 @@ internal object YTMusicTextUtils {
         return null
     }
 
-    // ================= PARSING =================
-
     fun parseDuration(text: String?): Long {
         if (text.isNullOrBlank()) return 0L
         return try {
@@ -193,8 +158,6 @@ internal object YTMusicTextUtils {
         }
     }
 
-    // ================= CLASSIFIERS =================
-
     fun isDuration(text: String): Boolean = DURATION_REGEX.matches(text)
     fun isYear(text: String): Boolean = YEAR_REGEX.matches(text)
     fun isDate(text: String): Boolean =
@@ -206,7 +169,6 @@ internal object YTMusicTextUtils {
             text.contains("exibiç", true) ||
             text.contains("reproduç", true)
 
-    /** True for track-count labels ("20 songs") and total-duration labels ("1 hora e 20 minutos"). */
     fun isCountOrDurationLabel(text: String): Boolean {
         val t = text.trim()
         return COUNT_LABEL_REGEX.matches(t) || TOTAL_DURATION_REGEX.matches(t)

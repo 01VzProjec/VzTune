@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Convertido do SVG que tu mandou (edit-5).
 val AppIcons.ThumbDownFilled: ImageVector
     get() = AppIcons.icon(
         name = "ThumbDownFilled",

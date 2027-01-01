@@ -10,10 +10,6 @@ import com.vztechcore.vztune.core.domain.music.Artist
 import com.vztechcore.vztune.core.domain.music.Playlist
 import com.vztechcore.vztune.core.domain.music.Track
 
-/**
- * A single item rendered in the search results list.
- * Sealed to allow mixed-type lists while keeping type safety in `when`.
- */
 sealed interface SearchHit {
     val stableKey: String
 

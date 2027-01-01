@@ -41,13 +41,6 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.Close
 
-/**
- * Viewer em tela cheia da foto de perfil / banner do canal (Parte 3).
- * - A imagem "viaja" pro centro com animacao de escala + fade.
- * - O fundo escurece (e o conteudo atras fica borrado via Modifier.blur na tela).
- * - Pinch zoom (1x a 5x) + arrastar quando zoomada; duplo toque reseta.
- * - Toque fora / no X fecha.
- */
 @Composable
 fun ImageViewerOverlay(url: String?, onDismiss: () -> Unit) {
     if (url.isNullOrBlank()) return

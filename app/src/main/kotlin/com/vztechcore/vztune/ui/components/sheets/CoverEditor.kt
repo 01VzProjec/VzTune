@@ -47,7 +47,6 @@ import kotlinx.coroutines.withContext
 private const val COVER_SIZE = 1024
 private const val MAX_ZOOM = 6f
 
-/** Shared editor for creation and replacement of local playlist covers. */
 @Composable
 internal fun CoverEditor(source: Uri, onDismiss: () -> Unit, onConfirm: (Uri) -> Unit) {
     val context = LocalContext.current

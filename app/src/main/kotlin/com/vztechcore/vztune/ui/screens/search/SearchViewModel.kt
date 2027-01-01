@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.screens.search
 
 import android.content.Context
@@ -321,7 +326,7 @@ class SearchViewModel @Inject constructor(
         }
         _uiState.update { it.copy(selectedFilter = filter) }
         if (currentQuery.isNotBlank()) {
-            // Load an uncached tab when the user opens it.
+
             runSearch(currentQuery, filter, isRefresh = false, loadMore = false)
         }
     }
@@ -806,7 +811,6 @@ class SearchViewModel @Inject constructor(
         playerController.addToQueueEnd(track)
     }
 
-    /** Strictly toggles favorite status without triggering any automatic download. */
     fun onToggleFavorite(track: Track) {
         viewModelScope.launch {
             favoriteTracksStore.toggle(track)
@@ -829,7 +833,7 @@ class SearchViewModel @Inject constructor(
 
     fun onOpenArtistByName(artistName: String) {
         viewModelScope.launch {
-            // Mais parecido por Levenshtein, nunca mais o primeiro da busca
+
             val found = runCatching {
                 ytMusicRepository.resolveArtist(artistName)
             }.getOrNull()
@@ -839,10 +843,6 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Clique em artista/canal DENTRO de uma faixa no Search.
-     * Video: o canal do YouTube tem preferencia (fallback: artista do YT Music). Musica: artista do YT Music.
-     */
     fun onOpenArtistForTrack(track: Track, artistName: String) {
         viewModelScope.launch {
             val profile = musicRepository.resolveProfileForTrack(track, artistName) ?: return@launch
@@ -855,18 +855,15 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    /** FIX9: Canal real do video no Search. 1) InnerTube player -> UC. 2) NewPipe StreamExtractor -> UC. Sem nome. */
     fun onOpenChannelForTrack(track: Track) {
         viewModelScope.launch {
-            // FIX15: NewPipe PRIMEIRO (igual TrackMenu FIX7). InnerTube player com cliente YTMUSIC devolve a MUSICA do video,
-            // nao quem postou (video do canal 'th' com musica do artista 'TH' -> devolvia UC do TH). NewPipe uploaderUrl = quem POSTOU.
+
             val channel = runCatching { youTubeRepository.getChannelForVideo(track.id) }.getOrNull()
             if (channel != null) {
                 _navigationEvent.emit(NavigationEvent.OpenArtist(channel.channelId, channel.channelName, channel.avatarUrl, isYouTubeChannel = true))
                 return@launch
             }
-            // FIX19 - Sem fallback pro InnerTube: conteudo NewPipe fica SO no YouTube. Sem canal NewPipe = nao navega.
-            // channel == null -> nao navega. Nunca chuta artista por nome.
+
         }
     }
 
@@ -877,7 +874,7 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             val queue = runCatching { musicRepository.buildRadioQueue(seed) }.getOrDefault(listOf(seed))
             _uiState.update { it.copy(isBuildingQueue = false) }
-            // Rádio infinito: startRadio() faz a fila crescer sozinha quando está acabando.
+
             playerController.startRadio(seed, queue)
         }
     }
@@ -947,7 +944,6 @@ class SearchViewModel @Inject constructor(
         return found.values.take(4)
     }
 
-    // Separate continuations and search IDs: never consume the other tabs' pages.
     internal suspend fun findAllCollections(query: String, limit: Int, includeAlbums: Boolean): List<SearchHit> = supervisorScope {
         if (query.isBlank()) return@supervisorScope emptyList()
         val albums = async {
@@ -1196,8 +1192,7 @@ class SearchViewModel @Inject constructor(
             when (val result = searchWithFeedback(query, filter, loadMore)) {
                 is SearchResult.Success -> {
                     filterCache[filter] = CachedTab(query, result.hits, result.hasMore)
-                    // Só mostra se a query/aba ainda for essa (prefetch ou troca de aba
-                    // no meio da busca não pode sobrescrever a aba atual).
+
                     if (_uiState.value.query.trim() == query.trim() && _uiState.value.selectedFilter == filter) {
                         _uiState.update { it.copy(isLoading = false, isRefreshing = false, hits = result.hits, hasMore = result.hasMore) }
                     }

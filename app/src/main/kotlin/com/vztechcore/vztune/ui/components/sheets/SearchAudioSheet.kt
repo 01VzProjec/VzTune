@@ -2,7 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+
 package com.vztechcore.vztune.ui.components.sheets
 
 import com.vztechcore.vztune.ui.components.search.SearchMicrophone
@@ -61,7 +61,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class Capture { IDLE, LISTENING, FINALIZING, SEARCHING, RESULTS, ERROR }
 
-// One recognizer per attempt: late callbacks cannot update a later session.
 private class AudioCapture(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     fun close() {

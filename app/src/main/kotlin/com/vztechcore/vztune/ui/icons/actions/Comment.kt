@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Balao de comentarios (Material chat_bubble outline) - tela Shorts.
 val AppIcons.Comment: ImageVector
     get() = AppIcons.icon(
         name = "Comment",

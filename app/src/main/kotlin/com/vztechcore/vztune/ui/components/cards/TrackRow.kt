@@ -46,19 +46,6 @@ import com.vztechcore.vztune.ui.icons.AppIcons
 import com.vztechcore.vztune.ui.icons.actions.DragHandle
 import com.vztechcore.vztune.ui.icons.actions.MoreVert
 
-/**
- * UNICO card de faixa do app. Single source of truth.
- * Antes: TrackListRow (Library/Artista) + MediaListTrackRow (Album/Playlist) + SearchResultCard (Search).
- * Agora todas chamam este. Visual canonico: thumbnail 52dp, titulo SemiBold,
- * subtitulo TrackSubtitle (ja mostra download + "E" + "Song — artista"), ••• 40dp, padding 6dp.
- * Library passa a mostrar "Song — artista" igual MediaList/Search, em vez de so artista.
- * - [number]: numero pequeno a esquerda + thumbnail (Artista)
- * - [index]: modo album, numero GRANDE / equalizador / ••• NO LUGAR da thumbnail
- * - [onPlayNext]: liga o arrastar pra Tocar como proxima (logo depois da atual).
- *   Tem prioridade sobre [onAddToQueue].
- * - [onAddToQueue]: fallback do arrastar, so quando nao houver onPlayNext.
- * - [isPlaying]/[isPaused]: se null, resolve sozinho via playbackOf(track)
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(

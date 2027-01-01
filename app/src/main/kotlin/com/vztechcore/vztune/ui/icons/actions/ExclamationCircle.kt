@@ -1,12 +1,13 @@
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.ui.icons.actions
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Convertido do SVG que tu mandou (exclamation-circle, afnizarnur / nataicons, MIT).
-// viewBox 20x20 reescalado para o viewport 24 do AppIcons (x1.2).
-// O anel usa evenodd no SVG; aqui os dois circulos giram em sentidos opostos
-// (sweep 0 e sweep 1), entao o NonZero do AppIcons.icon() deixa o buraco certo.
 val AppIcons.ExclamationCircle: ImageVector
     get() = AppIcons.icon(
         name = "ExclamationCircle",

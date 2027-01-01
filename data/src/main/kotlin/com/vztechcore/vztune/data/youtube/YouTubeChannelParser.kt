@@ -14,10 +14,8 @@ import com.vztechcore.vztune.data.innertube.InnerTubeYouTube
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Link de imagem (foto de perfil / banner) com o tamanho, ex: "72x72". */
 data class ChannelImageLink(val label: String, val url: String)
 
-/** Dados da aba "Sobre" do canal (InnerTube). */
 data class ChannelAboutInfo(
     val avatars: List<ChannelImageLink> = emptyList(),
     val banners: List<ChannelImageLink> = emptyList(),
@@ -25,13 +23,12 @@ data class ChannelAboutInfo(
     val videoCountText: String? = null,
 )
 
-/** Aba Lancamentos do canal: albuns e/ou singles (canal de artista nao tem playlists). */
 data class ChannelReleases(
     val items: List<Playlist>,
     val hasAlbums: Boolean,
     val hasSingles: Boolean,
 ) {
-    /** Nome da aba no lugar de "Playlists". */
+
     val label: String?
         get() = when {
             items.isEmpty() -> null
@@ -41,10 +38,6 @@ data class ChannelReleases(
         }
 }
 
-/**
- * Parses YouTube InnerTube browse JSON for a channel (youtube.com).
- * Header + tabs (Videos / Shorts / Playlists). Falls back to whole JSON if no tabs.
- */
 object YouTubeChannelParser {
 
     data class ChannelData(
@@ -81,7 +74,7 @@ object YouTubeChannelParser {
             candidates += header.optString("canonicalUrl")
             candidates += header.optString("channelUrl")
         }
-        // Layout 2026: o @usuario aparece como texto solto nas linhas de metadata do header.
+
         for (text in leafStrings(json.optJSONObject("header"))) {
             val t = text.trim()
             if (t.length >= 4 && t.matches(Regex("^@[A-Za-z0-9._-]{3,}\$"))) candidates += t
@@ -105,8 +98,7 @@ object YouTubeChannelParser {
         val channelName = header.first
         val selected = selectedTab(json)
         if (selected != null) {
-            // FIX CHANNEL SELECTED TAB - browse com params devolve TODAS as abas, so a pedida vem selected:true (OpenCLI #1164).
-            // Ler tabs[0] pega Home vazia. So a aba selecionada tem conteudo.
+
             val title = YouTubeSearchParser.textOf(selected.optJSONObject("title")) ?: ""
             val lowTitle = title.lowercase()
             val url = selected.optJSONObject("endpoint")?.optJSONObject("commandMetadata")?.optJSONObject("webCommandMetadata")?.optString("url")?.lowercase() ?: ""
@@ -133,7 +125,7 @@ object YouTubeChannelParser {
             if (channelName.isNotBlank()) {
                 videos = videos.map { if (it.artist.isBlank()) it.copy(artist = channelName) else it }
                 shorts = shorts.map { if (it.artist.isBlank()) it.copy(artist = channelName) else it }
-                // FIX PLAYLIST CANAL - playlist sem dono mostra so Playlist no card; usa nome do canal.
+
                 playlists = playlists.map { if (it.owner.isNullOrBlank()) it.copy(owner = channelName) else it }
             }
             return ChannelData(
@@ -151,7 +143,7 @@ object YouTubeChannelParser {
                 shortsContinuation = shortsCont
             )
         }
-        // Sem aba selecionada (layout antigo / resposta sem tabs) - loop antigo
+
         val tabs = findTabs(json)
         var videos = emptyList<Track>()
         var shorts = emptyList<Track>()
@@ -197,7 +189,7 @@ object YouTubeChannelParser {
         if (channelName.isNotBlank()) {
             videos = videos.map { if (it.artist.isBlank()) it.copy(artist = channelName) else it }
             shorts = shorts.map { if (it.artist.isBlank()) it.copy(artist = channelName) else it }
-            // FIX PLAYLIST CANAL - playlist sem dono mostra so Playlist no card; usa nome do canal.
+
             playlists = playlists.map { if (it.owner.isNullOrBlank()) it.copy(owner = channelName) else it }
         }
         return ChannelData(
@@ -223,7 +215,7 @@ object YouTubeChannelParser {
     }
 
         fun parseShortsContinuation(json: JSONObject): Pair<List<Track>, String?> {
-        // FIX SHORTS CONTINUATION - shorts via aba nao tinha como paginar, agora tem igual videos/playlists
+
         val shorts = collectShorts(json)
         val cont = InnerTubeYouTube.findContinuationToken(json)
         return shorts.distinctBy { it.id } to cont
@@ -235,14 +227,11 @@ object YouTubeChannelParser {
         return playlists.distinctBy { it.id } to cont
     }
 
-    // FIX PLAYLISTS V3 - varre o JSON INTEIRO, ignora aba selecionada.
-    // parseChannelPage so le a aba selected=true. Se o YouTube marcar a errada, volta 0.
     fun parsePlaylistsWholeJson(json: JSONObject, channelName: String): List<Playlist> {
         val all = collectPlaylists(json).distinctBy { it.id }
         return all.map { if (it.owner.isNullOrBlank() && channelName.isNotBlank()) it.copy(owner = channelName) else it }
     }
 
-    // FIX PLAYLISTS V4 - diagnostico: quantos lockups vieram e como sao os 3 primeiros.
     fun debugLockups(json: JSONObject): String {
         val lockups = mutableListOf<JSONObject>()
         collect(json, "lockupViewModel", lockups)
@@ -258,8 +247,6 @@ object YouTubeChannelParser {
         }
         return "lockups=${lockups.size} renderers=${renderers.size} amostras=[$samples]"
     }
-
-
 
     internal fun parseHeaderVerifiedKind(json: JSONObject): VerifiedKind {
         return parseProfileHeaderVerifiedKind(
@@ -283,7 +270,7 @@ object YouTubeChannelParser {
                 ?: YouTubeSearchParser.textOf(h.optJSONObject("channelTitle")) ?: ""
             val avatar = YouTubeSearchParser.thumbnailOf(h.optJSONObject("avatar"))
             val banner = YouTubeSearchParser.thumbnailOf(h.optJSONObject("banner"))
-            // Descricao COMPLETA: o header as vezes traz so um trecho; o channelMetadataRenderer traz inteira. Fica a maior.
+
             val headerDesc = YouTubeSearchParser.textOf(h.optJSONObject("description"))
             val fullDesc = json.optJSONObject("metadata")?.optJSONObject("channelMetadataRenderer")?.optString("description")?.takeIf { it.isNotBlank() }
             val desc = listOfNotNull(headerDesc, fullDesc).maxByOrNull { it.length }
@@ -291,7 +278,7 @@ object YouTubeChannelParser {
                 ?: YouTubeSearchParser.textOf(h.optJSONObject("subscriberCount"))
             if (name.isNotBlank()) return Quint(name, avatar, banner, desc, subs)
         }
-        // Layout 2026: metadata.channelMetadataRenderer + pageHeaderViewModel (invio parse_channel_meta)
+
         val meta = json.optJSONObject("metadata")?.optJSONObject("channelMetadataRenderer")
         if (meta != null) {
             val name = meta.optString("title").takeIf { it.isNotBlank() } ?: ""
@@ -316,22 +303,18 @@ object YouTubeChannelParser {
         return Quint("", null, null, null, null)
     }
 
-    // ===================== SOBRE / contagem de videos =====================
-
     private data class RawImage(val url: String, val width: Int, val height: Int)
 
-    /** Texto do total de videos do canal, ex: "534 vídeos". Vem do header (InnerTube), nunca da contagem dos achados. */
     fun extractVideoCount(json: JSONObject): String? = findVideoCountText(json.optJSONObject("header"))
 
     private val VideoCountRegex = Regex("^\\s*[\\d.,]+\\s*(?:mil|mi|milh[õo]es|milhão|k|m|b)?\\s*v[ií]deos?\\s*\$", RegexOption.IGNORE_CASE)
     private val VideoCountInlineRegex = Regex("\\d[\\d.,]*\\s*(?:mil|mi|k|m|b)?\\s*v[ií]deos?\\b", RegexOption.IGNORE_CASE)
 
-    /** Procura "N vídeos" nos textos de um header (canal ou playlist de uploads). */
     fun findVideoCountText(node: Any?): String? {
         if (node == null) return null
         val strings = leafStrings(node)
         strings.firstOrNull { VideoCountRegex.matches(it) }?.let { return it.trim() }
-        // Fallback: tudo numa linha so, ex: "1,2 mi de inscritos • 534 vídeos"
+
         for (s in strings) {
             val low = s.lowercase()
             if (!low.contains("inscrit") && !low.contains("subscri")) continue
@@ -340,7 +323,6 @@ object YouTubeChannelParser {
         return null
     }
 
-    /** Fotos, banners, tags e total de videos do canal. */
     fun parseAbout(json: JSONObject): ChannelAboutInfo {
         val meta = json.optJSONObject("metadata")?.optJSONObject("channelMetadataRenderer")
         val headers = mutableListOf<JSONObject>()
@@ -362,7 +344,7 @@ object YouTubeChannelParser {
             }
         }
         if (tags.isEmpty()) {
-            // keywords vem numa string so: palavras soltas e "frases entre aspas"
+
             val keywords = meta?.optString("keywords").orEmpty()
             Regex("\"([^\"]+)\"|(\\S+)").findAll(keywords).forEach { m ->
                 val tag = (m.groups[1]?.value ?: m.groups[2]?.value).orEmpty().trim()
@@ -377,7 +359,6 @@ object YouTubeChannelParser {
         )
     }
 
-    /** Banner sempre na maior resolucao (as URLs do YouTube aceitam =wNNNN). */
     fun upscaleBanner(url: String): String = url.replace(Regex("=w\\d+"), "=w2560")
 
     private fun fixUrl(url: String): String = if (url.startsWith("//")) "https:$url" else url
@@ -431,7 +412,6 @@ object YouTubeChannelParser {
             .sortedBy { it.label.substringBefore("x").toIntOrNull() ?: Int.MAX_VALUE }
     }
 
-    /** Todos os textos (strings) de um trecho do JSON. */
     private fun leafStrings(node: Any?, limit: Int = 4000): List<String> {
         val out = ArrayList<String>()
         fun walk(n: Any?) {
@@ -462,8 +442,6 @@ object YouTubeChannelParser {
         return tabs
     }
 
-        // FIX CHANNEL TAB PARAMS - params vem da propria aba, nunca hardcoded (invio tab_params).
-    // Params antigos EgZ2aWRlb3MyAggA so devolvem a lista de abas, nao o conteudo.
     fun tabParams(json: JSONObject, segment: String): String? {
         val renderers = mutableListOf<JSONObject>()
         collect(json, "tabRenderer", renderers)
@@ -534,7 +512,7 @@ object YouTubeChannelParser {
             val published = YouTubeSearchParser.textOf(r.optJSONObject("publishedTimeText"))
 out += Track(id = videoId, title = title, artist = channel, durationSeconds = duration, thumbnailUrl = thumb, source = Source.YOUTUBE, publishedText = published, viewCount = YouTubeSearchParser.textOf(r.optJSONObject("viewCountText"))?.let { parseViewCount(it) }, channelAvatarUrl = YouTubeSearchParser.channelAvatarOf(r))
         }
-        // Layout 2026: lockupViewModel LOCKUP_CONTENT_TYPE_VIDEO (invio lockup_to_video)
+
         val lockups = mutableListOf<JSONObject>()
         collect(node, "lockupViewModel", lockups)
         for (lvm in lockups) {
@@ -590,7 +568,6 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
         return null
     }
 
-    /** Shorts do canal (reelItemRenderer, shortsLockupViewModel e lockup SHORTS). Nunca descarta Short por falta de titulo/thumbnail. */
     fun collectShorts(node: Any?): List<Track> {
         val out = mutableListOf<Track>()
         val reels = mutableListOf<JSONObject>()
@@ -603,13 +580,13 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
                 ?: shortThumbnail(videoId)
             out += Track(id = videoId, title = title, artist = "", durationSeconds = 0L, thumbnailUrl = thumb, source = Source.YOUTUBE)
         }
-        // Layout 2026: shortsLockupViewModel
+
         val slvms = mutableListOf<JSONObject>()
         collect(node, "shortsLockupViewModel", slvms)
         for (r in slvms) {
             shortFromLockup(r)?.let { out += it }
         }
-        // Lockup generico de Shorts
+
         val lockups = mutableListOf<JSONObject>()
         collect(node, "lockupViewModel", lockups)
         for (lvm in lockups) {
@@ -647,7 +624,6 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
         return Track(id = videoId, title = title, artist = "", durationSeconds = 0L, thumbnailUrl = thumb, source = Source.YOUTUBE)
     }
 
-    /** "Titulo do Short, 1,2 mil visualizações - reproduzir Short" -> "Titulo do Short". */
     private fun titleFromAccessibility(text: String): String? {
         if (text.isBlank()) return null
         val m = Regex("^(.*?),\\s*[\\d.,]+\\s*(?:mil|mi|M|K|B)?\\s*(?:visualiza|views).*\$", RegexOption.IGNORE_CASE).find(text)
@@ -671,7 +647,7 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
             val count = countText?.filter { it.isDigit() }?.toIntOrNull()
             out += Playlist(id = pid, title = title, owner = owner.ifBlank { null }, thumbnailUrl = thumb, trackCount = count, source = Source.YOUTUBE)
         }
-        // Layout 2026: lockupViewModel (mesma logica da busca)
+
         val lockups = mutableListOf<JSONObject>()
         collect(node, "lockupViewModel", lockups)
         for (lvm in lockups) {
@@ -688,7 +664,6 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
         return out
     }
 
-    /** Aba Lancamentos: albuns/singles. Detecta o tipo pelo texto "Álbum • 2020" / "Single • 2021" / "EP". */
     fun collectReleases(node: Any?): ChannelReleases {
         val items = collectPlaylists(node).distinctBy { it.id }
         var hasAlbums = false
@@ -706,7 +681,6 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
         return ChannelReleases(items, hasAlbums, hasSingles)
     }
 
-    /** Views + data dos metadataRows do lockup ("1,2 mi de visualizações • há 2 dias"). */
     fun lockupViewsDate(lvm: JSONObject): Pair<Long?, String?> {
         val rows = lvm.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel")
             ?.optJSONObject("metadata")?.optJSONObject("contentMetadataViewModel")
@@ -728,7 +702,6 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
         return views to date
     }
 
-    /** "1,2 mi de visualizações" -> 1200000; "534 mil" -> 534000; "1.234" -> 1234. */
     fun parseViewCount(text: String): Long? {
         val m = Regex("([\\d.,]+)\\s*(milh(?:ão|ões|oes)|mil|mi|bi|k|m|b)?", RegexOption.IGNORE_CASE).find(text) ?: return null
         val numRaw = m.groupValues[1]
@@ -763,7 +736,6 @@ out += Track(id = videoId, title = title, artist = "", durationSeconds = duratio
     }
 }
 
-// Keep this scan inside the profile header, never in shelves or search results.
 internal fun parseProfileHeaderVerifiedKind(vararg headers: JSONObject?): VerifiedKind {
     var kind = VerifiedKind.NONE
     fun accept(candidate: VerifiedKind) {
@@ -787,7 +759,7 @@ internal fun parseProfileHeaderVerifiedKind(vararg headers: JSONObject?): Verifi
                 val keys = node.keys()
                 while (keys.hasNext()) {
                     val field = keys.next()
-                    // Only profile text attachments and explicit badge fields may use generic check icons.
+
                     if (field == "title" || field == "channelTitle" || field == "subtitle" || field == "secondSubtitle") {
                         val title = node.optJSONObject(field)
                         val model = title?.optJSONObject("dynamicTextViewModel")

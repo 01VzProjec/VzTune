@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Playlists created by the user inside the app (Library "Suas playlists" tab). */
 @Singleton
 class LocalPlaylistsStore @Inject constructor(
     @ApplicationContext context: Context,
@@ -28,10 +27,9 @@ class LocalPlaylistsStore @Inject constructor(
     serializer = LocalPlaylist.serializer(),
     idOf = { it.id },
 ) {
-    /** Emits the playlist with [id], or null when it does not exist (anymore). */
+
     fun playlist(id: String): Flow<LocalPlaylist?> = items.map { list -> list.firstOrNull { it.id == id } }
 
-    /** Renames an existing local playlist. */
     suspend fun rename(playlistId: String, newName: String) {
         val clean = newName.trim()
         if (clean.isBlank()) return
@@ -40,14 +38,12 @@ class LocalPlaylistsStore @Inject constructor(
         }
     }
 
-    /** Updates the custom cover image path (or `vz_color:...` token) of an existing local playlist. */
     suspend fun updateCover(playlistId: String, coverPath: String?) {
         update(playlistId) { playlist ->
             playlist.copy(coverPath = coverPath)
         }
     }
 
-    /** Upgrade only missing/legacy automatic covers; never replace a picked photo. */
     suspend fun ensureEclipseCover(playlistId: String, logoRes: Int) {
         val current = playlist(playlistId).first() ?: return
         if (!needsGeneratedCover(current.coverPath)) return
@@ -57,7 +53,6 @@ class LocalPlaylistsStore @Inject constructor(
         }
     }
 
-    /** Appends [track] to the playlist, ignoring duplicates. */
     suspend fun addTrack(playlistId: String, track: Track) {
         val stored = StoredTrack.from(track)
         update(playlistId) { playlist ->

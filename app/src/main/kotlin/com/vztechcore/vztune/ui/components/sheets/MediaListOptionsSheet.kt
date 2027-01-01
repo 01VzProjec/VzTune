@@ -2,6 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 package com.vztechcore.vztune.ui.components.sheets
 
 import android.content.Intent
@@ -60,22 +61,6 @@ import com.vztechcore.vztune.ui.screens.medialist.MediaListUiState
 
 private val DownloadGreen = Color(0xFF22C55E)
 
-/**
- * Menu dos 3 pontinhos da playlist/album.
- *
- * FIX8: reescrito com a ORDEM PEDIDA, igual ao menu de faixa:
- *  1. Salvar na biblioteca
- *  2. Reproduzir a seguir
- *  3. Adicionar a fila
- *  4. Baixar playlist
- *  5. Ir para a pagina do canal
- *  6. Compartilhar
- * Depois, so pra playlist local: Renomear / Trocar capa / Excluir.
- *
- * A "pagina do canal" usa onOpenChannel (MediaListViewModel.onOpenArtist): YouTube
- * resolve o canal real via NewPipe, YT Music resolve por nome com contexto da
- * playlist, album abre o artista do album. Nunca chuta artista por nome solto.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaListOptionsSheet(
@@ -152,7 +137,7 @@ fun MediaListOptionsSheet(
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp),
         ) {
-            // Header: capa + titulo + dono.
+
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -193,7 +178,6 @@ fun MediaListOptionsSheet(
                 }
             }
 
-            // 1. Salvar na biblioteca
             MediaListSheetRow(
                 icon = if (state.isFavorite) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                 iconTint = if (state.isFavorite) Color(0xFFEC4899) else Color.White,
@@ -202,21 +186,21 @@ fun MediaListOptionsSheet(
                 } else if (state.isFavorite) "Remover da biblioteca" else "Salvar na biblioteca",
                 onClick = { onDismiss(); onToggleFavorite() },
             )
-            // 2. Reproduzir a seguir
+
             MediaListSheetRow(
                 icon = AppIcons.PlayNext,
                 label = "Reproduzir a seguir",
                 subtitle = "Toca a playlist depois da atual",
                 onClick = { onDismiss(); onPlayNextAll() },
             )
-            // 3. Adicionar a fila
+
             MediaListSheetRow(
                 icon = AppIcons.AddToQueue,
                 label = "Adicionar à fila",
                 subtitle = "Toca no final da fila",
                 onClick = { onDismiss(); onAddToQueueAll() },
             )
-            // 4. Baixar playlist / album
+
             if (allTracksDownloaded) {
                 MediaListSheetRow(
                     icon = AppIcons.DownloadDone,
@@ -240,7 +224,7 @@ fun MediaListOptionsSheet(
                     onClick = { onDismiss(); onDownloadAll() },
                 )
             }
-            // 5. Ir para a pagina do canal / artista
+
             if (!state.isLocal && (!ownerName.isNullOrBlank() || !state.artistId.isNullOrBlank())) {
                 MediaListSheetRow(
                     icon = if (isYouTubePlaylist) AppIcons.Person else AppIcons.ArtistIcon,
@@ -255,7 +239,7 @@ fun MediaListOptionsSheet(
                 MediaListSheetRow(icon = AppIcons.DeleteFilled, iconTint = Color(0xFFF87171),
                     label = "Excluir playlist", onClick = { showDeleteConfirm = true })
             }
-            // Compartilhar fica por ultimo.
+
             MediaListSheetRow(
                 icon = AppIcons.Share,
                 label = "Compartilhar",
@@ -269,7 +253,6 @@ fun MediaListOptionsSheet(
                     context.startActivity(Intent.createChooser(intent, null))
                 },
             )
-
 
         }
     }

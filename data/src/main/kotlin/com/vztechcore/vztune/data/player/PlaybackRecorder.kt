@@ -14,18 +14,6 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Records what plays in the app:
- *
- *   - "Recentemente tocadas" ([PlayHistoryStore])  → as soon as a track starts.
- *   - "Mais ouvidas" ([MostPlayedStore])            → only after 50% of the
- *     track OR 30 seconds played (whichever comes first). This matches the
- *     YouTube / Spotify convention and prevents skipped tracks from counting
- *     as played.
- *
- * Runs on [ApplicationScope] so it survives ViewModel destruction. Called
- * once from [com.vztechcore.vztune.VzTuneApplication.onCreate].
- */
 @Singleton
 class PlaybackRecorder @Inject constructor(
     private val playerController: PlayerController,
@@ -35,13 +23,10 @@ class PlaybackRecorder @Inject constructor(
 ) {
     private var started = false
 
-    /** Last track key seen (source + id); used to detect track changes. */
     private var lastTrackKey: String? = null
 
-    /** True after the current track crossed the "played" threshold. */
     private var counted = false
 
-    /** Starts listening to the player; idempotent. */
     fun start() {
         if (started) return
         started = true
@@ -53,7 +38,7 @@ class PlaybackRecorder @Inject constructor(
                 if (key != lastTrackKey) {
                     lastTrackKey = key
                     counted = false
-                    // History is immediate: "recently played" means "recently opened".
+
                     if (track != null) {
                         historyStore.add(track)
                     }
@@ -67,10 +52,6 @@ class PlaybackRecorder @Inject constructor(
         }
     }
 
-    /**
-     * 50% of the track OR 30 seconds, whichever is shorter.
-     * If duration is still unknown (0), falls back to 30 seconds.
-     */
     private fun hasCrossedPlayThreshold(state: PlaybackState): Boolean {
         val duration = state.durationMs
         val position = state.positionMs

@@ -7,16 +7,6 @@ package com.vztechcore.vztune.ui.components.auth
 
 import java.util.Locale
 
-/**
- * Adivinhar o pais do numero de WhatsApp.
- * Regra (na ordem):
- *  1. Comeca com + ou 00 + codigo conhecido -> usa esse codigo (ex: +55, 0055, 001).
- *     Se comeca com 00 mas o codigo nao bate com nenhum pais conhecido, devolve null
- *     pra pessoa escolher o pais certo no picker.
- *  2. Sem codigo (ex: (37) 9 9935-6789) -> usa o pais do celular (Locale) como palpite.
- *     No Brasil = +55. Se o Locale nao tiver pais, cai pra +55.
- *  3. Picker: lista curta dos paises mais comuns. Escolheu, usa ele.
- */
 data class CountryCallingCode(
     val iso: String,
     val name: String,

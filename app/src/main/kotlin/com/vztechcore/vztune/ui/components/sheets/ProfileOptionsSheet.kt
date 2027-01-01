@@ -50,17 +50,6 @@ import com.vztechcore.vztune.ui.icons.media.Groups
 
 private val ProfileSheetColor = Color(0xFF121829)
 
-/**
- * Menu de 3 pontinhos das telas de Canal e de Artista (sobe de baixo pra cima, igual aos outros).
- *
- * SO tem 2 linhas agora:
- *  - "Outros encontrados" (icone Groups) -> abre o segundo menu com tudo junto
- *  - "Compartilhar"
- *
- * Antes, a secao "Outros" (mesmo nome + relacionados) ficava DENTRO deste menu,
- * misturada, sem foto e limitada a 5. Agora ela mora so no segundo menu
- * (FoundProfilesSheet), com foto, nome e a fileira de relacionados.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileOptionsSheet(
@@ -70,8 +59,7 @@ fun ProfileOptionsSheet(
     onFoundProfilesClick: () -> Unit,
     onShareClick: () -> Unit,
     onDismiss: () -> Unit,
-    // Legado: nao usados mais. Mantidos pra nao quebrar quem ainda passa eles.
-    // Relacionados + mesmo nome agora vivem em FoundProfilesSheet.
+
     relatedArtists: List<Artist> = emptyList(),
     foundArtists: List<Artist> = emptyList(),
     foundChannels: List<Artist> = emptyList(),
@@ -107,12 +95,6 @@ fun ProfileOptionsSheet(
     }
 }
 
-/**
- * Segundo menu: "Outros encontrados".
- *  - "Com o mesmo nome": lista vertical, COM FOTO (circulo) + nome + tipo/inscritos.
- *  - "Relacionados": fileira horizontal de circulos com foto + nome (igual a da tela).
- * Sem foto = icone Person/Artist dentro do circulo, nunca circulo vazio.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FoundProfilesSheet(

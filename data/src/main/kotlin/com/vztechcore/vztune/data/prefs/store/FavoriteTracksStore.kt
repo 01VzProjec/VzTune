@@ -15,10 +15,6 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Manages exclusively the list of user-favorited tracks.
- * Never triggers automatic downloads.
- */
 @Singleton
 class FavoriteTracksStore @Inject constructor(
     @ApplicationContext context: Context,

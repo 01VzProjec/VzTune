@@ -54,10 +54,6 @@ class LibraryViewModel @Inject constructor(
 
     private val selectedTab = MutableStateFlow(LibraryTab.OVERVIEW)
 
-
-    // combine() de 6 flows caía na sobrecarga vararg (Array<T>) e não compilava
-    // no coroutines 1.9.0 / Kotlin 2.0.21 deste projeto. Aninhado em 4 + 2 (que já
-    // compilam aqui) resolve sem mudar o comportamento.
     private val baseState = combine(
         selectedTab,
         historyStore.tracks,
@@ -78,7 +74,7 @@ class LibraryViewModel @Inject constructor(
         baseState,
         downloadedState,
     ) { base, dl ->
-        // Playlists criadas no app ficam em Suas playlists, sem apagar as faixas.
+
         val visibleDownloaded = dl.downloaded.filter { item ->
             !isLocalPlaylistId(item.id) && item.trackKeys.isNotEmpty() && item.trackKeys.all { it in dl.downloadedKeys }
         }
@@ -134,7 +130,6 @@ class LibraryViewModel @Inject constructor(
 
     fun onTrackClick(track: Track) { playerController.playQueue(SmartPlaybackQueue.build(track, uiState.value.recentTracks), 0) }
 
-    /** Creates a local playlist; without a cover it shows the thumbnails of its tracks. */
     init {
         viewModelScope.launch {
             localStore.items.collect { playlists ->

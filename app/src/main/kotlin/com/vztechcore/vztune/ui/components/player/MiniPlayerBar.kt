@@ -96,10 +96,6 @@ fun MiniPlayerBar(
     val shape = RoundedCornerShape(20.dp)
     val isVideo = track.source == Source.YOUTUBE
 
-    // Smooth progress: playback.progress so atualiza 1x por segundo, por isso
-    // o contorno da thumbnail pulava a cada segundo. Aqui a gente interpola
-    // entre um update e o proximo com animacao linear de 1000 ms, ai o slide
-    // anda continuo, sem pulo. Seek / troca de faixa pula direto, nao desliza.
     val smoothProgressAnim = remember { Animatable(progress.coerceIn(0f, 1f)) }
     LaunchedEffect(progress, track.id) {
         val target = progress.coerceIn(0f, 1f)
@@ -292,7 +288,6 @@ private fun DiscThumbWithProgress(
     }
 }
 
-
 @Composable
 private fun CompactMiniPlayerContent(
     track: Track,
@@ -311,9 +306,6 @@ private fun CompactMiniPlayerContent(
     val isVideo = track.source == Source.YOUTUBE
     val clampedProgress = progress.coerceIn(0f, 1f)
 
-    // Smooth progress: mesmo motivo do MiniPlayerBar, a barra inferior pulava
-    // 1x por segundo. Interpola com animacao linear de 1000 ms pra ela andar
-    // continua, sem pulo. Seek / troca de faixa pula direto.
     val smoothProgressAnim = remember { Animatable(progress.coerceIn(0f, 1f)) }
     LaunchedEffect(progress, track.id) {
         val target = progress.coerceIn(0f, 1f)
@@ -468,7 +460,6 @@ private fun CompactMiniPlayerContent(
             }
         }
 
-        // Bottom track progress bar
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)

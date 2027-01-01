@@ -32,10 +32,6 @@ import com.vztechcore.vztune.ui.components.text.openUrlInBrowser
 
 private val AboutLinkColor = Color(0xFF5AB0FF)
 
-/**
- * Aba "Sobre" do canal: Descricao (com links clicaveis), Inscritos, Videos, Fotos, Banners e TAGS.
- * Fotos e Banners mostram o tamanho (72x72, 120x120...) e abrem o link direto da imagem.
- */
 @Composable
 internal fun ChannelAboutSection(state: ArtistUiState, modifier: Modifier = Modifier) {
     val about = state.about

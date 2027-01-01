@@ -8,9 +8,6 @@ package com.vztechcore.vztune.data.ytmusic
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Thumbnail extraction helpers. All state is read from JSON nodes.
- */
 internal object YTMusicThumbnailUtils {
 
     fun thumbnailOf(root: JSONObject?): String? {

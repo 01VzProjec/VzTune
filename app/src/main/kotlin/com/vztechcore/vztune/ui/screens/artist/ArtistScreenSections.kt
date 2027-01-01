@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Renders artist shelves, the popular-tracks pager, and the saved-tracks destination.
 package com.vztechcore.vztune.ui.screens.artist
 
 import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
@@ -160,8 +159,6 @@ internal fun ArtistDescription(description: String?) {
     }
 }
 
-
-/** Header de secao com balao "Tocar tudo" (so em Musicas) + icone > pra ver tudo. Substitui o "Mais". */
 @Composable
 internal fun SectionHeaderArrow(
     title: String,
@@ -196,12 +193,6 @@ internal fun SectionHeaderArrow(
     }
 }
 
-/**
- * Cabecalho do canal igual a foto do YouTube, mas no tema VzTune (preto AMOLED).
- * Banner 16:9 arredondado, avatar redondo, nome + selo, @handle, inscritos • videos,
- * descricao com ...mais, botao Seguir (mesmo sistema do artista),
- * abas Videos | Shorts | Playlists.
- */
 @Composable
 internal fun ChannelHeader(
     state: ArtistUiState,
@@ -230,12 +221,12 @@ searchOpen: Boolean = false,
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) { if (searchOpen) searchFocus.requestFocus() }
     val handle = state.channelHandle?.takeIf { it.isNotBlank() }
-    // Inscritos • total de videos do canal (vem do InnerTube), nunca a contagem dos videos carregados.
+
     val subscribersLabel = listOfNotNull(
         state.subscribers?.takeIf { it.isNotBlank() },
         state.videoCountText?.takeIf { it.isNotBlank() },
     ).joinToString(" • ").takeIf { it.isNotBlank() }
-    // Abas dinamicas (o numero e o id fixo da aba): Inicio e Sobre sempre; Videos / Playlists (Albuns) / Shorts so com conteudo.
+
     val tabs = buildList<Pair<Int, String>> {
         add(0 to "Início")
         if (state.videos.isNotEmpty()) add(1 to "Vídeos")
@@ -246,7 +237,7 @@ searchOpen: Boolean = false,
     Column(
         Modifier.fillMaxWidth().background(Color.Black)
     ) {
-        // Barra de cima: voltar | compartilhar. Desce pra nao ficar em cima da barra de infos do celular.
+
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -258,7 +249,7 @@ searchOpen: Boolean = false,
                 MediaListCircleButton(AppIcons.MoreVert, "Mais opções", onMoreClick)
             }
         }
-        // Lupa: campo de busca dentro do canal, filtra os videos/playlists ja carregados.
+
         if (searchOpen) {
             SearchBar(
                 query = searchQuery,
@@ -270,7 +261,7 @@ searchOpen: Boolean = false,
                 closeOnStart = true,
             )
         }
-        // FIX18 - Banner: so aparece se o criador tem banner. Sem banner = sem card vazio. Tamanho exato do criador: sem aspectRatio fixo, a imagem manda na altura (FillWidth).
+
         if (!state.bannerUrl.isNullOrBlank()) {
             Box(
 Modifier.fillMaxWidth().padding(horizontal = 16.dp).aspectRatio(1707f / 283f).clip(RoundedCornerShape(12.dp)).clickable { onBannerClick() }
@@ -278,7 +269,7 @@ Modifier.fillMaxWidth().padding(horizontal = 16.dp).aspectRatio(1707f / 283f).cl
                 AsyncImage(model = state.bannerUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
-        // Avatar + nome + @ + inscritos
+
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -306,11 +297,11 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
                 }
             }
         }
-        // Descricao com ...mais (clica pra expandir)
+
         if (!state.description.isNullOrBlank()) {
             val description = state.description
             if (descExpanded) {
-                // Aberta: descricao COMPLETA, sem limite de linhas, com e-mail / telefone / @usuario / site clicaveis.
+
                 LinkifiedText(
                     text = description,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -330,7 +321,7 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             }
             Spacer(Modifier.height(12.dp))
         }
-        // So Seguir, mesmo sistema do artista: Seguir / Seguindo, troca com onFollowClick (isFollowing).
+
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -359,7 +350,7 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             )
         }
         Spacer(Modifier.height(16.dp))
-        // Abas igual a foto, com sublinhado na selecionada
+
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -377,15 +368,12 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
     if (showLoginExplainer) { LoginExplainerSheet(onDismiss = { showLoginExplainer = false }) }
 }
 
-/** Slide de Musicas populares: 4 faixas por pagina, arrasta da direita pra esquerda pra proxima fileira de 4. */
-// Retain four tracks per column and the existing sixteen-track shelf limit.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SongsSlide(tracks: List<Track>, onSongClick: (Track) -> Unit, onTrackInfoClick: (Track) -> Unit) {
     ArtistTracksPager(tracks.take(16), onSongClick, onTrackInfoClick)
 }
 
-// Both shelves snap to groups of four; only the popular shelf imposes a limit.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ArtistTracksPager(
@@ -415,7 +403,6 @@ internal fun ArtistTracksPager(
     }
 }
 
-/** FIX15: Relacionados - foto circular, nome, ouvintes mensais. Ex: Vtzin x / 1,55 mi ouvintes mensais. */
 @Composable
 internal fun RelatedArtistCard(
     artist: Artist,
@@ -461,8 +448,6 @@ internal fun RelatedArtistCard(
     }
 }
 
-
-/** Botao "Buscar mais" do canal: busca a proxima leva de videos/playlists no YouTube. */
 @Composable
 private fun ChannelLoadMoreButton(label: String, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
@@ -472,7 +457,6 @@ private fun ChannelLoadMoreButton(label: String, onClick: () -> Unit) {
     }
 }
 
-/** Botao redondo com a seta para baixo (ExpandMore): mostra +4 itens da secao. */
 @Composable
 private fun ChannelShowMoreButton(onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -482,7 +466,6 @@ private fun ChannelShowMoreButton(onClick: () -> Unit) {
     }
 }
 
-/** INICIO do canal: video mais famoso em destaque + Para voce + Videos + Mais acessados + Playlists. */
 @Composable
 private fun ChannelHome(
     state: ArtistUiState,
@@ -499,14 +482,14 @@ private fun ChannelHome(
     var playlistsShown by remember { mutableStateOf(4) }
     val nowPlaying = LocalNowPlaying.current
     Column(Modifier.fillMaxWidth()) {
-        // 1) Video mais famoso: card 16:9 grande preenchido, igual ao da aba Videos do Search.
+
         val top = state.mostViewedVideo
         if (top != null) {
             val playback = nowPlaying.playbackOf(top)
             MediaListVideoCard(track = top, isPlaying = playback.isPlaying, isPaused = playback.isPaused, onClick = { onVideoClick(top) }, onMoreClick = { onTrackInfoClick(top) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalPadding = 0.dp)
             Spacer(Modifier.height(SectionGap))
         }
-        // 2) Para voce: fileira 16:9 que arrasta pro lado, ate 50 videos do canal.
+
         if (state.videos.isNotEmpty()) {
             Text(text = "Para você", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             LazyRow(contentPadding = RowPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -517,7 +500,7 @@ private fun ChannelHome(
             }
             Spacer(Modifier.height(SectionGap))
         }
-        // 3) Videos: 4 em lista + seta pra mostrar +4, infinitamente.
+
         if (state.videos.isNotEmpty()) {
             SectionHeaderArrow(title = "Vídeos", onArrowClick = onGoVideos)
             state.videos.take(videosShown).forEach { video ->
@@ -526,12 +509,12 @@ private fun ChannelHome(
             if (videosShown < state.videos.size || state.hasMoreVideos) {
                 ChannelShowMoreButton(onClick = {
                     videosShown += 4
-                    if (videosShown > state.videos.size && state.hasMoreVideos) { /* proxima leva vem pelo Buscar mais da aba Videos */ }
+                    if (videosShown > state.videos.size && state.hasMoreVideos) {  }
                 })
             }
             Spacer(Modifier.height(SectionGap))
         }
-        // 4) Videos mais acessados: os mais vistos em ordem, mesmo sistema 4 + 4.
+
         val byViews = state.videosByViews
         if (byViews.isNotEmpty()) {
             SectionHeaderArrow(title = "Vídeos mais acessados", onArrowClick = onGoVideosTop)
@@ -541,7 +524,7 @@ private fun ChannelHome(
             if (topShown < byViews.size) ChannelShowMoreButton(onClick = { topShown += 4 })
             Spacer(Modifier.height(SectionGap))
         }
-        // 5) Playlists: 4 em lista + seta pra mostrar +4.
+
         if (state.channelPlaylists.isNotEmpty()) {
             SectionHeaderArrow(title = "Playlists", onArrowClick = onGoPlaylists)
             state.channelPlaylists.take(playlistsShown).forEach { playlist ->

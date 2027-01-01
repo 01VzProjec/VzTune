@@ -21,11 +21,6 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.IOException
 
-/**
- * Base class for every small "list persisted as JSON" store (history, followed artists,
- * favorite playlists, local playlists...). Subclasses only declare the file name,
- * the item serializer and how to identify an item; all list operations live here.
- */
 abstract class JsonListStore<T : Any>(
     context: Context,
     storeName: String,
@@ -45,15 +40,12 @@ abstract class JsonListStore<T : Any>(
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it.readList() }
 
-    /** Emits whether an item with [id] is stored. */
     fun contains(id: String): Flow<Boolean> = items.map { list -> list.any { idOf(it) == id } }
 
-    /** Puts [item] at the top, replacing any previous entry with the same id. */
     suspend fun addFirst(item: T) = edit { current ->
         (listOf(item) + current.filterNot { idOf(it) == idOf(item) }).take(maxItems)
     }
 
-    /** Adds the item if missing, removes it otherwise. */
     suspend fun toggle(item: T) = edit { current ->
         if (current.any { idOf(it) == idOf(item) }) {
             current.filterNot { idOf(it) == idOf(item) }
@@ -72,7 +64,6 @@ abstract class JsonListStore<T : Any>(
         dataStore.edit { it.remove(key) }
     }
 
-    /** Rewrites the whole list; subclasses use it for operations the base class does not cover. */
     protected suspend fun edit(transform: (List<T>) -> List<T>) {
         dataStore.edit { prefs ->
             prefs[key] = json.encodeToString(listSerializer, transform(prefs.readList()))

@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Shows verified likes and playlist memberships in a read-only, scrolling bottom sheet.
 package com.vztechcore.vztune.ui.screens.artist
 
 import com.vztechcore.vztune.ui.components.badges.ArtistPlatform
@@ -58,7 +57,6 @@ internal fun ArtistLibraryLocationsSheet(entry: ArtistLibraryUsage, onDismiss: (
     }
 }
 
-/** Square real artwork, with a platform mark underneath and a fallback if no cover is known. */
 @Composable
 private fun ArtistLibraryPlaylistCard(place: ArtistLibraryLocation, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {

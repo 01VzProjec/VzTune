@@ -59,17 +59,6 @@ import com.vztechcore.vztune.ui.icons.actions.Check
 import com.vztechcore.vztune.ui.icons.actions.Close
 import com.vztechcore.vztune.ui.icons.actions.ExclamationCircle
 
-// InfoBar — barra de informações do app.
-// - Canto superior direito, animação de gaveta: entra 0.5s, fica 3.0s, sai 0.5s.
-// - Faixa colorida na esquerda: verde = deu certo, laranja = mais ou menos, vermelho = erro.
-// - No erro, tocar no ícone (!) abre um submenu de baixo pra cima com os motivos
-//   possíveis (erro 400, conta de criador, sessão expirada, sem conexão...).
-// Uso de qualquer lugar do app (ViewModel, composable, repositório):
-//     InfoCenter.showSuccess(InfoCenter.GLOBAL, "Playlist criada.")
-//     InfoCenter.showError(InfoCenter.GLOBAL, "Não foi possível comentar.", InfoAction.COMMENT, "400")
-// O host global já está montado no AppNavHost; o host dos comentários fica
-// dentro do painel de comentários (o sheet cobre a tela, então ele tem canal próprio).
-
 enum class InfoType { SUCCESS, WARNING, ERROR }
 
 enum class InfoAction { COMMENT, LIKE_COMMENT, LIKE, SUBSCRIBE, PLAYLIST, YTMUSIC, PLAYBACK, GENERIC }
@@ -147,12 +136,10 @@ object InfoCenter {
     }
 }
 
-/** Extrai "400" de mensagens como "O YouTube não confirmou a ação (HTTP 400)." */
 private val HTTP_CODE = Regex("HTTP\\s*(\\d{3})", RegexOption.IGNORE_CASE)
 fun extractHttpCode(message: String?): String? =
     message?.let { HTTP_CODE.find(it)?.groupValues?.getOrNull(1) }
 
-/** Mapeia o tipo de ação do Auth para a ação da barra (motivos do submenu). */
 fun actionForType(type: String): InfoAction = when (type) {
     "comment", "reply" -> InfoAction.COMMENT
     "commentLike" -> InfoAction.LIKE_COMMENT

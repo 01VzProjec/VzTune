@@ -45,10 +45,6 @@ import com.vztechcore.vztune.ui.components.layout.AppBottomBar
 import com.vztechcore.vztune.ui.components.player.MiniPlayerBar
 import com.vztechcore.vztune.ui.screens.main.MiniPlayerViewModel
 
-/**
- * Bottom chrome of the app: download banner, mini player (expanded or compact) and bottom bar.
- * Na tela Shorts nada disso aparece (imersiva, player proprio).
- */
 @Composable
 fun BoxScope.PlaybackChrome(
     navController: NavController,

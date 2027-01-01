@@ -96,10 +96,6 @@ import kotlinx.coroutines.delay
 
 import com.vztechcore.vztune.core.domain.music.Track
 
-/**
- * Handoff em memoria da lista de Shorts pra tela cheia (a rota leva so a chave).
- * Guarda no maximo 5 feeds; o mais antigo sai quando entra um novo.
- */
 object ShortsFeed {
     private val feeds = LinkedHashMap<String, List<Track>>()
 

@@ -9,25 +9,16 @@ import com.vztechcore.vztune.core.domain.music.Source
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Shared in-memory caches across the whole YT Music pipeline.
- * Same lifetime as the app process — keyed by videoId or browse/query key.
- */
 internal object YTMusicCaches {
 
-    /** Which source each video belongs to (YT_MUSIC vs YOUTUBE). */
     val sourceCache = ConcurrentHashMap<String, Source>()
 
-    /** Resolved artist name per video (avoids repeated player calls). */
     val authorCache = ConcurrentHashMap<String, String>()
 
-    /** Resolved thumbnail URL per video. */
     val thumbnailCache = ConcurrentHashMap<String, String?>()
 
-    /** Video IDs whose source is still uncertain. */
     val uncertainIds = ConcurrentHashMap.newKeySet<String>()
 
-    /** Raw JSON TTL caches to reduce burst traffic against music.youtube.com. */
     val searchCache = TtlCache<String, JSONObject>(maxEntries = 60, ttlMs = 3 * 60 * 1000L)
     val artistCache = TtlCache<String, JSONObject>(maxEntries = 40, ttlMs = 5 * 60 * 1000L)
     val albumCache = TtlCache<String, JSONObject>(maxEntries = 40, ttlMs = 5 * 60 * 1000L)

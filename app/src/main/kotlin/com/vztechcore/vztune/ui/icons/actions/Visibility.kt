@@ -8,7 +8,6 @@ package com.vztechcore.vztune.ui.icons.actions
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.vztechcore.vztune.ui.icons.AppIcons
 
-// Olho (Material visibility) - ocultar/mostrar interface dos Shorts.
 val AppIcons.Visibility: ImageVector
     get() = AppIcons.icon(
         name = "Visibility",

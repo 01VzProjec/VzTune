@@ -2,7 +2,7 @@
  * Copyright (C) 2026 VzTechCore
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+
 package com.vztechcore.vztune.ui.components.search
 
 import com.vztechcore.vztune.ui.components.badges.VerifiedBadge
@@ -121,7 +121,7 @@ import kotlinx.coroutines.flow.Flow
                 onNeedLogin = {
                     if (channelId != null) showLogin = true
                     else try {
-                        // The history may only know the artist's browse ID, not a channel ID.
+
                         context.startActivity(Intent(Intent.ACTION_VIEW, profileUrl))
                     } catch (_: android.content.ActivityNotFoundException) {
                         android.widget.Toast.makeText(context, "Não foi possível abrir o YT Music.", android.widget.Toast.LENGTH_SHORT).show()

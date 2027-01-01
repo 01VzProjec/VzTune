@@ -11,7 +11,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import com.vztechcore.vztune.data.prefs.models.DownloadedPlaylist
 
-/** Playlists/álbuns baixados; mostrados na aba "Playlists baixadas" da Biblioteca. */
 @Singleton
 class DownloadedPlaylistsStore @Inject constructor(
     @ApplicationContext context: Context,

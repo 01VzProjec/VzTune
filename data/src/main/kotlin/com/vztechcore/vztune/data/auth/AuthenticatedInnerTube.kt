@@ -1,7 +1,8 @@
-// Copyright (C) 2026 VzTechCore - Vtzin x
-// Authenticated InnerTube client. Same API keys the project already
-// uses for anonymous InnerTube calls, now with Cookie +
-// SAPISIDHASH headers from the signed-in account.
+/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.vztechcore.vztune.data.auth
 
 import kotlinx.coroutines.Dispatchers
@@ -28,12 +29,6 @@ class AuthenticatedInnerTube @Inject constructor() {
         .writeTimeout(25, TimeUnit.SECONDS)
         .build()
 
-    /**
-     * POST https://www.youtube.com/youtubei/v1/<endpoint>?key=<apiKey>
-     * [buildBody] receives the base body (already with context) and
-     * adds endpoint-specific fields. Returns the raw JSON so every
-     * caller can parse only what it needs.
-     */
     suspend fun post(
         endpoint: String,
         account: YouTubeAccount,
@@ -88,7 +83,7 @@ class AuthenticatedInnerTube @Inject constructor() {
             val json = runCatching { JSONObject(text) }.getOrElse {
                 throw InnerTubeAuthException(response.code, "Resposta invalida do YouTube em $endpoint.")
             }
-            // InnerTube embeds auth errors inside a 200 body.
+
             val error = json.optJSONObject("error")
             if (error != null) {
                 val status = error.optString("status", "")

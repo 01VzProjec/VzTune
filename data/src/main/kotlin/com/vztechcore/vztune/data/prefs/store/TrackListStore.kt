@@ -11,7 +11,6 @@ import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** A [JsonListStore] of tracks, most recent first. Shared by every "played tracks" list. */
 abstract class TrackListStore(
     context: Context,
     storeName: String,
@@ -28,9 +27,7 @@ abstract class TrackListStore(
 
     open suspend fun add(track: Track) = addFirst(StoredTrack.from(track))
 
-    /** Adds the track if missing, removes it otherwise. */
     suspend fun toggle(track: Track) = toggle(StoredTrack.from(track))
 
-    /** Emits whether [track] is in the list. */
     fun containsTrack(track: Track): Flow<Boolean> = contains(StoredTrack.from(track).key)
 }

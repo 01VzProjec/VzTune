@@ -31,7 +31,7 @@ val AppIcons.FeedOutline: ImageVector
                 ).toNodes(),
                 fill = null,
                 stroke = SolidColor(Color.White),
-                strokeLineWidth = 2.4f,
+                strokeLineWidth = 4.0f,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(

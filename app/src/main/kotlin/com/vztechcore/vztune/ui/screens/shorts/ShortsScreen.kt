@@ -10,6 +10,16 @@ import com.vztechcore.vztune.ui.icons.actions.PictureInPicture
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import android.content.Intent
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.database.ContentObserver
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.compose.animation.core.animateFloatAsState
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -141,6 +151,16 @@ internal fun ShortsScreen(
     isFeedMode: Boolean = false,
 ) {
     val context = LocalContext.current
+    DisposableEffect(context) {
+        val window = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+            ?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     val shouldHandleLifecycle by androidx.compose.runtime.rememberUpdatedState(isCurrentDestination)
     val pipActive by androidx.compose.runtime.rememberUpdatedState(isPiPActive)
     DisposableEffect(activityLifecycle) {
@@ -159,9 +179,9 @@ internal fun ShortsScreen(
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             if (isFeedMode && state.isLoading) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Loading()
-                    Spacer(Modifier.height(12.dp))
                     Text("Carregando Feed...", color = Color.White.copy(alpha = 0.75f))
+                    Spacer(Modifier.height(12.dp))
+                    Loading(modifier = Modifier.size(120.dp))
                 }
             } else if (isFeedMode) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 32.dp)) {
@@ -483,6 +503,13 @@ internal fun ShortsScreen(
                 }
             }
 
+            ReelsVolumeBar(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 56.dp, start = 20.dp, end = 20.dp),
+            )
+
             if (!showComments) ShortsProgressBar(player = player, videoId = currentTrack.id,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = feedBottomInset))
             AnimatedVisibility(
@@ -720,6 +747,84 @@ internal fun ShortsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReelsVolumeBar(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    var fraction by remember {
+        val max = (audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+        val cur = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: max
+        mutableFloatStateOf(cur.toFloat() / max.toFloat())
+    }
+    var changeToken by remember { mutableLongStateOf(0L) }
+    var visible by remember { mutableStateOf(false) }
+
+    DisposableEffect(context, audioManager) {
+        if (audioManager == null) {
+            return@DisposableEffect onDispose {}
+        }
+        var lastVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                if (cur != lastVol) {
+                    lastVol = cur
+                    fraction = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+                    changeToken++
+                }
+            }
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.System.CONTENT_URI,
+            true,
+            observer,
+        )
+        onDispose {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
+    }
+
+    LaunchedEffect(changeToken) {
+        if (changeToken > 0L) {
+            visible = true
+            delay(1_800L)
+            visible = false
+        }
+    }
+
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(durationMillis = 120),
+        label = "reelsVolumeFraction",
+    )
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(140)),
+        exit = fadeOut(tween(260)),
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.28f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedFraction.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White),
+            )
         }
     }
 }

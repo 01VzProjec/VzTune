@@ -69,8 +69,9 @@ class CookieAccountRepository(
         stateFlow.value = cur.copy(
             isLoggedIn = Auth.isLoggedIn,
             channelName = Auth.channelName ?: cached.channelName ?: cur.channelName,
-            channelId = cached.channelId ?: cur.channelId,
-            avatarUrl = cached.avatarUrl ?: cur.avatarUrl,
+            channelId = Auth.channelId ?: cached.channelId ?: cur.channelId,
+            avatarUrl = Auth.channelAvatarUrl ?: cached.avatarUrl ?: cur.avatarUrl,
+            bannerUrl = Auth.channelBannerUrl ?: cached.bannerUrl ?: cur.bannerUrl,
             likedVideoIds = cached.likedVideoIds,
             likedMusicIds = cached.likedMusicIds,
             subscribedChannelIds = cached.subscribedChannelIds,
@@ -95,7 +96,7 @@ class CookieAccountRepository(
     }
     private fun persistCurrent() {
         val s = stateFlow.value
-        AccountCacheStore.save(appContext, CachedAccount(s.likedVideoIds, s.likedMusicIds, s.subscribedChannelIds, s.subscribedChannels, s.myCommentedVideoIds, s.myComments, s.myPlaylists, s.myPublishedVideos, s.allTags, s.lastSyncMillis, s.channelName, s.channelId, s.avatarUrl))
+        AccountCacheStore.save(appContext, CachedAccount(s.likedVideoIds, s.likedMusicIds, s.subscribedChannelIds, s.subscribedChannels, s.myCommentedVideoIds, s.myComments, s.myPlaylists, s.myPublishedVideos, s.allTags, s.lastSyncMillis, s.channelName, s.channelId, s.avatarUrl, s.bannerUrl))
     }
     fun updateSettings(settings: SyncSettings) {
         SyncSettingsStore.save(appContext, settings)
@@ -189,7 +190,7 @@ class CookieAccountRepository(
                 val latest = stateFlow.value
                 val latestComments = (comments + latest.myComments.filterNot { it.text.isBlank() && it.commentedAt.isBlank() }).distinct()
                 val newSync = now
-                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = Auth.channelName ?: stateFlow.value.channelName, avatarUrl = Auth.channelAvatarUrl ?: stateFlow.value.avatarUrl, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = latestComments.map { it.videoId }.toSet(), myComments = latestComments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)
+                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = Auth.channelName ?: stateFlow.value.channelName, channelId = Auth.channelId ?: stateFlow.value.channelId, avatarUrl = Auth.channelAvatarUrl ?: stateFlow.value.avatarUrl, bannerUrl = Auth.channelBannerUrl ?: stateFlow.value.bannerUrl, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = latestComments.map { it.videoId }.toSet(), myComments = latestComments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)
                 pushToVzAuth(liked, subs)
                 persistCurrent()
                 AccountResult.Success

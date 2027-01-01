@@ -25,7 +25,8 @@ data class CachedAccount(
     val lastSyncMillis: Long = 0L,
     val channelName: String? = null,
     val channelId: String? = null,
-    val avatarUrl: String? = null
+    val avatarUrl: String? = null,
+    val bannerUrl: String? = null
 )
 
 object AccountCacheStore {
@@ -95,6 +96,7 @@ object AccountCacheStore {
         o.put("channelName", c.channelName ?: "")
         o.put("channelId", c.channelId ?: "")
         o.put("avatar", c.avatarUrl ?: "")
+        o.put("banner", c.bannerUrl ?: "")
         return o.toString()
     }
 
@@ -109,6 +111,6 @@ object AccountCacheStore {
         val a3 = o.optJSONArray("playlists"); if (a3 != null) for (i in 0 until a3.length()) { val x = a3.getJSONObject(i); val v = mutableListOf<String>(); val va = x.optJSONArray("videos"); if (va != null) for (j in 0 until va.length()) v.add(va.optString(j)); playlists.add(PlaylistInfo(x.optString("id"), x.optString("title"), x.optString("desc"), x.optString("privacy"), x.optInt("count"), v)) }
         val pubs = mutableListOf<PublishedVideoInfo>()
         val a4 = o.optJSONArray("published"); if (a4 != null) for (i in 0 until a4.length()) { val x = a4.getJSONObject(i); val t = mutableListOf<String>(); val ta = x.optJSONArray("tags"); if (ta != null) for (j in 0 until ta.length()) t.add(ta.optString(j)); pubs.add(PublishedVideoInfo(x.optString("id"), x.optString("title"), x.optString("desc"), x.optString("privacy"), x.optLong("views"), x.optString("at"), x.optString("duration"), t)) }
-        return CachedAccount(strArr("liked"), strArr("likedMusic"), strArr("subs"), subsFull, strArr("commented"), comments, playlists, pubs, strArr("tags"), o.optLong("lastSync"), o.optString("channelName").ifBlank { null }, o.optString("channelId").ifBlank { null }, o.optString("avatar").ifBlank { null })
+        return CachedAccount(strArr("liked"), strArr("likedMusic"), strArr("subs"), subsFull, strArr("commented"), comments, playlists, pubs, strArr("tags"), o.optLong("lastSync"), o.optString("channelName").ifBlank { null }, o.optString("channelId").ifBlank { null }, o.optString("avatar").ifBlank { null }, o.optString("banner").ifBlank { null })
     }
 }

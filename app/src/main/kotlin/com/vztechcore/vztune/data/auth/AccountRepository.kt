@@ -67,6 +67,7 @@ data class AccountState(
     val channelName: String? = null,
     val channelId: String? = null,
     val avatarUrl: String? = null,
+    val bannerUrl: String? = null,
     val likedVideoIds: Set<String> = emptySet(), // YouTube
     val likedMusicIds: Set<String> = emptySet(), // YT Music
     val subscribedChannelIds: Set<String> = emptySet(),

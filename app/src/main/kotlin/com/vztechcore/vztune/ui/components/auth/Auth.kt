@@ -50,6 +50,12 @@ object Auth {
     private const val PREFS = "vztune_web_auth"
     private const val KEY_COOKIE = "cookie_header"
     private const val KEY_CHANNEL = "channel_name"
+    private const val KEY_CHANNEL_ID = "channel_id"
+    private const val KEY_AVATAR = "channel_avatar"
+    private const val KEY_BANNER = "channel_banner"
+    private const val WEB_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+    private const val WEB_CLIENT_VERSION = "2.20261120.00.00"
+    private const val WEB_ORIGIN = "https://www.youtube.com"
 
     // InnerTube WEB_REMIX, mesmos valores do InnerTube.kt do projeto.
     private const val YT_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
@@ -61,6 +67,10 @@ object Auth {
     @Volatile private var generation = 0
     internal val accountRevision get() = generation
     internal var channelAvatarUrl by mutableStateOf<String?>(null)
+        private set
+    internal var channelBannerUrl by mutableStateOf<String?>(null)
+        private set
+    var channelId by mutableStateOf<String?>(null)
         private set
     internal val shortChannels = mutableStateMapOf<String, String>()
     private var pending by mutableStateOf(false)
@@ -179,6 +189,9 @@ internal data class Action(val type: String, val id: String, val text: String? =
             if (!isValidCookieHeader(saved)) return
             session = CookieSession(saved, sapisid)
             channelName = prefs.getString(KEY_CHANNEL, null) ?: "Conta conectada"
+            channelId = prefs.getString(KEY_CHANNEL_ID, null)?.takeIf { it.isNotBlank() }
+            channelAvatarUrl = prefs.getString(KEY_AVATAR, null)?.takeIf { it.isNotBlank() }
+            channelBannerUrl = prefs.getString(KEY_BANNER, null)?.takeIf { it.isNotBlank() }
             restoreCookiesToWebView(saved)
         } catch (_: Exception) {
             // Sem sessao salva = continua deslogado, sem crash.
@@ -197,6 +210,8 @@ internal data class Action(val type: String, val id: String, val text: String? =
         val sapisid = sapisidFromHeader(merged) ?: return false
         generation++
         channelAvatarUrl = null
+        channelBannerUrl = null
+        channelId = null
         shortChannels.clear()
         liked.clear()
         subscriptions.clear()
@@ -219,6 +234,8 @@ internal data class Action(val type: String, val id: String, val text: String? =
     fun logout(context: Context) {
         generation++
         channelAvatarUrl = null
+        channelBannerUrl = null
+        channelId = null
         shortChannels.clear()
         session = null
         channelName = null
@@ -357,44 +374,200 @@ internal data class Action(val type: String, val id: String, val text: String? =
         return null
     }
 
+    private fun normalizeYouTubeImageUrl(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val normalized = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
+        return try {
+            val uri = android.net.Uri.parse(normalized)
+            val host = uri.host.orEmpty().lowercase()
+            val allowedHost = host.endsWith("googleusercontent.com") ||
+                host.endsWith("ggpht.com") ||
+                host.endsWith("ytimg.com")
+            if (uri.scheme == "https" && allowedHost) normalized else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun pickLargestThumbnail(array: JSONArray?): String? {
+        if (array == null) return null
+        for (j in array.length() - 1 downTo 0) {
+            val url = normalizeYouTubeImageUrl(array.optJSONObject(j)?.optString("url"))
+            if (url != null) return url
+        }
+        return null
+    }
+
+    private fun findOwnChannelId(node: Any?): String? {
+        val ucRegex = Regex("^UC[A-Za-z0-9_-]{22}$")
+        when (node) {
+            is JSONObject -> {
+                val browse = node.optJSONObject("browseEndpoint")
+                if (browse != null) {
+                    val bid = browse.optString("browseId")
+                    if (ucRegex.matches(bid)) return bid
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val found = findOwnChannelId(node.opt(keys.next()))
+                    if (found != null) return found
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    val found = findOwnChannelId(node.opt(i))
+                    if (found != null) return found
+                }
+            }
+        }
+        return null
+    }
+
+    private fun buildWebBody(): JSONObject = JSONObject().apply {
+        put("context", JSONObject().apply {
+            put("client", JSONObject().apply {
+                put("clientName", "WEB")
+                put("clientVersion", WEB_CLIENT_VERSION)
+                put("hl", "pt-BR")
+                put("gl", "BR")
+            })
+        })
+    }
+
+    private suspend fun postWebInnerTube(endpoint: String, sess: CookieSession, body: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) {
+            val url = URL("$WEB_ORIGIN/youtubei/v1/$endpoint?prettyPrint=false&key=$WEB_API_KEY")
+            val conn = url.openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 20_000
+                conn.doOutput = true
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9")
+                conn.setRequestProperty("User-Agent", WEB_REMIX_UA)
+                conn.setRequestProperty("X-Goog-Api-Format-Version", "2")
+                conn.setRequestProperty("X-YouTube-Client-Name", "1")
+                conn.setRequestProperty("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
+                conn.setRequestProperty("X-Origin", WEB_ORIGIN)
+                conn.setRequestProperty("Origin", WEB_ORIGIN)
+                conn.setRequestProperty("Referer", "$WEB_ORIGIN/")
+                conn.setRequestProperty("Cookie", sess.cookieHeader)
+                val cookies = parseCookies(sess.cookieHeader)
+                val ts = System.currentTimeMillis() / 1000L
+                val primary = cookies["SAPISID"] ?: cookies["__Secure-3PAPISID"] ?: cookies["__Secure-1PAPISID"] ?: sess.sapisid
+                val authParts = mutableListOf("SAPISIDHASH ${ts}_${sha1Hex("$ts $primary $WEB_ORIGIN")}")
+                cookies["__Secure-1PAPISID"]?.takeIf { it.isNotBlank() }?.let {
+                    authParts.add("SAPISID1PHASH ${ts}_${sha1Hex("$ts $it $WEB_ORIGIN")}")
+                }
+                cookies["__Secure-3PAPISID"]?.takeIf { it.isNotBlank() }?.let {
+                    authParts.add("SAPISID3PHASH ${ts}_${sha1Hex("$ts $it $WEB_ORIGIN")}")
+                }
+                conn.setRequestProperty("Authorization", authParts.joinToString(" "))
+                val bytes = body.toString().toByteArray(Charsets.UTF_8)
+                conn.setFixedLengthStreamingMode(bytes.size)
+                conn.outputStream.use { it.write(bytes) }
+                val code = conn.responseCode
+                val text = try {
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } catch (_: Exception) {
+                    try {
+                        conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                    } catch (_: Exception) {
+                        ""
+                    }
+                }
+                android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")
+                if (code !in 200..299) throw ApiFailure(code, "WEB $endpoint HTTP $code")
+                if (text.isBlank()) JSONObject() else JSONObject(text)
+            } finally {
+                conn.disconnect()
+            }
+        }
+
     /**
-     * Melhor esforco: tenta descobrir o nome do canal. Se falhar, mantem
-     * "Conta conectada" e NAO derruba o login. Login nao depende disso.
+     * Fluxo em 2 passos (estilo SimpMusic / NewPipeExtractor):
+     * 1) account/account_menu (WEB, fallback WEB_REMIX) -> nome, avatar e channelId (UC...)
+     * 2) browse(UC...) (WEB) -> banner (pageHeaderViewModel ou c4TabbedHeaderRenderer) e avatar
      */
     internal suspend fun refreshAccountName(context: Context) {
         val sess = session ?: return
         try {
-            val res = postInnerTube("account/account_menu", sess, buildBody())
+            val menuRes = runCatching { postWebInnerTube("account/account_menu", sess, buildWebBody()) }
+                .onFailure { android.util.Log.w("VzAuth", "account_menu WEB falhou: ${it.message}") }
+                .getOrNull()
+                ?: postInnerTube("account/account_menu", sess, buildBody())
             if (session !== sess) return
-            val actions = res.optJSONArray("actions")
+
+            var foundAvatar: String? = null
+            val actions = menuRes.optJSONArray("actions")
             if (actions != null) for (i in 0 until actions.length()) {
                 val header = actions.optJSONObject(i)?.optJSONObject("openPopupAction")
                     ?.optJSONObject("popup")?.optJSONObject("multiPageMenuRenderer")
                     ?.optJSONObject("header")?.optJSONObject("activeAccountHeaderRenderer") ?: continue
-                val photos = header.optJSONObject("accountPhoto")?.optJSONArray("thumbnails") ?: continue
-                for (j in photos.length() - 1 downTo 0) {
-                    val url = photos.optJSONObject(j)?.optString("url").orEmpty()
-                    val uri = android.net.Uri.parse(url)
-                    val host = uri.host.orEmpty()
-                    if (uri.scheme == "https" && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com"))) {
-                        channelAvatarUrl = url
-                        break
+                foundAvatar = pickLargestThumbnail(header.optJSONObject("accountPhoto")?.optJSONArray("thumbnails"))
+                if (foundAvatar != null) break
+            }
+            val foundName = findAccountName(menuRes)
+            val foundChannelId = findOwnChannelId(menuRes)
+            android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")
+
+            var foundBanner: String? = null
+            if (!foundChannelId.isNullOrBlank()) {
+                val browseBody = buildWebBody().apply { put("browseId", foundChannelId) }
+                val channelRes = runCatching { postWebInnerTube("browse", sess, browseBody) }
+                    .onFailure { android.util.Log.w("VzAuth", "browse($foundChannelId) falhou: ${it.message}") }
+                    .getOrNull()
+                if (session !== sess) return
+                val header = channelRes?.optJSONObject("header")
+                if (header != null) {
+                    val pageVm = header.optJSONObject("pageHeaderRenderer")
+                        ?.optJSONObject("content")?.optJSONObject("pageHeaderViewModel")
+                    if (pageVm != null) {
+                        val bannerSources = pageVm.optJSONObject("banner")
+                            ?.optJSONObject("imageBannerViewModel")
+                            ?.optJSONObject("image")?.optJSONArray("sources")
+                        foundBanner = pickLargestThumbnail(bannerSources)
+                        if (foundAvatar == null) {
+                            val avatarSources = pageVm.optJSONObject("image")
+                                ?.optJSONObject("decoratedAvatarViewModel")
+                                ?.optJSONObject("avatar")?.optJSONObject("avatarViewModel")
+                                ?.optJSONObject("image")?.optJSONArray("sources")
+                            foundAvatar = pickLargestThumbnail(avatarSources)
+                        }
+                    }
+                    val c4 = header.optJSONObject("c4TabbedHeaderRenderer")
+                    if (c4 != null) {
+                        if (foundBanner == null) {
+                            foundBanner = pickLargestThumbnail(c4.optJSONObject("banner")?.optJSONArray("thumbnails"))
+                        }
+                        if (foundAvatar == null) {
+                            foundAvatar = pickLargestThumbnail(c4.optJSONObject("avatar")?.optJSONArray("thumbnails"))
+                        }
                     }
                 }
-                if (channelAvatarUrl != null) break
+                android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")
             }
-            val name = findAccountName(res)
-            if (!name.isNullOrBlank()) {
-                channelName = name
-                try {
-                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        .putString(KEY_CHANNEL, name)
-                        .apply()
-                } catch (_: Exception) {
-                }
+
+            if (!foundName.isNullOrBlank()) channelName = foundName
+            if (!foundChannelId.isNullOrBlank()) channelId = foundChannelId
+            if (!foundAvatar.isNullOrBlank()) channelAvatarUrl = foundAvatar
+            if (!foundBanner.isNullOrBlank()) channelBannerUrl = foundBanner
+
+            try {
+                val ed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                if (!foundName.isNullOrBlank()) ed.putString(KEY_CHANNEL, foundName)
+                if (!foundChannelId.isNullOrBlank()) ed.putString(KEY_CHANNEL_ID, foundChannelId)
+                if (!foundAvatar.isNullOrBlank()) ed.putString(KEY_AVATAR, foundAvatar)
+                if (!foundBanner.isNullOrBlank()) ed.putString(KEY_BANNER, foundBanner)
+                ed.apply()
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
-            // Ignora: nome e so cosmetico.
+        } catch (e: Exception) {
+            android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 

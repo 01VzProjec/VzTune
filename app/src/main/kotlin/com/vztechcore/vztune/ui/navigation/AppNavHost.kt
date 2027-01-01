@@ -603,10 +603,22 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 }
 
                 composable<Routes.Artist> { entry ->
+                    val visit = entry.toRoute<Routes.Artist>()
+                    if (com.vztechcore.vztune.ui.components.auth.Auth.isLoggedIn &&
+                        !com.vztechcore.vztune.ui.components.auth.Auth.channelId.isNullOrBlank() &&
+                        visit.id == com.vztechcore.vztune.ui.components.auth.Auth.channelId
+                    ) {
+                        LaunchedEffect(visit.id) {
+                            navController.navigate(Routes.Account) {
+                                popUpTo(entry.destination.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                        return@composable
+                    }
                     ScreenSlideIn(fromLeft = false) {
                         val vm: ArtistViewModel = hiltViewModel()
                         val state by vm.uiState.collectAsStateWithLifecycle()
-                        val visit = entry.toRoute<Routes.Artist>()
                         LaunchedEffect(entry, state.name, state.thumbnailUrl, state.subscribers, state.verifiedKind) {
                             menuVm.recordProfileVisit(SearchProfileVisit(
                                 visit.id, state.name.ifBlank { visit.name }, state.thumbnailUrl ?: visit.thumbnailUrl,

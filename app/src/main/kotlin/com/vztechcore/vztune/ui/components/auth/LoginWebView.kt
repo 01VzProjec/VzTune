@@ -11,6 +11,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.Canvas
@@ -127,6 +128,7 @@ fun YouTubeRectIcon(modifier: Modifier = Modifier) {
 fun LoginWebViewContent(
     onLoginSuccess: () -> Unit,
     onDismiss: () -> Unit,
+    clearCookiesBeforeLoad: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -288,8 +290,19 @@ fun LoginWebViewContent(
                         }
                     }
                     webViewRef = this
-                    cm.flush()
-                    loadUrl(GOOGLE_SIGNIN_URL)
+                    if (clearCookiesBeforeLoad) {
+                        clearCache(true)
+                        clearHistory()
+                        clearFormData()
+                        runCatching { WebStorage.getInstance().deleteAllData() }
+                        cm.removeAllCookies {
+                            cm.flush()
+                            post { loadUrl(GOOGLE_SIGNIN_URL) }
+                        }
+                    } else {
+                        cm.flush()
+                        loadUrl(GOOGLE_SIGNIN_URL)
+                    }
                 }
             },
             update = { view -> webViewRef = view },

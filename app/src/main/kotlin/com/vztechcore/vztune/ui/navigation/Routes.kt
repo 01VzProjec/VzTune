@@ -66,5 +66,6 @@ object Routes {
         val channelAvatarUrl: String? = null,
         val channelHandle: String? = null,
     )
+    @Serializable data class HashtagShorts(val tag: String)
     @Serializable data object Login
 }

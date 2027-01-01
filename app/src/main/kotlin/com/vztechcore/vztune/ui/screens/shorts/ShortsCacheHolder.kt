@@ -43,6 +43,12 @@ object ShortsCacheHolder {
     }
     fun putCached(id: String, info: YouTubeRepository.ShortPlaybackInfo) { infoCache[id] = info; infoCacheAt[id] = System.currentTimeMillis() }
     fun clearFor(id: String) { infoCache.remove(id); infoCacheAt.remove(id) }
+    fun clearAllForIds(ids: Collection<String>) {
+        ids.forEach { id ->
+            infoCache.remove(id)
+            infoCacheAt.remove(id)
+        }
+    }
     fun prune(currentIds: Set<String>) {
         val now = System.currentTimeMillis()
         val toRemove = infoCache.keys.filter { id -> val expired = (now - (infoCacheAt[id] ?: 0L)) > INFO_TTL_MS; val far = id !in currentIds && infoCache.size > 12; expired || far }

@@ -18,6 +18,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
 import android.widget.Toast
@@ -69,6 +70,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.vztechcore.vztune.MainActivity
 import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.ui.components.cards.formatViewsCompact
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
@@ -149,6 +151,7 @@ internal fun ShortsScreen(
     onFollowCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
     onOpenCommentAuthor: (String, String, String?) -> Unit = { _, _, _ -> },
     isFeedMode: Boolean = false,
+    onOpenHashtag: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     DisposableEffect(context) {
@@ -159,6 +162,10 @@ internal fun ShortsScreen(
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (isHolding2x) {
+                isHolding2x = false
+                player.setPlaybackSpeed(state.speed)
+            }
         }
     }
     val shouldHandleLifecycle by androidx.compose.runtime.rememberUpdatedState(isCurrentDestination)
@@ -214,6 +221,7 @@ internal fun ShortsScreen(
     var showQuality by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var cueVisible by remember { mutableStateOf(false) }
+    var isHolding2x by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.index) {
         if (pagerState.currentPage != state.index && state.index in state.items.indices) { pagerState.scrollToPage(state.index) }
@@ -255,10 +263,23 @@ internal fun ShortsScreen(
         if (showComments) onLoadComments(currentTrack.id)
     }
     val gestureModifier = Modifier
-        .pointerInput(Unit) {
+        .pointerInput(state.speed) {
             detectTapGestures(
                 onTap = { onTogglePlayPause() },
                 onDoubleTap = { scale = 1f; offset = Offset.Zero },
+                onLongPress = { pos ->
+                    if (pos.x <= size.width * 0.30f || pos.x >= size.width * 0.70f) {
+                        isHolding2x = true
+                        player.setPlaybackSpeed(2f)
+                    }
+                },
+                onPress = {
+                    tryAwaitRelease()
+                    if (isHolding2x) {
+                        isHolding2x = false
+                        player.setPlaybackSpeed(state.speed)
+                    }
+                },
             )
         }
         .pointerInput(Unit) {
@@ -503,6 +524,31 @@ internal fun ShortsScreen(
                 }
             }
 
+            AnimatedVisibility(
+                visible = isHolding2x,
+                enter = fadeIn(tween(100)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 66.dp),
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "2x",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
             ReelsVolumeBar(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -741,6 +787,10 @@ internal fun ShortsScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(Color.White.copy(alpha = 0.1f))
+                                    .clickable {
+                                        showDescription = false
+                                        onOpenHashtag(tag)
+                                    }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
@@ -769,15 +819,37 @@ private fun ReelsVolumeBar(modifier: Modifier = Modifier) {
         if (audioManager == null) {
             return@DisposableEffect onDispose {}
         }
+        val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<MainActivity>()
+            .firstOrNull()
         var lastVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+
+        fun pushVolumeNow() {
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            lastVol = cur
+            fraction = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+            changeToken++
+        }
+
+        val previousInterceptor = activity?.onVolumeKeyIntercept
+        activity?.onVolumeKeyIntercept = { keyCode ->
+            val dir = if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+                AudioManager.ADJUST_RAISE
+            } else {
+                AudioManager.ADJUST_LOWER
+            }
+            // flags = 0 suprime o popup nativo do sistema Android
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0)
+            pushVolumeNow()
+            true
+        }
+
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                 if (cur != lastVol) {
-                    lastVol = cur
-                    fraction = (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
-                    changeToken++
+                    pushVolumeNow()
                 }
             }
         }
@@ -787,6 +859,7 @@ private fun ReelsVolumeBar(modifier: Modifier = Modifier) {
             observer,
         )
         onDispose {
+            activity?.onVolumeKeyIntercept = previousInterceptor
             context.contentResolver.unregisterContentObserver(observer)
         }
     }
@@ -801,7 +874,7 @@ private fun ReelsVolumeBar(modifier: Modifier = Modifier) {
 
     val animatedFraction by animateFloatAsState(
         targetValue = fraction,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = tween(durationMillis = 45),
         label = "reelsVolumeFraction",
     )
 

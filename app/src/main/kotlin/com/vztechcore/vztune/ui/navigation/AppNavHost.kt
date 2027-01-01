@@ -61,6 +61,8 @@ import com.vztechcore.vztune.ui.screens.library.list.LibraryListViewModel
 import com.vztechcore.vztune.ui.screens.main.MiniPlayerViewModel
 import com.vztechcore.vztune.ui.screens.medialist.MediaListScreen
 import com.vztechcore.vztune.ui.screens.medialist.MediaListViewModel
+import com.vztechcore.vztune.ui.screens.shorts.HashtagShortsScreen
+import com.vztechcore.vztune.ui.screens.shorts.HashtagShortsViewModel
 import com.vztechcore.vztune.ui.screens.shorts.ShortsFeed
 import com.vztechcore.vztune.ui.screens.shorts.ShortsScreen
 import com.vztechcore.vztune.ui.screens.shorts.ShortsViewModel
@@ -117,7 +119,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val isLibraryListScreen = backStackEntry?.destination?.hasRoute<Routes.LibraryList>() == true
     val isDownloadsScreen = backStackEntry?.destination?.hasRoute<Routes.Downloads>() == true
     val isLoginScreen = backStackEntry?.destination?.hasRoute<Routes.Login>() == true
-    val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen
+    val isHashtagShortsScreen = backStackEntry?.destination?.hasRoute<Routes.HashtagShorts>() == true
+    val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen || isHashtagShortsScreen
     val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
     val isFeedScreen = backStackEntry?.destination?.hasRoute<Routes.Feed>() == true
     val isTrackInfoScreen = backStackEntry?.destination?.hasRoute<Routes.TrackInfo>() == true
@@ -313,6 +316,10 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             onLikeComment = vm::toggleShortCommentLike,
                             commentPosting = state.commentPosting,
                             isFeedMode = true,
+                            onOpenHashtag = { tag ->
+                                vm.pauseAndRememberPosition()
+                                navController.navigate(Routes.HashtagShorts(tag = tag))
+                            },
                         )
                     }
                 }
@@ -716,9 +723,42 @@ onQualityModeSelect = vm::selectQualityMode,
             onPostComment = vm::postShortComment,
             onLikeComment = vm::toggleShortCommentLike,
             commentPosting = state.commentPosting,
+            onOpenHashtag = { tag ->
+                vm.pauseAndRememberPosition()
+                navController.navigate(Routes.HashtagShorts(tag = tag))
+            },
         )
     }
 }
+                composable<Routes.HashtagShorts> {
+                    ScreenSlideIn(fromLeft = false) {
+                        val vm: HashtagShortsViewModel = hiltViewModel()
+                        val state by vm.uiState.collectAsStateWithLifecycle()
+                        HashtagShortsScreen(
+                            state = state,
+                            favoriteKeys = favoriteKeys,
+                            onBackClick = {
+                                vm.clearTempCache()
+                                navController.popBackStack()
+                            },
+                            onLoadMore = vm::loadMore,
+                            onRetry = vm::retry,
+                            onToggleFavorite = vm::toggleFavorite,
+                            onShortClick = { track ->
+                                val idx = state.items.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+                                navController.navigate(
+                                    Routes.Shorts(
+                                        feedKey = ShortsFeed.put(state.items),
+                                        startIndex = idx,
+                                        channelId = "",
+                                        channelName = track.artist,
+                                        channelAvatarUrl = track.channelAvatarUrl,
+                                    )
+                                )
+                            },
+                        )
+                    }
+                }
                                 composable<Routes.Login> {
                     ScreenSlideIn(fromLeft = false) {
                         LoginScreen(onBackClick = { navController.popBackStack() })

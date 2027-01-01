@@ -14,6 +14,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -37,6 +38,21 @@ class MainActivity : ComponentActivity() {
         private set
     private var pipRequested = false
     private var onShortsPiPStopped: (() -> Unit)? = null
+    internal var onVolumeKeyIntercept: ((Int) -> Boolean)? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val interceptor = onVolumeKeyIntercept
+        if (interceptor != null &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+             event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                return interceptor(event.keyCode)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     internal fun isShortsPiPActive(): Boolean = pipRequested || isInShortsPiP ||
         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode)

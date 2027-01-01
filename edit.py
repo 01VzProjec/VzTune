@@ -1,1054 +1,542 @@
 #!/usr/bin/env python3
 """
-VzTune Account v3 patch script:
-1. Updates ui/components/auth/LoginWebView.kt:
-   - Adds `clearCookiesBeforeLoad: Boolean = false` parameter to LoginWebViewContent
-     so adding another account wipes the WebView cookies/cache/storage before loading
-     Google Sign-In (leaving Auth.savedAccounts cookies completely safe).
-2. Updates ui/screens/account/AccountScreen.kt:
-   - "Adicionar outra conta" opens LoginWebViewContent(clearCookiesBeforeLoad = true)
-     directly in a fullscreen Dialog (skips the explainer screen!).
-   - Removes the 4 stat cards (Curtidos, Músicas, Playlists, Inscrições) and the
-     "Estatísticas do app" card.
-   - Adds "Vídeos favoritados" section + user playlists below using 16:9 horizontal
-     cards (thumbnail on the left, title/count on the right).
-   - Replaces the "Abrir em..." DropdownMenu with a smooth AnimatedVisibility submenu
-     in the app's standard navy-blue SheetContainerColor (0xFF121829) with YouTube and
-     YT Music logos on the left.
-   - Changes the "Contas" ModalBottomSheet containerColor to navy-blue (0xFF121829)
-     matching TrackOptionsSheet / ProfileOptionsSheet / CreatePlaylistSheet.
-   - Makes top bar icons larger (SettingsGear 26dp, Search 25dp, NotificationBell 26dp).
-   - Paints a smooth top-left radial gradient using the avatar's extracted accent color
-     covering nearly half the screen height and fading cleanly into pure black.
+fix_account_bugs.py — Corrige 3 bugs na tela de Conta do VzTune:
+1. "Vídeos favoritados" (id="LL") dando HTTP 400 INVALID_ARGUMENT
+2. "Suas playlists" sem thumbnail, sem badge de quantidade e sem card de canal (ChannelPlaylistCard)
+3. Descrição ausente em "Ver canal" + restauração de handle/descrição/multi-conta no Auth.init()
+
+Uso:
+  python3 fix_account_bugs.py
+  (ou passe o caminho raiz do repositório como primeiro argumento)
 """
 
 from pathlib import Path
 import sys
 
-GPL = """/*
- * Copyright (C) 2026 VzTechCore
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-"""
 
-ACCOUNT_SCREEN_V3 = GPL + r'''
-package com.vztechcore.vztune.ui.screens.account
+def replace_once(content: str, old: str, new: str, label: str, path: Path) -> str:
+    count = content.count(old)
+    if count != 1:
+        raise RuntimeError(f"[{path}] Esperado 1 ocorrência de '{label}', encontrado {count}")
+    return content.replace(old, new, 1)
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import com.vztechcore.vztune.data.auth.AccountRepo
-import com.vztechcore.vztune.data.auth.PlaylistInfo
-import com.vztechcore.vztune.ui.components.auth.Auth
-import com.vztechcore.vztune.ui.components.auth.LoginWebViewContent
-import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
-import com.vztechcore.vztune.ui.components.feedback.Loading
-import com.vztechcore.vztune.ui.components.layout.SectionHeader
-import com.vztechcore.vztune.ui.icons.AppIcons
-import com.vztechcore.vztune.ui.icons.actions.Add
-import com.vztechcore.vztune.ui.icons.actions.Check
-import com.vztechcore.vztune.ui.icons.actions.DownArrow
-import com.vztechcore.vztune.ui.icons.actions.FavoriteFilled
-import com.vztechcore.vztune.ui.icons.actions.Incognito
-import com.vztechcore.vztune.ui.icons.actions.NotificationBell
-import com.vztechcore.vztune.ui.icons.actions.Person
-import com.vztechcore.vztune.ui.icons.actions.SettingsGear
-import com.vztechcore.vztune.ui.icons.navigation.Search
 
-private val NavySheetBackground = Color(0xFF121829)
-private val CardSurface = Color.White.copy(alpha = 0.06f)
-private val CardBorder = Color.White.copy(alpha = 0.10f)
-private val PillSurface = Color.White.copy(alpha = 0.12f)
-private val MutedText = Color.White.copy(alpha = 0.66f)
+def ensure_import(content: str, import_line: str, anchor: str, path: Path) -> str:
+    if import_line in content:
+        return content
+    if anchor in content:
+        return content.replace(anchor, f"{anchor}\n{import_line}", 1)
+    raise RuntimeError(f"[{path}] Âncora de import não encontrada: {anchor}")
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AccountScreen(
-    onOpenMyChannel: () -> Unit,
-    onOpenChannel: (channelId: String, name: String, avatarUrl: String?) -> Unit,
-    onOpenPlaylist: (PlaylistInfo) -> Unit,
-    onOpenLogin: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onGoHome: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val account by AccountRepo.account.collectAsStateWithLifecycle()
-    val savedAccounts = Auth.savedAccounts
-    val isIncognito = Auth.isIncognito
 
-    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
-    var showAccountsSheet by remember { mutableStateOf(false) }
-    var showOpenInMenu by remember { mutableStateOf(false) }
-    var showAddAccountWebView by remember { mutableStateOf(false) }
+def patch_auth(root: Path) -> None:
+    p = root / "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt"
+    text = p.read_text(encoding="utf-8")
 
-    val handleText = Auth.channelHandle?.takeIf { it.isNotBlank() }
-        ?: account.channelName?.takeIf { it.isNotBlank() }?.let {
-            "@" + it.lowercase().replace(Regex("\\s+"), "")
+    # 1) Restaurar multi-conta, modo anônimo, handle e descrição no init()
+    old_init = """    fun init(context: Context) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val saved = prefs.getString(KEY_COOKIE, null).orEmpty()
+            if (saved.isBlank()) return
+            val sapisid = sapisidFromHeader(saved) ?: return
+            if (!isValidCookieHeader(saved)) return
+            session = CookieSession(saved, sapisid)
+            channelName = prefs.getString(KEY_CHANNEL, null) ?: "Conta conectada"
+            channelId = prefs.getString(KEY_CHANNEL_ID, null)?.takeIf { it.isNotBlank() }
+            channelAvatarUrl = prefs.getString(KEY_AVATAR, null)?.takeIf { it.isNotBlank() }
+            channelBannerUrl = prefs.getString(KEY_BANNER, null)?.takeIf { it.isNotBlank() }
+            restoreCookiesToWebView(saved)
+        } catch (_: Exception) {
+
+            session = null
+            channelName = null
         }
+    }"""
 
-    val accentColor = rememberAvatarAccentColor(account.avatarUrl)
+    new_init = """    fun init(context: Context) {
+        try {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            savedAccounts = loadSavedAccounts(prefs)
+            activeAccountId = prefs.getString(KEY_ACTIVE_ACCOUNT_ID, null)?.takeIf { it.isNotBlank() }
+            isIncognito = prefs.getBoolean(KEY_INCOGNITO, false)
+            if (isIncognito) {
+                session = null
+                channelName = null
+                channelId = null
+                channelHandle = null
+                channelAvatarUrl = null
+                channelBannerUrl = null
+                channelDescription = null
+                return
+            }
+            val saved = prefs.getString(KEY_COOKIE, null).orEmpty()
+            if (saved.isBlank()) return
+            val sapisid = sapisidFromHeader(saved) ?: return
+            if (!isValidCookieHeader(saved)) return
+            session = CookieSession(saved, sapisid)
+            channelName = prefs.getString(KEY_CHANNEL, null) ?: "Conta conectada"
+            channelId = prefs.getString(KEY_CHANNEL_ID, null)?.takeIf { it.isNotBlank() }
+            channelHandle = prefs.getString(KEY_HANDLE, null)?.takeIf { it.isNotBlank() }
+            channelAvatarUrl = prefs.getString(KEY_AVATAR, null)?.takeIf { it.isNotBlank() }
+            channelBannerUrl = prefs.getString(KEY_BANNER, null)?.takeIf { it.isNotBlank() }
+            channelDescription = prefs.getString(KEY_DESCRIPTION, null)?.takeIf { it.isNotBlank() }
+            restoreCookiesToWebView(saved)
+        } catch (_: Exception) {
 
-    LaunchedEffect(isIncognito) {
-        if (!isIncognito) {
-            AccountRepo.onEnterPage()
+            session = null
+            channelName = null
         }
+    }"""
+
+    text = replace_once(text, old_init, new_init, "Auth.init", p)
+
+    # 2) Expor browseWebAuthenticated(...) usando os cookies + SAPISIDHASH salvos
+    old_session_helper = """    internal fun sessionForRepository(): Pair<String, String>? {"""
+    new_session_helper = """    internal suspend fun browseWebAuthenticated(browseId: String, params: String? = null): JSONObject? {
+        val sess = session ?: return null
+        val body = buildWebBody().apply {
+            put("browseId", browseId)
+            if (!params.isNullOrBlank()) put("params", params)
+        }
+        return runCatching { postWebInnerTube("browse", sess, body) }
+            .onFailure { android.util.Log.w("VzAuth", "browseWebAuthenticated($browseId) falhou: ${it.message}") }
+            .getOrNull()
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black),
-    ) {
-        // Top-left radial glow using the avatar's accent color covering nearly half the screen
-        if (!isIncognito && account.isLoggedIn) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.48f)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = 0.42f),
-                                accentColor.copy(alpha = 0.18f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(0f, 0f),
-                            radius = 950f,
-                        ),
-                    ),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.48f)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.55f),
-                                Color.Black,
-                            ),
-                        ),
-                    ),
-            )
+    internal fun sessionForRepository(): Pair<String, String>? {"""
+
+    text = replace_once(text, old_session_helper, new_session_helper, "browseWebAuthenticated", p)
+
+    # 3) Extrair descrição real do canal em refreshAccountName()
+    old_banner_block = """            var foundBanner: String? = null
+            if (!foundChannelId.isNullOrBlank()) {
+                val browseBody = buildWebBody().apply { put("browseId", foundChannelId) }
+                val channelRes = runCatching { postWebInnerTube("browse", sess, browseBody) }
+                    .onFailure { android.util.Log.w("VzAuth", "browse($foundChannelId) falhou: ${it.message}") }
+                    .getOrNull()
+                if (session !== sess) return
+                val header = channelRes?.optJSONObject("header")"""
+
+    new_banner_block = """            var foundBanner: String? = null
+            var foundDescription: String? = null
+            if (!foundChannelId.isNullOrBlank()) {
+                val browseBody = buildWebBody().apply { put("browseId", foundChannelId) }
+                val channelRes = runCatching { postWebInnerTube("browse", sess, browseBody) }
+                    .onFailure { android.util.Log.w("VzAuth", "browse($foundChannelId) falhou: ${it.message}") }
+                    .getOrNull()
+                if (session !== sess) return
+                foundDescription = channelRes?.optJSONObject("metadata")
+                    ?.optJSONObject("channelMetadataRenderer")
+                    ?.optString("description")
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: channelRes?.optJSONObject("microformat")
+                        ?.optJSONObject("microformatDataRenderer")
+                        ?.optString("description")
+                        ?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                val header = channelRes?.optJSONObject("header")"""
+
+    text = replace_once(text, old_banner_block, new_banner_block, "foundDescription header", p)
+
+    old_desc_fallback = """                        foundBanner = pickLargestThumbnail(bannerSources)
+                        if (foundAvatar == null) {"""
+    new_desc_fallback = """                        foundBanner = pickLargestThumbnail(bannerSources)
+                        if (foundDescription == null) {
+                            foundDescription = pageVm.optJSONObject("description")
+                                ?.optJSONObject("descriptionPreviewViewModel")
+                                ?.optJSONObject("description")
+                                ?.optString("content")
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                        }
+                        if (foundAvatar == null) {"""
+    text = replace_once(text, old_desc_fallback, new_desc_fallback, "foundDescription fallback", p)
+
+    old_dup_desc = """            var foundHandle: String? = null
+            var foundDescription: String? = null"""
+    new_dup_desc = """            var foundHandle: String? = null"""
+    text = replace_once(text, old_dup_desc, new_dup_desc, "remove duplicate foundDescription", p)
+
+    p.write_text(text, encoding="utf-8")
+    print(f"OK: {p}")
+
+
+def patch_account_repository(root: Path) -> None:
+    p = root / "app/src/main/kotlin/com/vztechcore/vztune/data/auth/AccountRepository.kt"
+    text = p.read_text(encoding="utf-8")
+
+    old_data = """data class PlaylistInfo(
+    val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val privacy: String = "PRIVATE",
+    val videoCount: Int = 0,
+    val videoIds: List<String> = emptyList(),
+    val thumbnailUrl: String? = null,
+    val isMine: Boolean = true
+)"""
+
+    new_data = """data class PlaylistInfo(
+    val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val privacy: String = "PRIVATE",
+    val videoCount: Int = 0,
+    val videoIds: List<String> = emptyList(),
+    val thumbnailUrl: String? = null,
+    val isMine: Boolean = true,
+    val owner: String? = null
+)"""
+
+    text = replace_once(text, old_data, new_data, "PlaylistInfo.owner", p)
+    p.write_text(text, encoding="utf-8")
+    print(f"OK: {p}")
+
+
+def patch_account_cache_store(root: Path) -> None:
+    p = root / "app/src/main/kotlin/com/vztechcore/vztune/data/auth/AccountCacheStore.kt"
+    text = p.read_text(encoding="utf-8")
+
+    old_to = """        o.put("playlists", JSONArray(c.myPlaylists.map { JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("privacy", it.privacy).put("count", it.videoCount).put("videos", JSONArray(it.videoIds)) }))"""
+    new_to = """        o.put("playlists", JSONArray(c.myPlaylists.map { JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("privacy", it.privacy).put("count", it.videoCount).put("videos", JSONArray(it.videoIds)).put("thumb", it.thumbnailUrl ?: "").put("owner", it.owner ?: "") }))"""
+    text = replace_once(text, old_to, new_to, "toJson playlists", p)
+
+    old_from = """        val a3 = o.optJSONArray("playlists"); if (a3 != null) for (i in 0 until a3.length()) { val x = a3.getJSONObject(i); val v = mutableListOf<String>(); val va = x.optJSONArray("videos"); if (va != null) for (j in 0 until va.length()) v.add(va.optString(j)); playlists.add(PlaylistInfo(x.optString("id"), x.optString("title"), x.optString("desc"), x.optString("privacy"), x.optInt("count"), v)) }"""
+    new_from = """        val a3 = o.optJSONArray("playlists"); if (a3 != null) for (i in 0 until a3.length()) { val x = a3.getJSONObject(i); val v = mutableListOf<String>(); val va = x.optJSONArray("videos"); if (va != null) for (j in 0 until va.length()) v.add(va.optString(j)); playlists.add(PlaylistInfo(x.optString("id"), x.optString("title"), x.optString("desc"), x.optString("privacy"), x.optInt("count"), v, x.optString("thumb").ifBlank { null }, true, x.optString("owner").ifBlank { null })) }"""
+    text = replace_once(text, old_from, new_from, "fromJson playlists", p)
+
+    p.write_text(text, encoding="utf-8")
+    print(f"OK: {p}")
+
+
+def patch_cookie_account_repo(root: Path) -> None:
+    p = root / "app/src/main/kotlin/com/vztechcore/vztune/data/auth/CookieAccountRepository.kt"
+    text = p.read_text(encoding="utf-8")
+
+    text = ensure_import(
+        text,
+        "import com.vztechcore.vztune.data.youtube.YouTubeChannelParser",
+        "import com.vztechcore.vztune.ui.components.auth.Auth",
+        p,
+    )
+    text = ensure_import(
+        text,
+        "import com.vztechcore.vztune.data.youtube.YouTubePlaylistParser",
+        "import com.vztechcore.vztune.data.youtube.YouTubeChannelParser",
+        p,
+    )
+
+    old_sync_check = """                            if (old != null && old.videoCount == item.videoCount && old.title == item.title) newList.add(old)
+                            else newList.add(runCatching { fetchPlaylistDetail(item.id) }.getOrNull() ?: old ?: item)"""
+    new_sync_check = """                            val hasFreshMeta = old != null &&
+                                old.videoCount == item.videoCount &&
+                                old.title == item.title &&
+                                old.title.isNotBlank() &&
+                                !old.thumbnailUrl.isNullOrBlank()
+                            if (hasFreshMeta) newList.add(old!!)
+                            else {
+                                val detail = runCatching { fetchPlaylistDetail(item.id) }.getOrNull()
+                                if (detail != null) {
+                                    newList.add(
+                                        detail.copy(
+                                            title = detail.title.ifBlank { item.title.ifBlank { old?.title.orEmpty() } },
+                                            thumbnailUrl = detail.thumbnailUrl ?: item.thumbnailUrl ?: old?.thumbnailUrl,
+                                            owner = detail.owner ?: item.owner ?: old?.owner ?: Auth.channelName,
+                                            videoCount = if (detail.videoCount > 0) detail.videoCount else maxOf(item.videoCount, old?.videoCount ?: 0)
+                                        )
+                                    )
+                                } else {
+                                    newList.add(item.copy(thumbnailUrl = item.thumbnailUrl ?: old?.thumbnailUrl, owner = item.owner ?: old?.owner ?: Auth.channelName))
+                                }
+                            }"""
+    text = replace_once(text, old_sync_check, new_sync_check, "sync playlist cache check", p)
+
+    old_fetch_playlists = """    private suspend fun fetchMyPlaylistsLight(): List<PlaylistInfo> {
+        val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_playlists") })
+
+        val txt = res.toString(); val re = Regex("\\"playlistId\\"\\\\s*:\\\\s*\\"(PL[A-Za-z0-9_-]+)\\""); val seen = mutableSetOf<String>(); val out = mutableListOf<PlaylistInfo>()
+        re.findAll(txt).forEach { if (seen.add(it.groupValues[1])) out.add(PlaylistInfo(it.groupValues[1], "", "", "PRIVATE", 0)) }
+        return out
+    }
+    private suspend fun fetchPlaylistDetail(id: String): PlaylistInfo? {
+        return try { val res = postInnerTube("browse", buildBody().apply { put("browseId", "VL$id") }); val ids = collectVideoIds(res); PlaylistInfo(id, "", "", "PRIVATE", ids.size, ids.toList()) } catch (_: Exception) { null }
+    }"""
+
+    new_fetch_playlists = """    private suspend fun fetchMyPlaylistsLight(): List<PlaylistInfo> {
+        val out = linkedMapOf<String, PlaylistInfo>()
+        val ownerFallback = Auth.channelName?.takeIf { it.isNotBlank() }
+
+        fun mergeFromJson(json: JSONObject?) {
+            if (json == null) return
+            val parsed = runCatching { YouTubeChannelParser.collectPlaylists(json) }.getOrDefault(emptyList())
+            for (pl in parsed) {
+                val id = pl.id.removePrefix("VL")
+                if (id.isBlank() || id == "LL" || id == "WL" || id == "LM" || id == "SE") continue
+                val existing = out[id]
+                val thumb = pl.thumbnailUrl ?: pl.mosaicThumbnails.firstOrNull()
+                out[id] = PlaylistInfo(
+                    id = id,
+                    title = pl.title.ifBlank { existing?.title.orEmpty() },
+                    description = existing?.description.orEmpty(),
+                    privacy = existing?.privacy ?: "PRIVATE",
+                    videoCount = pl.trackCount ?: existing?.videoCount ?: 0,
+                    videoIds = existing?.videoIds.orEmpty(),
+                    thumbnailUrl = thumb ?: existing?.thumbnailUrl,
+                    isMine = true,
+                    owner = pl.owner?.takeIf { it.isNotBlank() } ?: existing?.owner ?: ownerFallback
+                )
+            }
+            val re = Regex("\\"playlistId\\"\\\\s*:\\\\s*\\"(PL[A-Za-z0-9_-]+)\\"")
+            re.findAll(json.toString()).forEach { match ->
+                val id = match.groupValues[1]
+                if (!out.containsKey(id)) {
+                    out[id] = PlaylistInfo(id = id, title = "", description = "", privacy = "PRIVATE", videoCount = 0, owner = ownerFallback)
+                }
+            }
         }
 
-        if (isIncognito) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(CardSurface)
-                        .border(BorderStroke(1.dp, CardBorder), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Incognito,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Modo anônimo ativo",
-                    color = Color.White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Suas contas continuam salvas. Desative para voltar à sua conta.",
-                    color = MutedText,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White)
-                        .clickable { Auth.disableIncognito(context) }
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Incognito,
-                        contentDescription = null,
-                        tint = Color.Black,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Desativar modo anônimo",
-                        color = Color.Black,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            return@Box
+        val chId = Auth.channelId?.takeIf { it.isNotBlank() } ?: stateFlow.value.channelId?.takeIf { it.isNotBlank() }
+        if (chId != null) {
+            mergeFromJson(Auth.browseWebAuthenticated(chId, "EgZwbGF5bGlzdHPyBgQKAkIA"))
         }
+        mergeFromJson(Auth.browseWebAuthenticated("FEplaylist_aggregation"))
+        val musicRes = runCatching { postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_playlists") }) }.getOrNull()
+        mergeFromJson(musicRes)
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .then(if (viewerImageUrl != null) Modifier.blur(16.dp) else Modifier),
-            contentPadding = PaddingValues(bottom = 120.dp),
-        ) {
-            item {
-                AccountTopBar(
-                    showAccountsPill = account.isLoggedIn || savedAccounts.isNotEmpty(),
-                    onAccountsClick = { showAccountsSheet = true },
-                    onSettingsClick = { },
-                    onSearchClick = onOpenSearch,
-                    onNotificationsClick = { },
-                )
-            }
+        return out.values.toList()
+    }
+    private suspend fun fetchPlaylistDetail(id: String): PlaylistInfo? {
+        return try {
+            val browseId = if (id.startsWith("VL")) id else "VL$id"
+            val webRes = Auth.browseWebAuthenticated(browseId)
+            val res = webRes ?: postInnerTube("browse", buildBody().apply { put("browseId", browseId) })
+            val parsed = runCatching {
+                YouTubePlaylistParser.parsePlaylistPage(res, ownerFallback = Auth.channelName.orEmpty())
+            }.getOrNull()
+            val ids = parsed?.tracks?.map { it.id }?.takeIf { it.isNotEmpty() } ?: collectVideoIds(res).toList()
+            PlaylistInfo(
+                id = id.removePrefix("VL"),
+                title = parsed?.title.orEmpty(),
+                description = parsed?.description.orEmpty(),
+                privacy = "PRIVATE",
+                videoCount = ids.size,
+                videoIds = ids,
+                thumbnailUrl = parsed?.coverUrl,
+                isMine = true,
+                owner = parsed?.owner?.takeIf { it.isNotBlank() } ?: Auth.channelName
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }"""
 
-            if (!account.isLoggedIn) {
-                item {
-                    SignedOutCard(onOpenLogin = { showAddAccountWebView = true })
-                }
-                return@LazyColumn
-            }
+    text = replace_once(text, old_fetch_playlists, new_fetch_playlists, "fetchMyPlaylistsLight & fetchPlaylistDetail", p)
+    p.write_text(text, encoding="utf-8")
+    print(f"OK: {p}")
 
-            item {
-                AccountIdentitySection(
-                    channelName = account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta",
-                    handle = handleText,
-                    handleColor = accentColor,
-                    avatarUrl = account.avatarUrl,
-                    onAvatarClick = {
-                        account.avatarUrl?.takeIf { it.isNotBlank() }?.let { viewerImageUrl = it }
-                    },
-                )
-            }
 
-            item {
-                Spacer(Modifier.height(16.dp))
-                AccountActionsRow(
-                    hasChannel = !account.channelId.isNullOrBlank(),
-                    showOpenInMenu = showOpenInMenu,
-                    onViewChannel = onOpenMyChannel,
-                    onToggleOpenInMenu = { showOpenInMenu = !showOpenInMenu },
-                    onOpenYouTube = {
-                        showOpenInMenu = false
-                        val cid = account.channelId ?: return@AccountActionsRow
-                        openExternalUrl(context, "https://www.youtube.com/channel/$cid")
-                    },
-                    onOpenYouTubeMusic = {
-                        showOpenInMenu = false
-                        val cid = account.channelId ?: return@AccountActionsRow
-                        openExternalUrl(context, "https://music.youtube.com/channel/$cid")
-                    },
-                )
-            }
+def patch_media_list_viewmodel(root: Path) -> None:
+    p = root / "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/medialist/MediaListViewModel.kt"
+    text = p.read_text(encoding="utf-8")
 
-            // Favorited videos card
-            item {
-                Spacer(Modifier.height(22.dp))
-                SectionHeader(title = "Vídeos favoritados")
-                Spacer(Modifier.height(4.dp))
-                FavoritedVideosRow(
-                    count = account.likedVideoIds.size,
-                    onClick = {
-                        onOpenPlaylist(
-                            PlaylistInfo(
-                                id = "LL",
-                                title = "Vídeos favoritados",
-                                videoCount = account.likedVideoIds.size,
-                                thumbnailUrl = null,
-                            ),
-                        )
-                    },
-                )
-            }
+    text = ensure_import(
+        text,
+        "import com.vztechcore.vztune.data.youtube.YouTubePlaylistParser",
+        "import com.vztechcore.vztune.data.music.MusicRepository",
+        p,
+    )
+    text = ensure_import(
+        text,
+        "import com.vztechcore.vztune.ui.components.auth.Auth",
+        "import com.vztechcore.vztune.data.youtube.YouTubePlaylistParser",
+        p,
+    )
 
-            // User-created playlists in horizontal 16:9 card layout
-            if (account.myPlaylists.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(18.dp))
-                    SectionHeader(title = "Suas playlists")
-                    Spacer(Modifier.height(4.dp))
-                }
-                items(account.myPlaylists, key = { it.id }) { playlist ->
+    old_branch = """                } else if (isYouTubePlaylistRoute()) {
+
+                    val ytPage = runCatching { musicRepository.browseYouTubePlaylist(route.id) }.getOrNull()
+                    if (ytPage != null && ytPage.tracks.isNotEmpty()) {
+                        val ch = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false, errorMessage = null,
+                                title = ytPage.title?.takeIf { v -> v.isNotBlank() } ?: it.title,
+                                subtitle = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.subtitle,
+                                owner = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.owner,
+                                artistId = ytPage.ownerChannelId ?: ch?.channelId ?: it.artistId,
+                                ownerAvatarUrl = ch?.avatarUrl ?: it.ownerAvatarUrl,
+                                thumbnailUrl = ytPage.coverUrl ?: it.thumbnailUrl,
+                                description = ytPage.description ?: it.description,
+                                allTracks = ytPage.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                            )
+                        }
+                    } else {
+                        _uiState.update { it.copy(isLoading = false, errorMessage = null) }
+
+                        val ytmFallback = runCatching { ytMusicRepository.browsePlaylist(route.id) }.getOrNull()
+                        if (ytmFallback != null && ytmFallback.tracks.isNotEmpty()) {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false, errorMessage = null,
+                                    title = ytmFallback.title ?: it.title,
+                                    subtitle = ytmFallback.owner ?: it.subtitle,
+                                    owner = ytmFallback.owner ?: it.owner,
+                                    artistId = ytmFallback.ownerChannelId ?: it.artistId,
+                                    ownerAvatarUrl = ytmFallback.ownerAvatarUrl ?: it.ownerAvatarUrl,
+                                    thumbnailUrl = ytmFallback.coverUrl ?: it.thumbnailUrl,
+                                    description = ytmFallback.description ?: it.description,
+                                    allTracks = ytmFallback.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                                )
+                            }
+                        } else {
+                            _uiState.update { it.copy(isLoading = false, errorMessage = "Não foi possível carregar esta playlist.") }
+                        }
+                    }"""
+
+    new_branch = """                } else if (isYouTubePlaylistRoute()) {
+                    val isLikedPlaylist = route.id == "LL" || route.id == "VLLL"
+                    val browseId = if (route.id.startsWith("VL")) route.id else "VL${route.id}"
+
+                    val authPage = if (Auth.isLoggedIn && (isLikedPlaylist || route.id.startsWith("PL"))) {
+                        val authJson = runCatching { Auth.browseWebAuthenticated(browseId) }.getOrNull()
+                        if (authJson != null) {
+                            runCatching {
+                                YouTubePlaylistParser.parsePlaylistPage(
+                                    authJson,
+                                    ownerFallback = Auth.channelName.orEmpty(),
+                                )
+                            }.getOrNull()
+                        } else null
+                    } else null
+
+                    if (authPage != null && authPage.tracks.isNotEmpty()) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false, errorMessage = null,
+                                title = if (isLikedPlaylist) "Vídeos favoritados" else authPage.title?.takeIf { v -> v.isNotBlank() } ?: it.title,
+                                subtitle = authPage.owner?.takeIf { n -> n.isNotBlank() } ?: it.subtitle,
+                                owner = authPage.owner?.takeIf { n -> n.isNotBlank() } ?: it.owner,
+                                artistId = authPage.ownerChannelId ?: Auth.channelId ?: it.artistId,
+                                ownerAvatarUrl = Auth.channelAvatarUrl ?: it.ownerAvatarUrl,
+                                thumbnailUrl = authPage.coverUrl ?: it.thumbnailUrl,
+                                description = authPage.description ?: it.description,
+                                allTracks = authPage.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                            )
+                        }
+                    } else if (isLikedPlaylist) {
+                        val msg = if (!Auth.isLoggedIn) {
+                            "Conecte sua conta para ver seus vídeos favoritados."
+                        } else {
+                            "Não foi possível carregar seus vídeos favoritados."
+                        }
+                        _uiState.update { it.copy(isLoading = false, errorMessage = msg) }
+                    } else {
+                        val ytPage = runCatching { musicRepository.browseYouTubePlaylist(route.id) }.getOrNull()
+                        if (ytPage != null && ytPage.tracks.isNotEmpty()) {
+                            val ch = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false, errorMessage = null,
+                                    title = ytPage.title?.takeIf { v -> v.isNotBlank() } ?: it.title,
+                                    subtitle = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.subtitle,
+                                    owner = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.owner,
+                                    artistId = ytPage.ownerChannelId ?: ch?.channelId ?: it.artistId,
+                                    ownerAvatarUrl = ch?.avatarUrl ?: it.ownerAvatarUrl,
+                                    thumbnailUrl = ytPage.coverUrl ?: it.thumbnailUrl,
+                                    description = ytPage.description ?: it.description,
+                                    allTracks = ytPage.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                                )
+                            }
+                        } else {
+                            _uiState.update { it.copy(isLoading = false, errorMessage = null) }
+
+                            val ytmFallback = runCatching { ytMusicRepository.browsePlaylist(route.id) }.getOrNull()
+                            if (ytmFallback != null && ytmFallback.tracks.isNotEmpty()) {
+                                _uiState.update {
+                                    it.copy(
+                                        isLoading = false, errorMessage = null,
+                                        title = ytmFallback.title ?: it.title,
+                                        subtitle = ytmFallback.owner ?: it.subtitle,
+                                        owner = ytmFallback.owner ?: it.owner,
+                                        artistId = ytmFallback.ownerChannelId ?: it.artistId,
+                                        ownerAvatarUrl = ytmFallback.ownerAvatarUrl ?: it.ownerAvatarUrl,
+                                        thumbnailUrl = ytmFallback.coverUrl ?: it.thumbnailUrl,
+                                        description = ytmFallback.description ?: it.description,
+                                        allTracks = ytmFallback.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                                    )
+                                }
+                            } else {
+                                _uiState.update { it.copy(isLoading = false, errorMessage = "Não foi possível carregar esta playlist.") }
+                            }
+                        }
+                    }"""
+
+    text = replace_once(text, old_branch, new_branch, "isYouTubePlaylistRoute", p)
+    p.write_text(text, encoding="utf-8")
+    print(f"OK: {p}")
+
+
+def patch_account_screen(root: Path) -> None:
+    p = root / "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/account/AccountScreen.kt"
+    text = p.read_text(encoding="utf-8")
+
+    text = ensure_import(
+        text,
+        "import com.vztechcore.vztune.core.domain.music.Playlist",
+        "import androidx.compose.ui.platform.LocalContext",
+        p,
+    )
+    text = ensure_import(
+        text,
+        "import com.vztechcore.vztune.core.domain.music.Source",
+        "import com.vztechcore.vztune.core.domain.music.Playlist",
+        p,
+    )
+    text = ensure_import(
+        text,
+        "import com.vztechcore.vztune.ui.components.cards.ChannelPlaylistCard",
+        "import com.vztechcore.vztune.core.domain.music.Source",
+        p,
+    )
+
+    old_item = """                items(account.myPlaylists, key = { it.id }) { playlist ->
                     HorizontalPlaylistCard(
                         playlist = playlist,
                         onClick = { onOpenPlaylist(playlist) },
                     )
-                }
-            }
+                }"""
 
-            if (account.isSyncing) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Loading(modifier = Modifier.size(64.dp))
-                    }
-                }
-            }
-        }
-
-        // Accounts sheet using the app's standard navy-blue SheetContainerColor (0xFF121829)
-        if (showAccountsSheet) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { showAccountsSheet = false },
-                sheetState = sheetState,
-                containerColor = NavySheetBackground,
-                contentColor = Color.White,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 28.dp),
-                ) {
-                    Text(
-                        text = "Contas",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+    new_item = """                items(account.myPlaylists, key = { it.id }) { playlist ->
+                    ChannelPlaylistCard(
+                        playlist = Playlist(
+                            id = playlist.id,
+                            title = playlist.title.ifBlank { "Playlist" },
+                            owner = playlist.owner?.takeIf { it.isNotBlank() } ?: account.channelName,
+                            thumbnailUrl = playlist.thumbnailUrl,
+                            trackCount = playlist.videoCount.takeIf { it > 0 },
+                            source = Source.YOUTUBE,
+                        ),
+                        onClick = { onOpenPlaylist(playlist) },
+                        onMoreClick = { onOpenPlaylist(playlist) },
                     )
-                    Spacer(Modifier.height(6.dp))
+                }"""
 
-                    savedAccounts.forEach { saved ->
-                        val isActive = saved.id == Auth.activeAccountId && Auth.isLoggedIn
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isActive) Color.White.copy(alpha = 0.08f) else Color.Transparent)
-                                .clickable {
-                                    showAccountsSheet = false
-                                    Auth.switchAccount(context, saved.id)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(CardSurface)
-                                    .border(BorderStroke(1.dp, CardBorder), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (!saved.avatarUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = saved.avatarUrl,
-                                        contentDescription = saved.channelName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = AppIcons.Person,
-                                        contentDescription = null,
-                                        tint = MutedText,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = saved.channelName?.takeIf { it.isNotBlank() } ?: "Conta Google",
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (!saved.handle.isNullOrBlank()) {
-                                    Text(
-                                        text = saved.handle,
-                                        color = MutedText,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            if (isActive) {
-                                Icon(
-                                    imageVector = AppIcons.Check,
-                                    contentDescription = "Ativa",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                showAccountsSheet = false
-                                showAddAccountWebView = true
-                            }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(CardSurface)
-                                .border(BorderStroke(1.dp, CardBorder), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Add,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            text = "Adicionar outra conta",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                showAccountsSheet = false
-                                Auth.enableIncognito(context)
-                                onGoHome()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(CardSurface)
-                                .border(BorderStroke(1.dp, CardBorder), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Incognito,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            text = "Modo anônimo",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Direct clean WebView for adding another account (no explainer screen!)
-        if (showAddAccountWebView) {
-            Dialog(
-                onDismissRequest = { showAddAccountWebView = false },
-                properties = DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    dismissOnClickOutside = false,
-                    dismissOnBackPress = true,
-                ),
-            ) {
-                LoginWebViewContent(
-                    clearCookiesBeforeLoad = true,
-                    onLoginSuccess = {
-                        showAddAccountWebView = false
-                        AccountRepo.onSessionChanged()
-                    },
-                    onDismiss = { showAddAccountWebView = false },
-                )
-            }
-        }
-
-        ImageViewerOverlay(
-            url = viewerImageUrl,
-            onDismiss = { viewerImageUrl = null },
-        )
-    }
-}
-
-@Composable
-private fun AccountTopBar(
-    showAccountsPill: Boolean,
-    onAccountsClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    onNotificationsClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showAccountsPill) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(PillSurface)
-                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(50))
-                    .clickable(onClick = onAccountsClick)
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Contas",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.width(7.dp))
-                Icon(
-                    imageVector = AppIcons.DownArrow,
-                    contentDescription = "Trocar conta",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        } else {
-            Text(
-                text = "Sua conta",
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        IconButton(
-            onClick = onSettingsClick,
-            modifier = Modifier.size(46.dp),
-        ) {
-            Icon(
-                imageVector = AppIcons.SettingsGear,
-                contentDescription = "Configurações",
-                tint = Color.White,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-        IconButton(
-            onClick = onSearchClick,
-            modifier = Modifier.size(46.dp),
-        ) {
-            Icon(
-                imageVector = AppIcons.Search,
-                contentDescription = "Pesquisar",
-                tint = Color.White,
-                modifier = Modifier.size(25.dp),
-            )
-        }
-        IconButton(
-            onClick = onNotificationsClick,
-            modifier = Modifier.size(46.dp),
-        ) {
-            Icon(
-                imageVector = AppIcons.NotificationBell,
-                contentDescription = "Notificações",
-                tint = Color.White,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AccountIdentitySection(
-    channelName: String,
-    handle: String?,
-    handleColor: Color,
-    avatarUrl: String?,
-    onAvatarClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(76.dp)
-                .clip(CircleShape)
-                .background(CardSurface)
-                .border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.24f)), CircleShape)
-                .clickable(enabled = !avatarUrl.isNullOrBlank(), onClick = onAvatarClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!avatarUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = avatarUrl,
-                    contentDescription = channelName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = AppIcons.Person,
-                    contentDescription = null,
-                    tint = MutedText,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-        }
-
-        Spacer(Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = channelName,
-                color = Color.White,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!handle.isNullOrBlank()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = handle,
-                    color = handleColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountActionsRow(
-    hasChannel: Boolean,
-    showOpenInMenu: Boolean,
-    onViewChannel: () -> Unit,
-    onToggleOpenInMenu: () -> Unit,
-    onOpenYouTube: () -> Unit,
-    onOpenYouTubeMusic: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White)
-                    .clickable(enabled = hasChannel, onClick = onViewChannel)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Ver canal",
-                    color = Color.Black,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (showOpenInMenu) NavySheetBackground else PillSurface)
-                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(50))
-                    .clickable(enabled = hasChannel, onClick = onToggleOpenInMenu)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Abrir em...",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        // Animated navy-blue submenu matching the app's sheet style
-        AnimatedVisibility(
-            visible = showOpenInMenu,
-            enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(150)) + shrinkVertically(tween(190, easing = FastOutSlowInEasing)),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(NavySheetBackground)
-                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(16.dp))
-                    .padding(vertical = 6.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenYouTube)
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    YouTubeBrandLogo(size = 22.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "YouTube",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.06f)),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenYouTubeMusic)
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    YouTubeMusicBrandLogo(size = 22.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "YT Music",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FavoritedVideosRow(
-    count: Int,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(148.dp)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(Color(0xFF1E3A8A), Color(0xFF312E81), Color(0xFF121829)),
-                    ),
-                )
-                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = AppIcons.FavoriteFilled,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(30.dp),
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Vídeos favoritados",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (count == 1) "1 vídeo" else "$count vídeos",
-                color = MutedText,
-                fontSize = 12.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HorizontalPlaylistCard(
-    playlist: PlaylistInfo,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(148.dp)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(CardSurface)
-                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!playlist.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = playlist.thumbnailUrl,
-                    contentDescription = playlist.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = playlist.title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (playlist.videoCount == 1) "1 vídeo" else "${playlist.videoCount} vídeos",
-                color = MutedText,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-private fun openExternalUrl(context: android.content.Context, url: String) {
-    runCatching {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
-    }
-}
-
-@Composable
-private fun SignedOutCard(onOpenLogin: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 24.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardSurface)
-            .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(16.dp))
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            imageVector = AppIcons.Person,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(44.dp),
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "Nenhuma conta conectada",
-            color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Conecte sua conta do YouTube ou YT Music para ver seu perfil e suas playlists.",
-            color = MutedText,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(14.dp))
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Color.White)
-                .clickable(onClick = onOpenLogin)
-                .padding(horizontal = 24.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = "Entrar",
-                color = Color.Black,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-'''
-
-
-def patch_login_webview(root: Path) -> None:
-    p = root / "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/LoginWebView.kt"
-    if not p.exists():
-        print(f"ERROR: Not found {p}", file=sys.stderr)
-        sys.exit(1)
-    text = p.read_text(encoding="utf-8")
-
-    # Add WebStorage import if missing
-    if "import android.webkit.WebStorage" not in text:
-        text = text.replace(
-            "import android.webkit.WebView",
-            "import android.webkit.WebStorage\nimport android.webkit.WebView",
-            1,
-        )
-
-    # Add clearCookiesBeforeLoad parameter to LoginWebViewContent
-    if "clearCookiesBeforeLoad" not in text:
-        old_sig = "fun LoginWebViewContent(\n    onLoginSuccess: () -> Unit,\n    onDismiss: () -> Unit,"
-        new_sig = (
-            "fun LoginWebViewContent(\n"
-            "    onLoginSuccess: () -> Unit,\n"
-            "    onDismiss: () -> Unit,\n"
-            "    clearCookiesBeforeLoad: Boolean = false,"
-        )
-        assert old_sig in text, "LoginWebViewContent signature not found"
-        text = text.replace(old_sig, new_sig, 1)
-
-        # Clear cookies/cache/storage before loading GOOGLE_SIGNIN_URL when adding a new account
-        old_load = "cm.flush()\n                    loadUrl(GOOGLE_SIGNIN_URL)"
-        new_load = """if (clearCookiesBeforeLoad) {
-                        clearCache(true)
-                        clearHistory()
-                        clearFormData()
-                        runCatching { WebStorage.getInstance().deleteAllData() }
-                        cm.removeAllCookies {
-                            cm.flush()
-                            post { loadUrl(GOOGLE_SIGNIN_URL) }
-                        }
-                    } else {
-                        cm.flush()
-                        loadUrl(GOOGLE_SIGNIN_URL)
-                    }"""
-        assert old_load in text, "loadUrl anchor in LoginWebView.kt not found"
-        text = text.replace(old_load, new_load, 1)
-
+    text = replace_once(text, old_item, new_item, "ChannelPlaylistCard in AccountScreen", p)
     p.write_text(text, encoding="utf-8")
-    print(f"PATCHED: {p.relative_to(root)}")
+    print(f"OK: {p}")
 
 
 def main() -> None:
-    root = Path.cwd()
-    patch_login_webview(root)
-
-    acc = root / "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/account/AccountScreen.kt"
-    acc.write_text(ACCOUNT_SCREEN_V3, encoding="utf-8")
-    print(f"WROTE: {acc.relative_to(root)}")
-    print("\nDONE: Account v3 applied successfully.")
+    root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(".").resolve()
+    patch_auth(root)
+    patch_account_repository(root)
+    patch_account_cache_store(root)
+    patch_cookie_account_repo(root)
+    patch_media_list_viewmodel(root)
+    patch_account_screen(root)
+    print("\nTodos os 6 arquivos foram atualizados com sucesso!")
 
 
 if __name__ == "__main__":

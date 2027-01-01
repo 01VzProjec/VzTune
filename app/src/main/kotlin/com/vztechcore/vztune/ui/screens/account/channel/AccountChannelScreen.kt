@@ -88,7 +88,7 @@ fun AccountChannelScreen(
     val channelId = account.channelId.orEmpty()
     val channelName = account.channelName?.takeIf { it.isNotBlank() } ?: "Meu canal"
     val handle = Auth.channelHandle?.takeIf { it.isNotBlank() }
-        ?: "@${channelName.lowercase().replace(Regex("\s+"), "")}"
+        ?: "@${channelName.lowercase().replace(Regex("\\s+"), "")}"
     val bannerUrl = account.bannerUrl?.takeIf { it.isNotBlank() }
     val avatarUrl = account.avatarUrl?.takeIf { it.isNotBlank() }
     val description = Auth.channelDescription?.takeIf { it.isNotBlank() }

@@ -135,9 +135,9 @@ fun YouTubeMusicBrandLogo(
 
 fun buildResizeUrl(url: String?, sizePx: Int): String? {
     if (url.isNullOrBlank()) return null
-    val replaced = Regex("=s\d+(-[^/?#]+)?").replace(url, "=s$sizePx")
+    val replaced = Regex("=s\\d+(-[^/?#]+)?").replace(url, "=s$sizePx")
     if (replaced != url) return replaced
-    val replacedW = Regex("=w\d+(-h\d+)?").replace(url, "=w$sizePx")
+    val replacedW = Regex("=w\\d+(-h\\d+)?").replace(url, "=w$sizePx")
     if (replacedW != url) return replacedW
     return url
 }

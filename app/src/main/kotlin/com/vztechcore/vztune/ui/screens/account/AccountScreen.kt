@@ -105,7 +105,7 @@ fun AccountScreen(
 
     val handleText = Auth.channelHandle?.takeIf { it.isNotBlank() }
         ?: account.channelName?.takeIf { it.isNotBlank() }?.let {
-            "@" + it.lowercase().replace(Regex("\s+"), "")
+            "@" + it.lowercase().replace(Regex("\\s+"), "")
         }
 
     val accentColor = rememberAvatarAccentColor(account.avatarUrl)

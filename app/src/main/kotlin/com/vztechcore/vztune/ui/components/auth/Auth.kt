@@ -693,7 +693,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
             var foundHandle: String? = null
             var foundDescription: String? = null
             if (!foundChannelId.isNullOrBlank()) {
-                val hMatch = Regex("\"canonicalBaseUrl\"\s*:\s*\"/(@[^\"]+)\"").find(menuRes.toString())
+                val hMatch = Regex("\"canonicalBaseUrl\"\\s*:\\s*\"/(@[^\"]+)\"").find(menuRes.toString())
                 if (hMatch != null) foundHandle = hMatch.groupValues[1]
             }
             if (!foundHandle.isNullOrBlank()) channelHandle = foundHandle

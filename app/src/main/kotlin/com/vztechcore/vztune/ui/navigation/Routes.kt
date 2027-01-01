@@ -13,6 +13,7 @@ object Routes {
     @Serializable data object Feed
     @Serializable data object Library
     @Serializable data object Account
+    @Serializable data object AccountChannel
     @Serializable data object Search
     @Serializable data object Downloads
 

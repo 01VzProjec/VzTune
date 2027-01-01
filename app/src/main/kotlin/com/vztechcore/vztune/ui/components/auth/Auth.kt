@@ -51,6 +51,11 @@ object Auth {
     private const val KEY_CHANNEL_ID = "channel_id"
     private const val KEY_AVATAR = "channel_avatar"
     private const val KEY_BANNER = "channel_banner"
+    private const val KEY_HANDLE = "channel_handle"
+    private const val KEY_DESCRIPTION = "channel_description"
+    private const val KEY_SAVED_ACCOUNTS = "saved_accounts_json"
+    private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
+    private const val KEY_INCOGNITO = "incognito_mode"
     private const val WEB_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
     private const val WEB_CLIENT_VERSION = "2.20261120.00.00"
     private const val WEB_ORIGIN = "https://www.youtube.com"
@@ -66,6 +71,16 @@ object Auth {
     internal var channelAvatarUrl by mutableStateOf<String?>(null)
         private set
     internal var channelBannerUrl by mutableStateOf<String?>(null)
+        private set
+    var channelHandle by mutableStateOf<String?>(null)
+        private set
+    var channelDescription by mutableStateOf<String?>(null)
+        private set
+    var savedAccounts by mutableStateOf<List<SavedAccount>>(emptyList())
+        private set
+    var activeAccountId by mutableStateOf<String?>(null)
+        private set
+    var isIncognito by mutableStateOf(false)
         private set
     var channelId by mutableStateOf<String?>(null)
         private set
@@ -102,6 +117,18 @@ object Auth {
 
 internal data class Action(val type: String, val id: String, val text: String? = null, val parentId: String? = null, val like: Boolean? = null)
     private data class CookieSession(val cookieHeader: String, val sapisid: String)
+
+    data class SavedAccount(
+        val id: String,
+        val channelName: String?,
+        val channelId: String?,
+        val handle: String?,
+        val avatarUrl: String?,
+        val bannerUrl: String?,
+        val description: String?,
+        val cookieHeader: String,
+        val sapisid: String,
+    )
 
     fun parseCookies(header: String?): Map<String, String> {
         if (header.isNullOrBlank()) return emptyMap()
@@ -460,6 +487,146 @@ internal data class Action(val type: String, val id: String, val text: String? =
             }
         }
 
+    
+    private fun loadSavedAccounts(prefs: android.content.SharedPreferences): List<SavedAccount> {
+        val raw = prefs.getString(KEY_SAVED_ACCOUNTS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<SavedAccount>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val cookie = o.optString("cookie").takeIf { it.isNotBlank() } ?: continue
+                val sap = o.optString("sapisid").takeIf { it.isNotBlank() } ?: continue
+                list.add(
+                    SavedAccount(
+                        id = id,
+                        channelName = o.optString("name").takeIf { it.isNotBlank() },
+                        channelId = o.optString("channelId").takeIf { it.isNotBlank() },
+                        handle = o.optString("handle").takeIf { it.isNotBlank() },
+                        avatarUrl = o.optString("avatar").takeIf { it.isNotBlank() },
+                        bannerUrl = o.optString("banner").takeIf { it.isNotBlank() },
+                        description = o.optString("description").takeIf { it.isNotBlank() },
+                        cookieHeader = cookie,
+                        sapisid = sap,
+                    ),
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persistSavedAccounts(context: Context, list: List<SavedAccount>) {
+        val arr = JSONArray()
+        for (a in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", a.id)
+                    put("name", a.channelName ?: "")
+                    put("channelId", a.channelId ?: "")
+                    put("handle", a.handle ?: "")
+                    put("avatar", a.avatarUrl ?: "")
+                    put("banner", a.bannerUrl ?: "")
+                    put("description", a.description ?: "")
+                    put("cookie", a.cookieHeader)
+                    put("sapisid", a.sapisid)
+                },
+            )
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SAVED_ACCOUNTS, arr.toString())
+            .putString(KEY_ACTIVE_ACCOUNT_ID, activeAccountId)
+            .putBoolean(KEY_INCOGNITO, isIncognito)
+            .apply()
+    }
+
+    private fun upsertCurrentAccount(context: Context) {
+        val sess = session ?: return
+        val accountKey = channelId?.takeIf { it.isNotBlank() }
+            ?: activeAccountId?.takeIf { it.isNotBlank() }
+            ?: "acc_${sha1Hex(sess.sapisid).take(12)}"
+        activeAccountId = accountKey
+        val entry = SavedAccount(
+            id = accountKey,
+            channelName = channelName,
+            channelId = channelId,
+            handle = channelHandle,
+            avatarUrl = channelAvatarUrl,
+            bannerUrl = channelBannerUrl,
+            description = channelDescription,
+            cookieHeader = sess.cookieHeader,
+            sapisid = sess.sapisid,
+        )
+        val current = savedAccounts.toMutableList()
+        val idxExisting = current.indexOfFirst { it.id == accountKey || (!channelId.isNullOrBlank() && it.channelId == channelId) }
+        if (idxExisting >= 0) {
+            current[idxExisting] = entry
+        } else {
+            current.add(entry)
+        }
+        savedAccounts = current
+        persistSavedAccounts(context, current)
+    }
+
+    fun switchAccount(context: Context, accountId: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (savedAccounts.isEmpty()) savedAccounts = loadSavedAccounts(prefs)
+        val target = savedAccounts.firstOrNull { it.id == accountId } ?: return
+        generation++
+        isIncognito = false
+        activeAccountId = target.id
+        session = CookieSession(target.cookieHeader, target.sapisid)
+        channelName = target.channelName
+        channelId = target.channelId
+        channelHandle = target.handle
+        channelAvatarUrl = target.avatarUrl
+        channelBannerUrl = target.bannerUrl
+        channelDescription = target.description
+        prefs.edit()
+            .putString(KEY_COOKIE, target.cookieHeader)
+            .putString(KEY_CHANNEL, target.channelName)
+            .putString(KEY_CHANNEL_ID, target.channelId)
+            .putString(KEY_HANDLE, target.handle)
+            .putString(KEY_AVATAR, target.avatarUrl)
+            .putString(KEY_BANNER, target.bannerUrl)
+            .putString(KEY_DESCRIPTION, target.description)
+            .putString(KEY_ACTIVE_ACCOUNT_ID, target.id)
+            .putBoolean(KEY_INCOGNITO, false)
+            .apply()
+        AccountRepo.onSessionChanged()
+    }
+
+    fun enableIncognito(context: Context) {
+        if (session != null) upsertCurrentAccount(context)
+        generation++
+        isIncognito = true
+        session = null
+        channelName = null
+        channelId = null
+        channelHandle = null
+        channelAvatarUrl = null
+        channelBannerUrl = null
+        channelDescription = null
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_INCOGNITO, true)
+            .apply()
+        AccountRepo.onSessionChanged()
+    }
+
+    fun disableIncognito(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (savedAccounts.isEmpty()) savedAccounts = loadSavedAccounts(prefs)
+        val targetId = activeAccountId
+            ?: prefs.getString(KEY_ACTIVE_ACCOUNT_ID, null)
+            ?: savedAccounts.firstOrNull()?.id
+        if (targetId != null) {
+            switchAccount(context, targetId)
+        } else {
+            isIncognito = false
+            prefs.edit().putBoolean(KEY_INCOGNITO, false).apply()
+        }
+    }
+
     internal suspend fun refreshAccountName(context: Context) {
         val sess = session ?: return
         try {
@@ -523,6 +690,15 @@ internal data class Action(val type: String, val id: String, val text: String? =
             if (!foundChannelId.isNullOrBlank()) channelId = foundChannelId
             if (!foundAvatar.isNullOrBlank()) channelAvatarUrl = foundAvatar
             if (!foundBanner.isNullOrBlank()) channelBannerUrl = foundBanner
+            var foundHandle: String? = null
+            var foundDescription: String? = null
+            if (!foundChannelId.isNullOrBlank()) {
+                val hMatch = Regex("\"canonicalBaseUrl\"\s*:\s*\"/(@[^\"]+)\"").find(menuRes.toString())
+                if (hMatch != null) foundHandle = hMatch.groupValues[1]
+            }
+            if (!foundHandle.isNullOrBlank()) channelHandle = foundHandle
+            if (!foundDescription.isNullOrBlank()) channelDescription = foundDescription
+            
 
             try {
                 val ed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -530,7 +706,10 @@ internal data class Action(val type: String, val id: String, val text: String? =
                 if (!foundChannelId.isNullOrBlank()) ed.putString(KEY_CHANNEL_ID, foundChannelId)
                 if (!foundAvatar.isNullOrBlank()) ed.putString(KEY_AVATAR, foundAvatar)
                 if (!foundBanner.isNullOrBlank()) ed.putString(KEY_BANNER, foundBanner)
+                if (!foundHandle.isNullOrBlank()) ed.putString(KEY_HANDLE, foundHandle)
+                if (!foundDescription.isNullOrBlank()) ed.putString(KEY_DESCRIPTION, foundDescription)
                 ed.apply()
+                upsertCurrentAccount(context)
             } catch (_: Exception) {
             }
         } catch (e: Exception) {

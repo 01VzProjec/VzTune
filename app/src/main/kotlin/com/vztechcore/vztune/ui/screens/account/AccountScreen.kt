@@ -5,6 +5,8 @@
 
 package com.vztechcore.vztune.ui.screens.account
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,23 +30,27 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,39 +60,60 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.data.auth.AccountState
-import com.vztechcore.vztune.data.auth.ConnectionState
 import com.vztechcore.vztune.data.auth.PlaylistInfo
 import com.vztechcore.vztune.data.auth.PublishedVideoInfo
 import com.vztechcore.vztune.data.auth.SubscribedChannel
+import com.vztechcore.vztune.ui.components.auth.Auth
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.feedback.Loading
 import com.vztechcore.vztune.ui.components.layout.SectionHeader
 import com.vztechcore.vztune.ui.icons.AppIcons
-import com.vztechcore.vztune.ui.icons.actions.ChevronRight
-import com.vztechcore.vztune.ui.icons.actions.OpenInNew
+import com.vztechcore.vztune.ui.icons.actions.Add
+import com.vztechcore.vztune.ui.icons.actions.Check
+import com.vztechcore.vztune.ui.icons.actions.DownArrow
+import com.vztechcore.vztune.ui.icons.actions.Incognito
+import com.vztechcore.vztune.ui.icons.actions.NotificationBell
 import com.vztechcore.vztune.ui.icons.actions.Person
-import com.vztechcore.vztune.ui.icons.actions.Sync
-import kotlinx.coroutines.launch
+import com.vztechcore.vztune.ui.icons.actions.SettingsGear
+import com.vztechcore.vztune.ui.icons.navigation.Search
 
 private val CardSurface = Color.White.copy(alpha = 0.06f)
 private val CardBorder = Color.White.copy(alpha = 0.10f)
 private val PillSurface = Color.White.copy(alpha = 0.10f)
+private val MenuSurface = Color(0xFF1A1A1D)
 private val MutedText = Color.White.copy(alpha = 0.64f)
-private val SubtleText = Color.White.copy(alpha = 0.44f)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(
+    onOpenMyChannel: () -> Unit,
     onOpenChannel: (channelId: String, name: String, avatarUrl: String?) -> Unit,
     onOpenPlaylist: (PlaylistInfo) -> Unit,
     onOpenLogin: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onGoHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val account by AccountRepo.account.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
+    val savedAccounts = Auth.savedAccounts
+    val isIncognito = Auth.isIncognito
 
-    LaunchedEffect(Unit) {
-        AccountRepo.onEnterPage()
+    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
+    var showAccountsSheet by remember { mutableStateOf(false) }
+    var showOpenInMenu by remember { mutableStateOf(false) }
+
+    val handleText = Auth.channelHandle?.takeIf { it.isNotBlank() }
+        ?: account.channelName?.takeIf { it.isNotBlank() }?.let {
+            "@" + it.lowercase().replace(Regex("\s+"), "")
+        }
+
+    val accentColor = rememberAvatarAccentColor(account.avatarUrl)
+
+    LaunchedEffect(isIncognito) {
+        if (!isIncognito) {
+            AccountRepo.onEnterPage()
+        }
     }
 
     Box(
@@ -94,63 +121,86 @@ fun AccountScreen(
             .fillMaxSize()
             .background(Color.Black),
     ) {
+        if (isIncognito) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(CardSurface)
+                        .border(BorderStroke(1.dp, CardBorder), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Incognito,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "Modo anônimo ativo",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Suas contas continuam salvas. Desative para voltar à sua conta.",
+                    color = MutedText,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(22.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White)
+                        .clickable { Auth.disableIncognito(context) }
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Incognito,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Desativar modo anônimo",
+                        color = Color.Black,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            return@Box
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .then(
-                    if (viewerImageUrl != null) Modifier.blur(16.dp) else Modifier,
-                ),
+                .then(if (viewerImageUrl != null) Modifier.blur(16.dp) else Modifier),
             contentPadding = PaddingValues(bottom = 120.dp),
         ) {
-
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Sua conta",
-                        color = Color.White,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (account.isLoggedIn) {
-                        IconButton(
-                            onClick = { scope.launch { AccountRepo.refreshManual() } },
-                            enabled = !account.isSyncing,
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Sync,
-                                contentDescription = "Atualizar conta",
-                                tint = if (account.isSyncing) SubtleText else Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        val cid = account.channelId
-                        if (!cid.isNullOrBlank()) {
-                            IconButton(
-                                onClick = {
-                                    onOpenChannel(
-                                        cid,
-                                        account.channelName.orEmpty().ifBlank { "Meu canal" },
-                                        account.avatarUrl,
-                                    )
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.OpenInNew,
-                                    contentDescription = "Abrir canal",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
+                AccountTopBar(
+                    showAccountsPill = account.isLoggedIn || savedAccounts.isNotEmpty(),
+                    onAccountsClick = { showAccountsSheet = true },
+                    onSettingsClick = { },
+                    onSearchClick = onOpenSearch,
+                    onNotificationsClick = { },
+                )
             }
 
             if (!account.isLoggedIn) {
@@ -161,22 +211,35 @@ fun AccountScreen(
             }
 
             item {
-                AccountProfileHeader(
-                    account = account,
-                    onOpenChannel = {
-                        val cid = account.channelId ?: return@AccountProfileHeader
-                        onOpenChannel(
-                            cid,
-                            account.channelName.orEmpty().ifBlank { "Meu canal" },
-                            account.avatarUrl,
-                        )
+                AccountIdentitySection(
+                    channelName = account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta",
+                    handle = handleText,
+                    handleColor = accentColor,
+                    avatarUrl = account.avatarUrl,
+                    onAvatarClick = {
+                        account.avatarUrl?.takeIf { it.isNotBlank() }?.let { viewerImageUrl = it }
                     },
-                    onRefresh = {
-                        if (!account.isSyncing) {
-                            scope.launch { AccountRepo.refreshManual() }
-                        }
+                )
+            }
+
+            item {
+                Spacer(Modifier.height(16.dp))
+                AccountActionsRow(
+                    hasChannel = !account.channelId.isNullOrBlank(),
+                    showOpenInMenu = showOpenInMenu,
+                    onViewChannel = onOpenMyChannel,
+                    onToggleOpenInMenu = { showOpenInMenu = !showOpenInMenu },
+                    onDismissOpenInMenu = { showOpenInMenu = false },
+                    onOpenYouTube = {
+                        showOpenInMenu = false
+                        val cid = account.channelId ?: return@AccountActionsRow
+                        openExternalUrl(context, "https://www.youtube.com/channel/$cid")
                     },
-                    onViewImage = { url -> viewerImageUrl = url },
+                    onOpenYouTubeMusic = {
+                        showOpenInMenu = false
+                        val cid = account.channelId ?: return@AccountActionsRow
+                        openExternalUrl(context, "https://music.youtube.com/channel/$cid")
+                    },
                 )
             }
 
@@ -188,9 +251,7 @@ fun AccountScreen(
             if (account.subscribedChannels.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(20.dp))
-                    SectionHeader(
-                        title = "Inscrições (${account.subscribedChannels.size})",
-                    )
+                    SectionHeader(title = "Inscrições (${account.subscribedChannels.size})")
                     Spacer(Modifier.height(6.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -211,9 +272,7 @@ fun AccountScreen(
             if (account.myPlaylists.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(20.dp))
-                    SectionHeader(
-                        title = "Suas playlists (${account.myPlaylists.size})",
-                    )
+                    SectionHeader(title = "Suas playlists (${account.myPlaylists.size})")
                     Spacer(Modifier.height(6.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -232,9 +291,7 @@ fun AccountScreen(
             if (account.myPublishedVideos.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(20.dp))
-                    SectionHeader(
-                        title = "Seus vídeos (${account.myPublishedVideos.size})",
-                    )
+                    SectionHeader(title = "Seus vídeos (${account.myPublishedVideos.size})")
                     Spacer(Modifier.height(6.dp))
                 }
                 items(account.myPublishedVideos, key = { it.id }) { video ->
@@ -261,6 +318,174 @@ fun AccountScreen(
             }
         }
 
+        if (showAccountsSheet) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { showAccountsSheet = false },
+                sheetState = sheetState,
+                containerColor = MenuSurface,
+                contentColor = Color.White,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 28.dp),
+                ) {
+                    Text(
+                        text = "Contas",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+
+                    savedAccounts.forEach { saved ->
+                        val isActive = saved.id == Auth.activeAccountId && Auth.isLoggedIn
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isActive) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+                                .clickable {
+                                    showAccountsSheet = false
+                                    Auth.switchAccount(context, saved.id)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(CardSurface)
+                                    .border(BorderStroke(1.dp, CardBorder), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (!saved.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = saved.avatarUrl,
+                                        contentDescription = saved.channelName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = AppIcons.Person,
+                                        contentDescription = null,
+                                        tint = MutedText,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = saved.channelName?.takeIf { it.isNotBlank() } ?: "Conta Google",
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!saved.handle.isNullOrBlank()) {
+                                    Text(
+                                        text = saved.handle,
+                                        color = MutedText,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (isActive) {
+                                Icon(
+                                    imageVector = AppIcons.Check,
+                                    contentDescription = "Ativa",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                showAccountsSheet = false
+                                onOpenLogin()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(CardSurface)
+                                .border(BorderStroke(1.dp, CardBorder), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Adicionar outra conta",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                showAccountsSheet = false
+                                Auth.enableIncognito(context)
+                                onGoHome()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(CardSurface)
+                                .border(BorderStroke(1.dp, CardBorder), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Incognito,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Modo anônimo",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+
         ImageViewerOverlay(
             url = viewerImageUrl,
             onDismiss = { viewerImageUrl = null },
@@ -269,217 +494,238 @@ fun AccountScreen(
 }
 
 @Composable
-private fun AccountProfileHeader(
-    account: AccountState,
-    onOpenChannel: () -> Unit,
-    onRefresh: () -> Unit,
-    onViewImage: (String) -> Unit,
+private fun AccountTopBar(
+    showAccountsPill: Boolean,
+    onAccountsClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onNotificationsClick: () -> Unit,
 ) {
-    val bannerShape = RoundedCornerShape(16.dp)
-    val bannerUrl = account.bannerUrl?.takeIf { it.isNotBlank() }
-    val avatarUrl = account.avatarUrl?.takeIf { it.isNotBlank() }
-    val hasChannelId = !account.channelId.isNullOrBlank()
-
-    val statusColor = when (account.connection) {
-        ConnectionState.ONLINE -> Color(0xFF4ADE80)
-        ConnectionState.EXPIRED -> Color(0xFFFBBF24)
-        ConnectionState.OFFLINE -> Color(0xFF94A3B8)
-    }
-    val statusLabel = when (account.connection) {
-        ConnectionState.ONLINE -> "Conectado"
-        ConnectionState.EXPIRED -> "Sessão expirada"
-        ConnectionState.OFFLINE -> "Offline"
-    }
-
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 5.2f)
-                .clip(bannerShape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF1F2937),
-                            Color(0xFF111827),
-                            Color(0xFF09090B),
-                        ),
-                    ),
-                )
-                .border(BorderStroke(1.dp, CardBorder), bannerShape)
-                .clickable(enabled = bannerUrl != null) {
-                    bannerUrl?.let(onViewImage)
-                },
-        ) {
-            if (bannerUrl != null) {
-                AsyncImage(
-                    model = bannerUrl,
-                    contentDescription = "Banner do canal",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.25f),
-                                ),
-                            ),
-                        ),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(CardSurface)
-                    .border(BorderStroke(2.dp, Color.White.copy(alpha = 0.20f)), CircleShape)
-                    .clickable(enabled = avatarUrl != null) {
-                        avatarUrl?.let(onViewImage)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (avatarUrl != null) {
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = account.channelName ?: "Avatar",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape),
-                    )
-                } else {
-                    Icon(
-                        imageVector = AppIcons.Person,
-                        contentDescription = null,
-                        tint = MutedText,
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(enabled = hasChannelId, onClick = onOpenChannel),
-            ) {
-                Text(
-                    text = account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(statusColor),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "$statusLabel • ${account.lastSyncText()}",
-                        color = MutedText,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            if (hasChannelId) {
-                Icon(
-                    imageVector = AppIcons.ChevronRight,
-                    contentDescription = "Ver canal",
-                    tint = SubtleText,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clickable(onClick = onOpenChannel),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (hasChannelId) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White)
-                        .clickable(onClick = onOpenChannel)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.OpenInNew,
-                        contentDescription = null,
-                        tint = Color.Black,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Ver canal",
-                        color = Color.Black,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                }
-            }
+        if (showAccountsPill) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
                     .clip(RoundedCornerShape(50))
                     .background(PillSurface)
                     .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(50))
-                    .clickable(enabled = !account.isSyncing, onClick = onRefresh)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center,
+                    .clickable(onClick = onAccountsClick)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = AppIcons.Sync,
-                    contentDescription = null,
-                    tint = if (account.isSyncing) SubtleText else Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (account.isSyncing) "Atualizando..." else "Atualizar",
-                    color = if (account.isSyncing) SubtleText else Color.White,
+                    text = "Contas",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = AppIcons.DownArrow,
+                    contentDescription = "Trocar conta",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        } else {
+            Text(
+                text = "Sua conta",
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        IconButton(onClick = onSettingsClick) {
+            Icon(
+                imageVector = AppIcons.SettingsGear,
+                contentDescription = "Configurações",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        IconButton(onClick = onSearchClick) {
+            Icon(
+                imageVector = AppIcons.Search,
+                contentDescription = "Pesquisar",
+                tint = Color.White,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        IconButton(onClick = onNotificationsClick) {
+            Icon(
+                imageVector = AppIcons.NotificationBell,
+                contentDescription = "Notificações",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccountIdentitySection(
+    channelName: String,
+    handle: String?,
+    handleColor: Color,
+    avatarUrl: String?,
+    onAvatarClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(74.dp)
+                .clip(CircleShape)
+                .background(CardSurface)
+                .border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                .clickable(enabled = !avatarUrl.isNullOrBlank(), onClick = onAvatarClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = channelName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = AppIcons.Person,
+                    contentDescription = null,
+                    tint = MutedText,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = channelName,
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!handle.isNullOrBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = handle,
+                    color = handleColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountActionsRow(
+    hasChannel: Boolean,
+    showOpenInMenu: Boolean,
+    onViewChannel: () -> Unit,
+    onToggleOpenInMenu: () -> Unit,
+    onDismissOpenInMenu: () -> Unit,
+    onOpenYouTube: () -> Unit,
+    onOpenYouTubeMusic: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White)
+                .clickable(enabled = hasChannel, onClick = onViewChannel)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Ver canal",
+                color = Color.Black,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(PillSurface)
+                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(50))
+                    .clickable(enabled = hasChannel, onClick = onToggleOpenInMenu)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Abrir em...",
+                    color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
             }
+
+            DropdownMenu(
+                expanded = showOpenInMenu,
+                onDismissRequest = onDismissOpenInMenu,
+                containerColor = MenuSurface,
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            YouTubeBrandLogo(size = 18.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("YouTube", color = Color.White, fontSize = 14.sp)
+                        }
+                    },
+                    onClick = onOpenYouTube,
+                )
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            YouTubeMusicBrandLogo(size = 18.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("YT Music", color = Color.White, fontSize = 14.sp)
+                        }
+                    },
+                    onClick = onOpenYouTubeMusic,
+                )
+            }
         }
+    }
+}
+
+private fun openExternalUrl(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
     }
 }
 

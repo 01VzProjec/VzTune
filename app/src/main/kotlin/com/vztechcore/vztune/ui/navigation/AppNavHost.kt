@@ -48,6 +48,7 @@ import com.vztechcore.vztune.ui.components.sheets.TrackMenuViewModel
 import com.vztechcore.vztune.ui.components.sheets.TrackOptionsSheet
 import com.vztechcore.vztune.ui.screens.artist.ArtistScreen
 import com.vztechcore.vztune.ui.screens.account.AccountScreen
+import com.vztechcore.vztune.ui.screens.account.channel.AccountChannelScreen
 import com.vztechcore.vztune.ui.screens.artist.ArtistViewModel
 import com.vztechcore.vztune.ui.screens.artist.list.ArtistListScreen
 import com.vztechcore.vztune.ui.screens.artist.list.ArtistListViewModel
@@ -120,8 +121,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val isLibraryListScreen = backStackEntry?.destination?.hasRoute<Routes.LibraryList>() == true
     val isDownloadsScreen = backStackEntry?.destination?.hasRoute<Routes.Downloads>() == true
     val isLoginScreen = backStackEntry?.destination?.hasRoute<Routes.Login>() == true
+    val isAccountChannelScreen = backStackEntry?.destination?.hasRoute<Routes.AccountChannel>() == true
     val isHashtagShortsScreen = backStackEntry?.destination?.hasRoute<Routes.HashtagShorts>() == true
-    val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen || isHashtagShortsScreen
+    val isDetailScreen = isMediaListScreen || isArtistScreen || isArtistListScreen || isLibraryListScreen || isDownloadsScreen || isLoginScreen || isAccountChannelScreen || isHashtagShortsScreen
     val isShortsScreen = backStackEntry?.destination?.hasRoute<Routes.Shorts>() == true
     val isFeedScreen = backStackEntry?.destination?.hasRoute<Routes.Feed>() == true
     val isTrackInfoScreen = backStackEntry?.destination?.hasRoute<Routes.TrackInfo>() == true
@@ -409,6 +411,11 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 composable<Routes.Account> {
                     ScreenSlideIn(fromLeft = tabFromLeft(AppTab.ACCOUNT)) {
                         AccountScreen(
+                            onOpenMyChannel = {
+                                navController.navigate(Routes.AccountChannel) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onOpenChannel = { id, name, avatar ->
                                 navController.navigate(
                                     Routes.Artist(
@@ -431,7 +438,28 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                                     )
                                 )
                             },
-                            onOpenLogin = { navController.navigate(Routes.Login) },
+                            onOpenLogin = {
+                                navController.navigate(Routes.Login) { launchSingleTop = true }
+                            },
+                            onOpenSearch = {
+                                navController.navigate(Routes.Search) { launchSingleTop = true }
+                            },
+                            onGoHome = {
+                                if (!navController.popBackStack<Routes.Home>(inclusive = false)) {
+                                    navController.navigate(Routes.Home) { launchSingleTop = true }
+                                }
+                            },
+                        )
+                    }
+                }
+
+                composable<Routes.AccountChannel> {
+                    ScreenSlideIn(fromLeft = false) {
+                        AccountChannelScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenSearch = {
+                                navController.navigate(Routes.Search) { launchSingleTop = true }
+                            },
                         )
                     }
                 }

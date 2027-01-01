@@ -30,13 +30,20 @@ data class YouTubeAccount(
     val lastValidatedAtMs: Long? = null,
     val lastError: String? = null,
 ) {
-    val sapisid: String? get() = cookies["SAPISID"]
+    val sapisid: String?
+        get() = cookies["__Secure-3PAPISID"] ?: cookies["SAPISID"] ?: cookies["__Secure-1PAPISID"]
     val sid: String? get() = cookies["SID"]
     val secure1psid: String? get() = cookies["__Secure-1PSID"]
     val secure3psid: String? get() = cookies["__Secure-3PSID"]
     fun hasRequiredCookies(): Boolean =
-        !sapisid.isNullOrBlank() && !sid.isNullOrBlank() &&
-            (!secure1psid.isNullOrBlank() || !secure3psid.isNullOrBlank())
+        !sapisid.isNullOrBlank() && (
+            !sid.isNullOrBlank() ||
+                !cookies["LOGIN_INFO"].isNullOrBlank() ||
+                !cookies["HSID"].isNullOrBlank() ||
+                !cookies["SSID"].isNullOrBlank() ||
+                !secure1psid.isNullOrBlank() ||
+                !secure3psid.isNullOrBlank()
+            )
     fun cookieHeader(): String =
         cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
     fun displayName(): String = handle?.takeIf { it.isNotBlank() } ?: channelName

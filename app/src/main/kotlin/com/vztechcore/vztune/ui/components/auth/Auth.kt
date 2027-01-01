@@ -53,9 +53,9 @@ object Auth {
 
     // InnerTube WEB_REMIX, mesmos valores do InnerTube.kt do projeto.
     private const val YT_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
-    private const val WEB_REMIX_VERSION = "1.20250616.01.00"
+    private const val WEB_REMIX_VERSION = "1.20261120.01.00"
     private const val WEB_REMIX_UA =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/74.0.3729.157 Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private const val ORIGIN = "https://music.youtube.com"
 
     @Volatile private var generation = 0
@@ -254,6 +254,21 @@ internal data class Action(val type: String, val id: String, val text: String? =
         return "${ts}_${sha1Hex("$ts $sapisid $origin")}"
     }
 
+    internal fun authorizationHeader(cookieHeader: String, fallbackSapisid: String, origin: String): String {
+        val cookies = parseCookies(cookieHeader)
+        val ts = System.currentTimeMillis() / 1000L
+        val parts = mutableListOf<String>()
+        val primary = cookies["SAPISID"] ?: cookies["__Secure-3PAPISID"] ?: cookies["__Secure-1PAPISID"] ?: fallbackSapisid
+        parts.add("SAPISIDHASH ${ts}_${sha1Hex("$ts $primary $origin")}")
+        cookies["__Secure-1PAPISID"]?.takeIf { it.isNotBlank() }?.let {
+            parts.add("SAPISID1PHASH ${ts}_${sha1Hex("$ts $it $origin")}")
+        }
+        cookies["__Secure-3PAPISID"]?.takeIf { it.isNotBlank() }?.let {
+            parts.add("SAPISID3PHASH ${ts}_${sha1Hex("$ts $it $origin")}")
+        }
+        return parts.joinToString(" ")
+    }
+
     // ================= INNERTUBE COM COOKIES =================
 
     private fun buildBody(): JSONObject = JSONObject().apply {
@@ -281,15 +296,14 @@ internal data class Action(val type: String, val id: String, val text: String? =
                 conn.setRequestProperty("Accept", "application/json")
                 conn.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9")
                 conn.setRequestProperty("User-Agent", WEB_REMIX_UA)
-                conn.setRequestProperty("X-Goog-Api-Format-Version", "1")
-                conn.setRequestProperty("X-YouTube-Client-Name", "WEB_REMIX")
+                conn.setRequestProperty("X-Goog-Api-Format-Version", "2")
+                conn.setRequestProperty("X-YouTube-Client-Name", "67")
                 conn.setRequestProperty("X-YouTube-Client-Version", WEB_REMIX_VERSION)
                 conn.setRequestProperty("X-Origin", ORIGIN)
-                conn.setRequestProperty("x-origin", ORIGIN)
                 conn.setRequestProperty("Origin", ORIGIN)
                 conn.setRequestProperty("Referer", "https://music.youtube.com/")
                 conn.setRequestProperty("Cookie", sess.cookieHeader)
-                conn.setRequestProperty("Authorization", "SAPISIDHASH ${sapisidHash(sess.sapisid, ORIGIN)}")
+                conn.setRequestProperty("Authorization", authorizationHeader(sess.cookieHeader, sess.sapisid, ORIGIN))
                 val bytes = body.toString().toByteArray(Charsets.UTF_8)
                 conn.setFixedLengthStreamingMode(bytes.size)
                 conn.outputStream.use { it.write(bytes) }

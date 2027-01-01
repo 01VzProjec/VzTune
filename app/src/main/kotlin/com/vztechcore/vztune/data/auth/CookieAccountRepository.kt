@@ -53,8 +53,8 @@ class CookieAccountRepository(
     }
     companion object {
         private const val YT_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
-        private const val WEB_REMIX_VERSION = "1.20250616.01.00"
-        private const val WEB_REMIX_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/74.0.3729.157 Safari/537.36"
+        private const val WEB_REMIX_VERSION = "1.20261120.01.00"
+        private const val WEB_REMIX_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private const val ORIGIN = "https://music.youtube.com"
         private val CHANNEL_RE = Regex("UC[A-Za-z0-9_-]{22}")
     }
@@ -389,9 +389,9 @@ class CookieAccountRepository(
         try {
             conn.requestMethod = "POST"; conn.connectTimeout = 15_000; conn.readTimeout = 20_000; conn.doOutput = true; conn.instanceFollowRedirects = false
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8"); conn.setRequestProperty("Accept", "application/json"); conn.setRequestProperty("User-Agent", WEB_REMIX_UA)
-            conn.setRequestProperty("X-Goog-Api-Format-Version", "1"); conn.setRequestProperty("X-YouTube-Client-Name", "WEB_REMIX"); conn.setRequestProperty("X-YouTube-Client-Version", WEB_REMIX_VERSION)
+            conn.setRequestProperty("X-Goog-Api-Format-Version", "2"); conn.setRequestProperty("X-YouTube-Client-Name", "67"); conn.setRequestProperty("X-YouTube-Client-Version", WEB_REMIX_VERSION)
             conn.setRequestProperty("X-Origin", ORIGIN); conn.setRequestProperty("Origin", ORIGIN); conn.setRequestProperty("Referer", "https://music.youtube.com/")
-            conn.setRequestProperty("Cookie", cookieHeader); conn.setRequestProperty("Authorization", "SAPISIDHASH ${sapisidHash(sapisid, ORIGIN)}")
+            conn.setRequestProperty("Cookie", cookieHeader); conn.setRequestProperty("Authorization", Auth.authorizationHeader(cookieHeader, sapisid, ORIGIN))
             val bytes = body.toString().toByteArray(Charsets.UTF_8); conn.setFixedLengthStreamingMode(bytes.size); conn.outputStream.use { it.write(bytes) }
             val code = conn.responseCode
             val text = try { conn.inputStream.bufferedReader().use { it.readText() } } catch (_: Exception) { try { conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "" } catch (_: Exception) { "" } }
@@ -428,15 +428,15 @@ class CookieAccountRepository(
         return collectChannelIds(res)
     }
     private suspend fun fetchLiked(): Set<String> {
-        val res = postInnerTube("browse", buildBody().apply { put("browseId", "FElibrary"); put("playlistId", "LL") })
+        val res = postInnerTube("browse", buildBody().apply { put("browseId", "VLLL") })
         return collectVideoIds(res)
     }
     private suspend fun fetchLikedMusic(): Set<String> {
-        val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked") })
+        val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_videos") })
         val ids = collectVideoIds(res); return ids
     }
     private suspend fun fetchMyPlaylistsLight(): List<PlaylistInfo> {
-        val res = postInnerTube("browse", buildBody().apply { put("browseId", "FElibrary") })
+        val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_playlists") })
         // Best-effort: playlists aparecem como playlistId PL... no JSON.
         val txt = res.toString(); val re = Regex("\"playlistId\"\\s*:\\s*\"(PL[A-Za-z0-9_-]+)\""); val seen = mutableSetOf<String>(); val out = mutableListOf<PlaylistInfo>()
         re.findAll(txt).forEach { if (seen.add(it.groupValues[1])) out.add(PlaylistInfo(it.groupValues[1], "", "", "PRIVATE", 0)) }

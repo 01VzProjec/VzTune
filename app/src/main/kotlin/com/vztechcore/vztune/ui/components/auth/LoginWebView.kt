@@ -154,16 +154,21 @@ fun LoginWebViewContent(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
 
-    fun checkCookies(view: WebView) {
+    fun checkCookies(view: WebView, currentUrl: String?) {
         if (saved) return
+        val url = currentUrl.orEmpty()
+        // Espera o redirect final cair no YouTube Music / YouTube (estilo SimpMusic).
+        val onTargetDomain = url.startsWith("https://music.youtube.com") ||
+            url.startsWith("https://www.youtube.com")
+        if (!onTargetDomain) return
         val cm = CookieManager.getInstance()
+        try { cm.flush() } catch (_: Exception) { }
         val music = try { cm.getCookie("https://music.youtube.com") } catch (_: Exception) { null }
-        val musicOk = Auth.isValidCookieHeader(music)
-        // SO Music. Nao tenta carregar youtube.com, nao troca de WebView.
-        // O cookie do Music ja e do dominio .youtube.com, vale pros dois.
-        if (musicOk) {
+        val youtube = try { cm.getCookie("https://www.youtube.com") } catch (_: Exception) { null }
+        val merged = Auth.mergeCookieHeaders(music, youtube)
+        if (Auth.isValidCookieHeader(merged)) {
             saved = true
-            if (Auth.saveCookies(context, music, music)) {
+            if (Auth.saveCookies(context, music, youtube)) {
                 scope.launch {
                     try { Auth.refreshAccountName(context) } catch (_: Exception) { }
                     onLoginSuccess()
@@ -285,7 +290,7 @@ fun LoginWebViewContent(
                             super.onPageFinished(view, url)
                             isLoading = false
                             errorMsg = null
-                            checkCookies(view)
+                            checkCookies(view, url)
                         }
                         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                             super.onReceivedError(view, request, error)

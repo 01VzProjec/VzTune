@@ -57,24 +57,25 @@ class AuthenticatedInnerTube @Inject constructor() {
         body.put("context", context)
         buildBody(body)
 
-        val sapisid = account.sapisid
+        val authHeader = SapisidHash.authorizationHeader(account.cookies, origin)
             ?: throw AuthExpiredException("Cookie incompleto: falta SAPISID.")
-        val request = Request.Builder()
+        val requestBuilder = Request.Builder()
             .url("$base/$endpoint?key=$apiKey&prettyPrint=false")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .header("Content-Type", "application/json")
             .header("Accept-Language", "pt-BR,pt;q=0.9")
             .header("Cookie", account.cookieHeader())
-            .header("Authorization", "SAPISIDHASH ${SapisidHash.header(sapisid, origin)}")
+            .header("Authorization", authHeader)
             .header("Origin", origin)
+            .header("X-Origin", origin)
             .header("Referer", "$origin/")
             .header("User-Agent", USER_AGENT)
             .header("X-Goog-AuthUser", account.authUser ?: "0")
-            .header("X-Goog-PageId", account.pageId ?: "")
             .header("X-YouTube-Client-Name", if (useMusic) "67" else "1")
             .header("X-YouTube-Client-Version", if (useMusic) MUSIC_CLIENT_VERSION else YOUTUBE_CLIENT_VERSION)
             .header("X-Goog-Api-Format-Version", "2")
-            .build()
+        account.pageId?.takeIf { it.isNotBlank() }?.let { requestBuilder.header("X-Goog-PageId", it) }
+        val request = requestBuilder.build()
 
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()

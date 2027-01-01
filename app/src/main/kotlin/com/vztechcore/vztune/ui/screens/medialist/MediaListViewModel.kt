@@ -28,6 +28,8 @@ import com.vztechcore.vztune.data.prefs.store.MediaListPreferencesStore
 import com.vztechcore.vztune.data.ytmusic.YTMusicOwnerValidator
 import com.vztechcore.vztune.data.ytmusic.YTMusicRepository
 import com.vztechcore.vztune.data.music.MusicRepository
+import com.vztechcore.vztune.data.youtube.YouTubePlaylistParser
+import com.vztechcore.vztune.ui.components.auth.Auth
 import com.vztechcore.vztune.ui.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -176,43 +178,80 @@ private fun loadContent() {
                         excludeAlbumTitle = resolvedTitle,
                     )
                 } else if (isYouTubePlaylistRoute()) {
+                    val isLikedPlaylist = route.id == "LL" || route.id == "VLLL"
+                    val browseId = if (route.id.startsWith("VL")) route.id else "VL${route.id}"
 
-                    val ytPage = runCatching { musicRepository.browseYouTubePlaylist(route.id) }.getOrNull()
-                    if (ytPage != null && ytPage.tracks.isNotEmpty()) {
-                        val ch = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
+                    val authPage = if (Auth.isLoggedIn && (isLikedPlaylist || route.id.startsWith("PL"))) {
+                        val authJson = runCatching { Auth.browseWebAuthenticated(browseId) }.getOrNull()
+                        if (authJson != null) {
+                            runCatching {
+                                YouTubePlaylistParser.parsePlaylistPage(
+                                    authJson,
+                                    ownerFallback = Auth.channelName.orEmpty(),
+                                )
+                            }.getOrNull()
+                        } else null
+                    } else null
+
+                    if (authPage != null && authPage.tracks.isNotEmpty()) {
                         _uiState.update {
                             it.copy(
                                 isLoading = false, errorMessage = null,
-                                title = ytPage.title?.takeIf { v -> v.isNotBlank() } ?: it.title,
-                                subtitle = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.subtitle,
-                                owner = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.owner,
-                                artistId = ytPage.ownerChannelId ?: ch?.channelId ?: it.artistId,
-                                ownerAvatarUrl = ch?.avatarUrl ?: it.ownerAvatarUrl,
-                                thumbnailUrl = ytPage.coverUrl ?: it.thumbnailUrl,
-                                description = ytPage.description ?: it.description,
-                                allTracks = ytPage.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                                title = if (isLikedPlaylist) "Vídeos favoritados" else authPage.title?.takeIf { v -> v.isNotBlank() } ?: it.title,
+                                subtitle = authPage.owner?.takeIf { n -> n.isNotBlank() } ?: it.subtitle,
+                                owner = authPage.owner?.takeIf { n -> n.isNotBlank() } ?: it.owner,
+                                artistId = authPage.ownerChannelId ?: Auth.channelId ?: it.artistId,
+                                ownerAvatarUrl = Auth.channelAvatarUrl ?: it.ownerAvatarUrl,
+                                thumbnailUrl = authPage.coverUrl ?: it.thumbnailUrl,
+                                description = authPage.description ?: it.description,
+                                allTracks = authPage.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
                             )
                         }
+                    } else if (isLikedPlaylist) {
+                        val msg = if (!Auth.isLoggedIn) {
+                            "Conecte sua conta para ver seus vídeos favoritados."
+                        } else {
+                            "Não foi possível carregar seus vídeos favoritados."
+                        }
+                        _uiState.update { it.copy(isLoading = false, errorMessage = msg) }
                     } else {
-                        _uiState.update { it.copy(isLoading = false, errorMessage = null) }
-
-                        val ytmFallback = runCatching { ytMusicRepository.browsePlaylist(route.id) }.getOrNull()
-                        if (ytmFallback != null && ytmFallback.tracks.isNotEmpty()) {
+                        val ytPage = runCatching { musicRepository.browseYouTubePlaylist(route.id) }.getOrNull()
+                        if (ytPage != null && ytPage.tracks.isNotEmpty()) {
+                            val ch = runCatching { musicRepository.getChannelForPlaylist(route.id) }.getOrNull()
                             _uiState.update {
                                 it.copy(
                                     isLoading = false, errorMessage = null,
-                                    title = ytmFallback.title ?: it.title,
-                                    subtitle = ytmFallback.owner ?: it.subtitle,
-                                    owner = ytmFallback.owner ?: it.owner,
-                                    artistId = ytmFallback.ownerChannelId ?: it.artistId,
-                                    ownerAvatarUrl = ytmFallback.ownerAvatarUrl ?: it.ownerAvatarUrl,
-                                    thumbnailUrl = ytmFallback.coverUrl ?: it.thumbnailUrl,
-                                    description = ytmFallback.description ?: it.description,
-                                    allTracks = ytmFallback.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                                    title = ytPage.title?.takeIf { v -> v.isNotBlank() } ?: it.title,
+                                    subtitle = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.subtitle,
+                                    owner = ytPage.owner?.takeIf { n -> n.isNotBlank() } ?: ch?.channelName?.takeIf { n -> n.isNotBlank() } ?: it.owner,
+                                    artistId = ytPage.ownerChannelId ?: ch?.channelId ?: it.artistId,
+                                    ownerAvatarUrl = ch?.avatarUrl ?: it.ownerAvatarUrl,
+                                    thumbnailUrl = ytPage.coverUrl ?: it.thumbnailUrl,
+                                    description = ytPage.description ?: it.description,
+                                    allTracks = ytPage.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
                                 )
                             }
                         } else {
-                            _uiState.update { it.copy(isLoading = false, errorMessage = "Não foi possível carregar esta playlist.") }
+                            _uiState.update { it.copy(isLoading = false, errorMessage = null) }
+
+                            val ytmFallback = runCatching { ytMusicRepository.browsePlaylist(route.id) }.getOrNull()
+                            if (ytmFallback != null && ytmFallback.tracks.isNotEmpty()) {
+                                _uiState.update {
+                                    it.copy(
+                                        isLoading = false, errorMessage = null,
+                                        title = ytmFallback.title ?: it.title,
+                                        subtitle = ytmFallback.owner ?: it.subtitle,
+                                        owner = ytmFallback.owner ?: it.owner,
+                                        artistId = ytmFallback.ownerChannelId ?: it.artistId,
+                                        ownerAvatarUrl = ytmFallback.ownerAvatarUrl ?: it.ownerAvatarUrl,
+                                        thumbnailUrl = ytmFallback.coverUrl ?: it.thumbnailUrl,
+                                        description = ytmFallback.description ?: it.description,
+                                        allTracks = ytmFallback.tracks.distinctBy { tr -> "${tr.source}_${tr.id}" },
+                                    )
+                                }
+                            } else {
+                                _uiState.update { it.copy(isLoading = false, errorMessage = "Não foi possível carregar esta playlist.") }
+                            }
                         }
                     }
                 } else {

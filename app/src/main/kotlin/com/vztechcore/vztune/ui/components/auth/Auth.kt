@@ -110,6 +110,17 @@ object Auth {
         return subscriptions[id] ?: false
     }
 
+    internal suspend fun browseWebAuthenticated(browseId: String, params: String? = null): JSONObject? {
+        val sess = session ?: return null
+        val body = buildWebBody().apply {
+            put("browseId", browseId)
+            if (!params.isNullOrBlank()) put("params", params)
+        }
+        return runCatching { postWebInnerTube("browse", sess, body) }
+            .onFailure { android.util.Log.w("VzAuth", "browseWebAuthenticated($browseId) falhou: ${it.message}") }
+            .getOrNull()
+    }
+
     internal fun sessionForRepository(): Pair<String, String>? {
         val s = session ?: return null
         return s.cookieHeader to s.sapisid
@@ -190,6 +201,19 @@ internal data class Action(val type: String, val id: String, val text: String? =
     fun init(context: Context) {
         try {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            savedAccounts = loadSavedAccounts(prefs)
+            activeAccountId = prefs.getString(KEY_ACTIVE_ACCOUNT_ID, null)?.takeIf { it.isNotBlank() }
+            isIncognito = prefs.getBoolean(KEY_INCOGNITO, false)
+            if (isIncognito) {
+                session = null
+                channelName = null
+                channelId = null
+                channelHandle = null
+                channelAvatarUrl = null
+                channelBannerUrl = null
+                channelDescription = null
+                return
+            }
             val saved = prefs.getString(KEY_COOKIE, null).orEmpty()
             if (saved.isBlank()) return
             val sapisid = sapisidFromHeader(saved) ?: return
@@ -197,8 +221,10 @@ internal data class Action(val type: String, val id: String, val text: String? =
             session = CookieSession(saved, sapisid)
             channelName = prefs.getString(KEY_CHANNEL, null) ?: "Conta conectada"
             channelId = prefs.getString(KEY_CHANNEL_ID, null)?.takeIf { it.isNotBlank() }
+            channelHandle = prefs.getString(KEY_HANDLE, null)?.takeIf { it.isNotBlank() }
             channelAvatarUrl = prefs.getString(KEY_AVATAR, null)?.takeIf { it.isNotBlank() }
             channelBannerUrl = prefs.getString(KEY_BANNER, null)?.takeIf { it.isNotBlank() }
+            channelDescription = prefs.getString(KEY_DESCRIPTION, null)?.takeIf { it.isNotBlank() }
             restoreCookiesToWebView(saved)
         } catch (_: Exception) {
 
@@ -650,12 +676,23 @@ internal data class Action(val type: String, val id: String, val text: String? =
             android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")
 
             var foundBanner: String? = null
+            var foundDescription: String? = null
             if (!foundChannelId.isNullOrBlank()) {
                 val browseBody = buildWebBody().apply { put("browseId", foundChannelId) }
                 val channelRes = runCatching { postWebInnerTube("browse", sess, browseBody) }
                     .onFailure { android.util.Log.w("VzAuth", "browse($foundChannelId) falhou: ${it.message}") }
                     .getOrNull()
                 if (session !== sess) return
+                foundDescription = channelRes?.optJSONObject("metadata")
+                    ?.optJSONObject("channelMetadataRenderer")
+                    ?.optString("description")
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: channelRes?.optJSONObject("microformat")
+                        ?.optJSONObject("microformatDataRenderer")
+                        ?.optString("description")
+                        ?.trim()
+                        ?.takeIf { it.isNotBlank() }
                 val header = channelRes?.optJSONObject("header")
                 if (header != null) {
                     val pageVm = header.optJSONObject("pageHeaderRenderer")
@@ -665,6 +702,14 @@ internal data class Action(val type: String, val id: String, val text: String? =
                             ?.optJSONObject("imageBannerViewModel")
                             ?.optJSONObject("image")?.optJSONArray("sources")
                         foundBanner = pickLargestThumbnail(bannerSources)
+                        if (foundDescription == null) {
+                            foundDescription = pageVm.optJSONObject("description")
+                                ?.optJSONObject("descriptionPreviewViewModel")
+                                ?.optJSONObject("description")
+                                ?.optString("content")
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                        }
                         if (foundAvatar == null) {
                             val avatarSources = pageVm.optJSONObject("image")
                                 ?.optJSONObject("decoratedAvatarViewModel")
@@ -691,7 +736,6 @@ internal data class Action(val type: String, val id: String, val text: String? =
             if (!foundAvatar.isNullOrBlank()) channelAvatarUrl = foundAvatar
             if (!foundBanner.isNullOrBlank()) channelBannerUrl = foundBanner
             var foundHandle: String? = null
-            var foundDescription: String? = null
             if (!foundChannelId.isNullOrBlank()) {
                 val hMatch = Regex("\"canonicalBaseUrl\"\\s*:\\s*\"/(@[^\"]+)\"").find(menuRes.toString())
                 if (hMatch != null) foundHandle = hMatch.groupValues[1]

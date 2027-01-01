@@ -58,6 +58,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import com.vztechcore.vztune.core.domain.music.Playlist
+import com.vztechcore.vztune.core.domain.music.Source
+import com.vztechcore.vztune.ui.components.cards.ChannelPlaylistCard
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -313,9 +316,17 @@ fun AccountScreen(
                     Spacer(Modifier.height(4.dp))
                 }
                 items(account.myPlaylists, key = { it.id }) { playlist ->
-                    HorizontalPlaylistCard(
-                        playlist = playlist,
+                    ChannelPlaylistCard(
+                        playlist = Playlist(
+                            id = playlist.id,
+                            title = playlist.title.ifBlank { "Playlist" },
+                            owner = playlist.owner?.takeIf { it.isNotBlank() } ?: account.channelName,
+                            thumbnailUrl = playlist.thumbnailUrl,
+                            trackCount = playlist.videoCount.takeIf { it > 0 },
+                            source = Source.YOUTUBE,
+                        ),
                         onClick = { onOpenPlaylist(playlist) },
+                        onMoreClick = { onOpenPlaylist(playlist) },
                     )
                 }
             }

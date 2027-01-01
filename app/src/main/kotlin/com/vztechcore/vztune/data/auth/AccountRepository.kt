@@ -27,7 +27,8 @@ data class PlaylistInfo(
     val videoCount: Int = 0,
     val videoIds: List<String> = emptyList(),
     val thumbnailUrl: String? = null,
-    val isMine: Boolean = true
+    val isMine: Boolean = true,
+    val owner: String? = null
 )
 
 data class PublishedVideoInfo(

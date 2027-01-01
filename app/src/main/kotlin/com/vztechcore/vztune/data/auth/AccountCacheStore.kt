@@ -88,7 +88,7 @@ object AccountCacheStore {
         o.put("subsFull", JSONArray(c.subscribedChannels.map { JSONObject().put("id", it.id).put("name", it.name).put("avatar", it.avatarUrl ?: "") }))
         o.put("commented", JSONArray(c.myCommentedVideoIds.toList()))
         o.put("comments", JSONArray(c.myComments.map { JSONObject().put("videoId", it.videoId).put("videoTitle", it.videoTitle).put("text", it.text).put("at", it.commentedAt) }))
-        o.put("playlists", JSONArray(c.myPlaylists.map { JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("privacy", it.privacy).put("count", it.videoCount).put("videos", JSONArray(it.videoIds)) }))
+        o.put("playlists", JSONArray(c.myPlaylists.map { JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("privacy", it.privacy).put("count", it.videoCount).put("videos", JSONArray(it.videoIds)).put("thumb", it.thumbnailUrl ?: "").put("owner", it.owner ?: "") }))
         o.put("published", JSONArray(c.myPublishedVideos.map { JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("privacy", it.privacy).put("views", it.viewCount).put("at", it.publishedAt).put("duration", it.duration).put("tags", JSONArray(it.tags)) }))
         o.put("tags", JSONArray(c.allTags.toList()))
         o.put("lastSync", c.lastSyncMillis)
@@ -107,7 +107,7 @@ object AccountCacheStore {
         val comments = mutableListOf<MyCommentInfo>()
         val a2 = o.optJSONArray("comments"); if (a2 != null) for (i in 0 until a2.length()) { val x = a2.getJSONObject(i); comments.add(MyCommentInfo(x.optString("videoId"), x.optString("videoTitle"), x.optString("text"), x.optString("at"))) }
         val playlists = mutableListOf<PlaylistInfo>()
-        val a3 = o.optJSONArray("playlists"); if (a3 != null) for (i in 0 until a3.length()) { val x = a3.getJSONObject(i); val v = mutableListOf<String>(); val va = x.optJSONArray("videos"); if (va != null) for (j in 0 until va.length()) v.add(va.optString(j)); playlists.add(PlaylistInfo(x.optString("id"), x.optString("title"), x.optString("desc"), x.optString("privacy"), x.optInt("count"), v)) }
+        val a3 = o.optJSONArray("playlists"); if (a3 != null) for (i in 0 until a3.length()) { val x = a3.getJSONObject(i); val v = mutableListOf<String>(); val va = x.optJSONArray("videos"); if (va != null) for (j in 0 until va.length()) v.add(va.optString(j)); playlists.add(PlaylistInfo(x.optString("id"), x.optString("title"), x.optString("desc"), x.optString("privacy"), x.optInt("count"), v, x.optString("thumb").ifBlank { null }, true, x.optString("owner").ifBlank { null })) }
         val pubs = mutableListOf<PublishedVideoInfo>()
         val a4 = o.optJSONArray("published"); if (a4 != null) for (i in 0 until a4.length()) { val x = a4.getJSONObject(i); val t = mutableListOf<String>(); val ta = x.optJSONArray("tags"); if (ta != null) for (j in 0 until ta.length()) t.add(ta.optString(j)); pubs.add(PublishedVideoInfo(x.optString("id"), x.optString("title"), x.optString("desc"), x.optString("privacy"), x.optLong("views"), x.optString("at"), x.optString("duration"), t)) }
         return CachedAccount(strArr("liked"), strArr("likedMusic"), strArr("subs"), subsFull, strArr("commented"), comments, playlists, pubs, strArr("tags"), o.optLong("lastSync"), o.optString("channelName").ifBlank { null }, o.optString("channelId").ifBlank { null }, o.optString("avatar").ifBlank { null }, o.optString("banner").ifBlank { null })

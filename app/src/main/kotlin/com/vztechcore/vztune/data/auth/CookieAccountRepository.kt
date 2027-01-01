@@ -8,6 +8,8 @@ package com.vztechcore.vztune.data.auth
 import com.vztechcore.vztune.ui.components.auth.SyncSettings
 import com.vztechcore.vztune.ui.components.auth.SyncSettingsStore
 import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.data.youtube.YouTubeChannelParser
+import com.vztechcore.vztune.data.youtube.YouTubePlaylistParser
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -142,8 +144,27 @@ class CookieAccountRepository(
                         for (item in lightLists) {
                             val old = oldById[item.id]
 
-                            if (old != null && old.videoCount == item.videoCount && old.title == item.title) newList.add(old)
-                            else newList.add(runCatching { fetchPlaylistDetail(item.id) }.getOrNull() ?: old ?: item)
+                            val hasFreshMeta = old != null &&
+                                old.videoCount == item.videoCount &&
+                                old.title == item.title &&
+                                old.title.isNotBlank() &&
+                                !old.thumbnailUrl.isNullOrBlank()
+                            if (hasFreshMeta) newList.add(old!!)
+                            else {
+                                val detail = runCatching { fetchPlaylistDetail(item.id) }.getOrNull()
+                                if (detail != null) {
+                                    newList.add(
+                                        detail.copy(
+                                            title = detail.title.ifBlank { item.title.ifBlank { old?.title.orEmpty() } },
+                                            thumbnailUrl = detail.thumbnailUrl ?: item.thumbnailUrl ?: old?.thumbnailUrl,
+                                            owner = detail.owner ?: item.owner ?: old?.owner ?: Auth.channelName,
+                                            videoCount = if (detail.videoCount > 0) detail.videoCount else maxOf(item.videoCount, old?.videoCount ?: 0)
+                                        )
+                                    )
+                                } else {
+                                    newList.add(item.copy(thumbnailUrl = item.thumbnailUrl ?: old?.thumbnailUrl, owner = item.owner ?: old?.owner ?: Auth.channelName))
+                                }
+                            }
                         }
                         playlists = (playlists.associateBy { it.id } + newList.associateBy { it.id }).values.toList(); fetchedAny = true
                     }
@@ -411,14 +432,71 @@ class CookieAccountRepository(
         val ids = collectVideoIds(res); return ids
     }
     private suspend fun fetchMyPlaylistsLight(): List<PlaylistInfo> {
-        val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_playlists") })
+        val out = linkedMapOf<String, PlaylistInfo>()
+        val ownerFallback = Auth.channelName?.takeIf { it.isNotBlank() }
 
-        val txt = res.toString(); val re = Regex("\"playlistId\"\\s*:\\s*\"(PL[A-Za-z0-9_-]+)\""); val seen = mutableSetOf<String>(); val out = mutableListOf<PlaylistInfo>()
-        re.findAll(txt).forEach { if (seen.add(it.groupValues[1])) out.add(PlaylistInfo(it.groupValues[1], "", "", "PRIVATE", 0)) }
-        return out
+        fun mergeFromJson(json: JSONObject?) {
+            if (json == null) return
+            val parsed = runCatching { YouTubeChannelParser.collectPlaylists(json) }.getOrDefault(emptyList())
+            for (pl in parsed) {
+                val id = pl.id.removePrefix("VL")
+                if (id.isBlank() || id == "LL" || id == "WL" || id == "LM" || id == "SE") continue
+                val existing = out[id]
+                val thumb = pl.thumbnailUrl ?: pl.mosaicThumbnails.firstOrNull()
+                out[id] = PlaylistInfo(
+                    id = id,
+                    title = pl.title.ifBlank { existing?.title.orEmpty() },
+                    description = existing?.description.orEmpty(),
+                    privacy = existing?.privacy ?: "PRIVATE",
+                    videoCount = pl.trackCount ?: existing?.videoCount ?: 0,
+                    videoIds = existing?.videoIds.orEmpty(),
+                    thumbnailUrl = thumb ?: existing?.thumbnailUrl,
+                    isMine = true,
+                    owner = pl.owner?.takeIf { it.isNotBlank() } ?: existing?.owner ?: ownerFallback
+                )
+            }
+            val re = Regex("\"playlistId\"\\s*:\\s*\"(PL[A-Za-z0-9_-]+)\"")
+            re.findAll(json.toString()).forEach { match ->
+                val id = match.groupValues[1]
+                if (!out.containsKey(id)) {
+                    out[id] = PlaylistInfo(id = id, title = "", description = "", privacy = "PRIVATE", videoCount = 0, owner = ownerFallback)
+                }
+            }
+        }
+
+        val chId = Auth.channelId?.takeIf { it.isNotBlank() } ?: stateFlow.value.channelId?.takeIf { it.isNotBlank() }
+        if (chId != null) {
+            mergeFromJson(Auth.browseWebAuthenticated(chId, "EgZwbGF5bGlzdHPyBgQKAkIA"))
+        }
+        mergeFromJson(Auth.browseWebAuthenticated("FEplaylist_aggregation"))
+        val musicRes = runCatching { postInnerTube("browse", buildBody().apply { put("browseId", "FEmusic_liked_playlists") }) }.getOrNull()
+        mergeFromJson(musicRes)
+
+        return out.values.toList()
     }
     private suspend fun fetchPlaylistDetail(id: String): PlaylistInfo? {
-        return try { val res = postInnerTube("browse", buildBody().apply { put("browseId", "VL$id") }); val ids = collectVideoIds(res); PlaylistInfo(id, "", "", "PRIVATE", ids.size, ids.toList()) } catch (_: Exception) { null }
+        return try {
+            val browseId = if (id.startsWith("VL")) id else "VL$id"
+            val webRes = Auth.browseWebAuthenticated(browseId)
+            val res = webRes ?: postInnerTube("browse", buildBody().apply { put("browseId", browseId) })
+            val parsed = runCatching {
+                YouTubePlaylistParser.parsePlaylistPage(res, ownerFallback = Auth.channelName.orEmpty())
+            }.getOrNull()
+            val ids = parsed?.tracks?.map { it.id }?.takeIf { it.isNotEmpty() } ?: collectVideoIds(res).toList()
+            PlaylistInfo(
+                id = id.removePrefix("VL"),
+                title = parsed?.title.orEmpty(),
+                description = parsed?.description.orEmpty(),
+                privacy = "PRIVATE",
+                videoCount = ids.size,
+                videoIds = ids,
+                thumbnailUrl = parsed?.coverUrl,
+                isMine = true,
+                owner = parsed?.owner?.takeIf { it.isNotBlank() } ?: Auth.channelName
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
     private suspend fun fetchMyComments(): List<MyCommentInfo> {
         return try { val res = postInnerTube("browse", buildBody().apply { put("browseId", "FEhistory") }); val ids = collectVideoIds(res); ids.map { MyCommentInfo(it, "", "", "") } } catch (_: Exception) { emptyList() }

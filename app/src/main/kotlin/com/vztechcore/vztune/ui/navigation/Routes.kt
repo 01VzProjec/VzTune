@@ -7,6 +7,7 @@ object Routes {
     @Serializable data object Home
     @Serializable data object Feed
     @Serializable data object Library
+    @Serializable data object Account
     @Serializable data object Search
     @Serializable data object Downloads
 

@@ -5,11 +5,31 @@
 
 package com.vztechcore.vztune.ui.icons.navigation
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.AppIcons
 
+// Source: Microsoft Fluent UI System Icons (ic_fluent_library_28_filled, MIT)
+private var cachedLibraryMusicFilled: ImageVector? = null
+
 val AppIcons.LibraryMusicFilled: ImageVector
-    get() = AppIcons.icon(
-        name = "LibraryMusicFilled",
-        pathData = "M12.5,15q1.05,0 1.78-0.73T15,12.5V7h2q0.43,0 0.71-0.29Q18,6.43 18,6T17.71,5.29T17,5H15q-0.42,0-0.71,0.29T14,6v4.5q-0.32-0.25-0.7-0.38T12.5,10q-1.05,0-1.77,0.72T10,12.5t0.73,1.77T12.5,15ZM8,18q-0.82,0-1.41-0.59T6,16V4Q6,3.17 6.59,2.59T8,2H20q0.83,0 1.41,0.59T22,4V16q0,0.82-0.59,1.41T20,18H8ZM4,22q-0.82,0-1.41-0.59T2,20V7Q2,6.57 2.29,6.29T3,6T3.71,6.29T4,7V20H17q0.43,0 0.71,0.29T18,21t-0.29,0.71T17,22H4Z"
-    )
+    get() {
+        cachedLibraryMusicFilled?.let { return it }
+        return ImageVector.Builder(
+            name = "LibraryMusicFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 28f,
+            viewportHeight = 28f,
+        ).apply {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M5.9897,3 C7.0937,3 7.9897,3.896 7.9897,5 L7.9897,23 C7.9897,24.104 7.0937,25 5.9897,25 L4.0007,25 C2.8957,25 2.0007,24.104 2.0007,23 L2.0007,5 C2.0007,3.896 2.8957,3 4.0007,3 L5.9897,3 Z M12.9897,3 C14.0937,3 14.9897,3.896 14.9897,5 L14.9897,23 C14.9897,24.104 14.0937,25 12.9897,25 L10.9947,25 C9.8897,25 8.9947,24.104 8.9947,23 L8.9947,5 C8.9947,3.896 9.8897,3 10.9947,3 L12.9897,3 Z M22.0701,6.5432 L25.9301,22.0262 C26.1971,23.0972 25.5441,24.1832 24.4731,24.4512 L22.5101,24.9402 C21.4391,25.2072 20.3531,24.5552 20.0861,23.4832 L16.2261,8.0002 C15.9581,6.9282 16.6111,5.8432 17.6821,5.5752 L19.6451,5.0862 C20.7161,4.8182 21.8021,5.4712 22.0701,6.5432 Z"
+                ).toNodes(),
+                fill = SolidColor(Color.Black),
+            )
+        }.build().also { cachedLibraryMusicFilled = it }
+    }

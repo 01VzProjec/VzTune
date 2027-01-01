@@ -5,11 +5,31 @@
 
 package com.vztechcore.vztune.ui.icons.navigation
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
 import com.vztechcore.vztune.ui.icons.AppIcons
 
+// Source: SVG Repo 547380 (search)
+private var cachedSearch: ImageVector? = null
+
 val AppIcons.Search: ImageVector
-    get() = AppIcons.icon(
-        name = "Search",
-        pathData = "M9.5,16q-2.72,0-4.61-1.89Q3,12.23 3,9.5Q3,6.77 4.89,4.89T9.5,3t4.61,1.89T16,9.5q0,1.1-0.35,2.07T14.7,13.3l5.6,5.6q0.28,0.28 0.28,0.7q0,0.42-0.28,0.7q-0.27,0.27-0.7,0.27T18.9,20.3l-5.6-5.6q-0.75,0.6-1.72,0.95T9.5,16Zm0-2q1.88,0 3.19-1.31T14,9.5T12.69,6.31T9.5,5T6.31,6.31T5,9.5t1.31,3.19T9.5,14Z"
-    )
+    get() {
+        cachedSearch?.let { return it }
+        return ImageVector.Builder(
+            name = "Search",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 1024f,
+            viewportHeight = 1024f,
+        ).apply {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M480 113.066667a366.933333 366.933333 0 1 0 232.533333 650.794666L849.066667 900.266667A36.266667 36.266667 0 0 0 900.266667 849.066667l-136.490667-136.448A366.933333 366.933333 0 0 0 480 113.066667z m-294.4 366.933333a294.4 294.4 0 1 1 588.8 0 294.4 294.4 0 0 1-588.8 0z"
+                ).toNodes(),
+                fill = SolidColor(Color.Black),
+            )
+        }.build().also { cachedSearch = it }
+    }

@@ -16,6 +16,7 @@ fun NavController.navigateToTab(tab: AppTab) {
         AppTab.HOME -> Routes.Home
         AppTab.FEED -> Routes.Feed
         AppTab.LIBRARY -> Routes.Library
+        AppTab.ACCOUNT -> Routes.Account
         AppTab.SEARCH -> Routes.Search
     }
     navigate(route) {

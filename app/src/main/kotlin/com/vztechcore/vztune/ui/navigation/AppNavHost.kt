@@ -47,6 +47,7 @@ import com.vztechcore.vztune.ui.components.sheets.TrackMenuContext
 import com.vztechcore.vztune.ui.components.sheets.TrackMenuViewModel
 import com.vztechcore.vztune.ui.components.sheets.TrackOptionsSheet
 import com.vztechcore.vztune.ui.screens.artist.ArtistScreen
+import com.vztechcore.vztune.ui.screens.account.AccountScreen
 import com.vztechcore.vztune.ui.screens.artist.ArtistViewModel
 import com.vztechcore.vztune.ui.screens.artist.list.ArtistListScreen
 import com.vztechcore.vztune.ui.screens.artist.list.ArtistListViewModel
@@ -95,6 +96,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         backStackEntry?.destination?.hasRoute<Routes.Search>() == true -> AppTab.SEARCH
         backStackEntry?.destination?.hasRoute<Routes.Feed>() == true -> AppTab.FEED
         backStackEntry?.destination?.hasRoute<Routes.Library>() == true -> AppTab.LIBRARY
+        backStackEntry?.destination?.hasRoute<Routes.Account>() == true -> AppTab.ACCOUNT
         else -> AppTab.HOME
     }
 
@@ -107,6 +109,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             backStackEntry?.destination?.hasRoute<Routes.Search>() == true -> AppTab.SEARCH
             backStackEntry?.destination?.hasRoute<Routes.Feed>() == true -> AppTab.FEED
             backStackEntry?.destination?.hasRoute<Routes.Library>() == true -> AppTab.LIBRARY
+            backStackEntry?.destination?.hasRoute<Routes.Account>() == true -> AppTab.ACCOUNT
             backStackEntry?.destination?.hasRoute<Routes.Home>() == true -> AppTab.HOME
             else -> null
         }
@@ -403,6 +406,36 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                             onPauseAll = vm::onPauseAll,
                             onResumeAll = vm::onResumeAll,
                             onCancelAll = vm::onCancelAll,
+                        )
+                    }
+                }
+
+                composable<Routes.Account> {
+                    ScreenSlideIn(fromLeft = tabFromLeft(AppTab.ACCOUNT)) {
+                        AccountScreen(
+                            onOpenChannel = { id, name, avatar ->
+                                navController.navigate(
+                                    Routes.Artist(
+                                        id = id,
+                                        name = name,
+                                        thumbnailUrl = avatar,
+                                        isYouTubeChannel = true,
+                                    )
+                                )
+                            },
+                            onOpenPlaylist = { playlist ->
+                                navController.navigate(
+                                    Routes.MediaList(
+                                        id = playlist.id,
+                                        isAlbum = false,
+                                        title = playlist.title,
+                                        subtitle = "${playlist.videoCount} vídeos",
+                                        thumbnailUrl = playlist.thumbnailUrl,
+                                        sourceName = "YOUTUBE",
+                                    )
+                                )
+                            },
+                            onOpenLogin = { navController.navigate(Routes.Login) },
                         )
                     }
                 }

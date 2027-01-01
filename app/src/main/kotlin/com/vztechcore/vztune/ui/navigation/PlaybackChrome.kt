@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vztechcore.vztune.data.auth.AccountRepo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +68,7 @@ fun BoxScope.PlaybackChrome(
     onViewDownloadsClick: () -> Unit = {},
 ) {
     if (isShortsScreen || isInPiP) return
+    val accountState by AccountRepo.account.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -77,6 +81,8 @@ fun BoxScope.PlaybackChrome(
                 selected = currentTab,
                 onSelect = { navController.navigateToTab(it) },
                 docked = true,
+                isLoggedIn = accountState.isLoggedIn,
+                avatarUrl = accountState.avatarUrl,
             )
             return@Column
         }
@@ -172,6 +178,8 @@ fun BoxScope.PlaybackChrome(
                             AppBottomBar(
                                 selected = currentTab,
                                 onSelect = { navController.navigateToTab(it) },
+                                isLoggedIn = accountState.isLoggedIn,
+                                avatarUrl = accountState.avatarUrl,
                             )
                         }
                     }
@@ -180,6 +188,8 @@ fun BoxScope.PlaybackChrome(
                     AppBottomBar(
                         selected = currentTab,
                         onSelect = { navController.navigateToTab(it) },
+                        isLoggedIn = accountState.isLoggedIn,
+                        avatarUrl = accountState.avatarUrl,
                     )
                 }
             }

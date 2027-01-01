@@ -1,117 +1,58 @@
 #!/usr/bin/env python3
 """
-TEMPORARY debug log screen + Account banner wiring for VzTune.
-To remove later: delete the folder
-  app/src/main/kotlin/com/vztechcore/vztune/ui/screens/debuglog/
-and restore Placeholder("Home — coming soon") in AppNavHost.kt (and strip VzDebugLog.* calls).
+Updates ONLY:
+  app/src/main/kotlin/com/vztechcore/vztune/ui/screens/account/AccountScreen.kt
 
-Usage:
-    python3 edit_debuglog_and_banner.py
+What this fixes / improves:
+- Actually renders account.bannerUrl inside the banner box using Coil AsyncImage
+  (ContentScale.Crop) with the dark gradient as fallback when null/blank.
+- Adds tap-to-view fullscreen overlay for both banner and avatar using VzTune's
+  existing ImageViewerOverlay + background blur.
+- Redesigns AccountScreen into a cleaner, organic YouTube-style channel header
+  (overlapping circular avatar, crisp profile status, quick action pills).
+- Reuses the shared ui.components.layout.SectionHeader instead of redefining it locally.
 """
+
 from pathlib import Path
 import sys
 
-DEBUG_DIR = Path("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/debuglog")
-
-VZ_DEBUG_LOG_KT = """// TEMPORARY FILE - Remove after debugging account/banner flow.
-package com.vztechcore.vztune.ui.screens.debuglog
-
-import androidx.compose.runtime.mutableStateListOf
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-enum class DebugLevel {
-    ERROR,   // Vermelho
-    SUCCESS, // Verde
-    WARN,    // Laranja
-    INFO,    // Branco
-}
-
-data class DebugEntry(
-    val id: Long,
-    val time: String,
-    val level: DebugLevel,
-    val tag: String,
-    val message: String,
+TARGET_REL = Path(
+    "app/src/main/kotlin/com/vztechcore/vztune/ui/screens/account/AccountScreen.kt"
 )
 
-object VzDebugLog {
-    private const val MAX_LINES = 800
-    private val lock = Any()
-    private var nextId = 1L
-    private val timeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+NEW_ACCOUNT_SCREEN = r'''/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
-    val entries = mutableStateListOf<DebugEntry>()
+package com.vztechcore.vztune.ui.screens.account
 
-    fun info(tag: String, message: String) = add(DebugLevel.INFO, tag, message)
-    fun ok(tag: String, message: String) = add(DebugLevel.SUCCESS, tag, message)
-    fun warn(tag: String, message: String) = add(DebugLevel.WARN, tag, message)
-    fun error(tag: String, message: String) = add(DebugLevel.ERROR, tag, message)
-
-    private fun add(level: DebugLevel, tag: String, message: String) {
-        val entry = synchronized(lock) {
-            DebugEntry(
-                id = nextId++,
-                time = timeFmt.format(Date()),
-                level = level,
-                tag = tag,
-                message = message,
-            )
-        }
-        // Append on the main thread when possible to keep Compose SnapshotStateList happy
-        try {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                entries.add(entry)
-                if (entries.size > MAX_LINES) {
-                    val overflow = entries.size - MAX_LINES
-                    entries.removeRange(0, overflow)
-                }
-            }
-        } catch (_: Exception) {
-            // Ignore in unit tests without Looper
-        }
-    }
-
-    fun clear() {
-        entries.clear()
-    }
-
-    fun asPlainText(): String =
-        entries.joinToString("\\n") { "[${it.time}] [${it.level.name}] [${it.tag}] ${it.message}" }
-}
-"""
-
-DEBUG_LOG_SCREEN_KT = """// TEMPORARY FILE - Remove after debugging account/banner flow.
-package com.vztechcore.vztune.ui.screens.debuglog
-
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -121,262 +62,730 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.vztechcore.vztune.data.auth.AccountRepo
-import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.data.auth.AccountState
+import com.vztechcore.vztune.data.auth.ConnectionState
+import com.vztechcore.vztune.data.auth.PlaylistInfo
+import com.vztechcore.vztune.data.auth.PublishedVideoInfo
+import com.vztechcore.vztune.data.auth.SubscribedChannel
+import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
+import com.vztechcore.vztune.ui.components.feedback.Loading
+import com.vztechcore.vztune.ui.components.layout.SectionHeader
+import com.vztechcore.vztune.ui.icons.AppIcons
+import com.vztechcore.vztune.ui.icons.actions.ChevronRight
+import com.vztechcore.vztune.ui.icons.actions.OpenInNew
+import com.vztechcore.vztune.ui.icons.actions.Person
+import com.vztechcore.vztune.ui.icons.actions.Sync
 import kotlinx.coroutines.launch
 
-private val ColorError = Color(0xFFFF6B6B)   // Vermelho
-private val ColorSuccess = Color(0xFF69F0AE) // Verde
-private val ColorWarn = Color(0xFFFFB74D)    // Laranja
-private val ColorInfo = Color(0xFFFFFFFF)    // Branco
+private val CardSurface = Color.White.copy(alpha = 0.06f)
+private val CardBorder = Color.White.copy(alpha = 0.10f)
+private val PillSurface = Color.White.copy(alpha = 0.10f)
+private val MutedText = Color.White.copy(alpha = 0.64f)
+private val SubtleText = Color.White.copy(alpha = 0.44f)
 
 @Composable
-fun DebugLogScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+fun AccountScreen(
+    onOpenChannel: (channelId: String, name: String, avatarUrl: String?) -> Unit,
+    onOpenPlaylist: (PlaylistInfo) -> Unit,
+    onOpenLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val account by AccountRepo.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    var filter by remember { mutableStateOf<DebugLevel?>(null) }
+    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
 
-    val filtered = remember(VzDebugLog.entries.size, filter) {
-        if (filter == null) VzDebugLog.entries.toList()
-        else VzDebugLog.entries.filter { it.level == filter }
+    LaunchedEffect(Unit) {
+        AccountRepo.onEnterPage()
     }
 
-    LaunchedEffect(filtered.size) {
-        if (filtered.isNotEmpty()) {
-            listState.scrollToItem(filtered.lastIndex)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .then(
+                    if (viewerImageUrl != null) Modifier.blur(16.dp) else Modifier,
+                ),
+            contentPadding = PaddingValues(bottom = 120.dp),
+        ) {
+            // Top header bar
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Sua conta",
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (account.isLoggedIn) {
+                        IconButton(
+                            onClick = { scope.launch { AccountRepo.refreshManual() } },
+                            enabled = !account.isSyncing,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Sync,
+                                contentDescription = "Atualizar conta",
+                                tint = if (account.isSyncing) SubtleText else Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        val cid = account.channelId
+                        if (!cid.isNullOrBlank()) {
+                            IconButton(
+                                onClick = {
+                                    onOpenChannel(
+                                        cid,
+                                        account.channelName.orEmpty().ifBlank { "Meu canal" },
+                                        account.avatarUrl,
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.OpenInNew,
+                                    contentDescription = "Abrir canal",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!account.isLoggedIn) {
+                item {
+                    SignedOutCard(onOpenLogin = onOpenLogin)
+                }
+                return@LazyColumn
+            }
+
+            // YouTube-style banner + overlapping avatar header
+            item {
+                AccountProfileHeader(
+                    account = account,
+                    onOpenChannel = {
+                        val cid = account.channelId ?: return@AccountProfileHeader
+                        onOpenChannel(
+                            cid,
+                            account.channelName.orEmpty().ifBlank { "Meu canal" },
+                            account.avatarUrl,
+                        )
+                    },
+                    onRefresh = {
+                        if (!account.isSyncing) {
+                            scope.launch { AccountRepo.refreshManual() }
+                        }
+                    },
+                    onViewImage = { url -> viewerImageUrl = url },
+                )
+            }
+
+            // Quick account stats grid
+            item {
+                Spacer(Modifier.height(18.dp))
+                AccountStatsRow(account = account)
+            }
+
+            // Subscribed channels carousel
+            if (account.subscribedChannels.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    SectionHeader(
+                        title = "Inscrições (${account.subscribedChannels.size})",
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(account.subscribedChannels, key = { it.id }) { channel ->
+                            SubscribedChannelItem(
+                                channel = channel,
+                                onClick = {
+                                    onOpenChannel(channel.id, channel.name, channel.avatarUrl)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Playlists carousel
+            if (account.myPlaylists.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    SectionHeader(
+                        title = "Suas playlists (${account.myPlaylists.size})",
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(account.myPlaylists, key = { it.id }) { playlist ->
+                            AccountPlaylistCard(
+                                playlist = playlist,
+                                onClick = { onOpenPlaylist(playlist) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Published videos section
+            if (account.myPublishedVideos.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    SectionHeader(
+                        title = "Seus vídeos (${account.myPublishedVideos.size})",
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                items(account.myPublishedVideos, key = { it.id }) { video ->
+                    PublishedVideoRow(video = video)
+                }
+            }
+
+            // Syncing indicator
+            if (account.isSyncing) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Loading(modifier = Modifier.size(64.dp))
+                    }
+                }
+            }
+
+            // Local app stats card
+            item {
+                Spacer(Modifier.height(20.dp))
+                VzStatsPlaceholderCard(account = account)
+            }
         }
+
+        // Fullscreen pinch-zoom viewer for banner / avatar
+        ImageViewerOverlay(
+            url = viewerImageUrl,
+            onDismiss = { viewerImageUrl = null },
+        )
+    }
+}
+
+@Composable
+private fun AccountProfileHeader(
+    account: AccountState,
+    onOpenChannel: () -> Unit,
+    onRefresh: () -> Unit,
+    onViewImage: (String) -> Unit,
+) {
+    val bannerShape = RoundedCornerShape(16.dp)
+    val bannerUrl = account.bannerUrl?.takeIf { it.isNotBlank() }
+    val avatarUrl = account.avatarUrl?.takeIf { it.isNotBlank() }
+    val hasChannelId = !account.channelId.isNullOrBlank()
+
+    val statusColor = when (account.connection) {
+        ConnectionState.ONLINE -> Color(0xFF4ADE80)
+        ConnectionState.EXPIRED -> Color(0xFFFBBF24)
+        ConnectionState.OFFLINE -> Color(0xFF94A3B8)
+    }
+    val statusLabel = when (account.connection) {
+        ConnectionState.ONLINE -> "Conectado"
+        ConnectionState.EXPIRED -> "Sessão expirada"
+        ConnectionState.OFFLINE -> "Offline"
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xFF0A0A0D))
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Debug Log (Temp)",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "${VzDebugLog.entries.size} / 800 linhas • ID=${Auth.channelId ?: "null"}",
-                    color = Color(0xFF9E9EA8),
-                    fontSize = 11.sp,
-                )
-            }
-            TextButton(onClick = {
-                scope.launch {
-                    VzDebugLog.info("UI", "Forcando refresh manual da conta...")
-                    Auth.refreshAccountName(context)
-                    runCatching { AccountRepo.refreshManual() }
-                        .onSuccess { VzDebugLog.ok("UI", "refreshManual: $it") }
-                        .onFailure { VzDebugLog.error("UI", "refreshManual erro: ${it.message}") }
-                }
-            }) {
-                Text("Testar", color = ColorSuccess, fontSize = 12.sp)
-            }
-            TextButton(onClick = {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("VzDebugLog", VzDebugLog.asPlainText()))
-                Toast.makeText(context, "Logs copiados!", Toast.LENGTH_SHORT).show()
-            }) {
-                Text("Copiar", color = Color.White, fontSize = 12.sp)
-            }
-            TextButton(onClick = { VzDebugLog.clear() }) {
-                Text("Limpar", color = ColorWarn, fontSize = 12.sp)
-            }
-        }
-
-        Row(
+        // Banner with real image when available, dark gradient fallback otherwise
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            @Composable
-            fun chip(label: String, level: DebugLevel?, tint: Color) {
-                FilterChip(
-                    selected = filter == level,
-                    onClick = { filter = level },
-                    label = { Text(label, fontSize = 11.sp, color = tint) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = tint.copy(alpha = 0.18f),
-                        containerColor = Color(0xFF1A1A22),
+                .aspectRatio(16f / 5.2f)
+                .clip(bannerShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF1F2937),
+                            Color(0xFF111827),
+                            Color(0xFF09090B),
+                        ),
                     ),
                 )
-            }
-            chip("Todos", null, Color.White)
-            chip("Erros", DebugLevel.ERROR, ColorError)
-            chip("OK", DebugLevel.SUCCESS, ColorSuccess)
-            chip("Avisos", DebugLevel.WARN, ColorWarn)
-            chip("Info", DebugLevel.INFO, ColorInfo)
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        if (filtered.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Nenhum log ainda. Clique em 'Testar' ou abra sua conta.",
-                    color = Color(0xFF888894),
-                    fontSize = 13.sp,
+                .border(BorderStroke(1.dp, CardBorder), bannerShape)
+                .clickable(enabled = bannerUrl != null) {
+                    bannerUrl?.let(onViewImage)
+                },
+        ) {
+            if (bannerUrl != null) {
+                AsyncImage(
+                    model = bannerUrl,
+                    contentDescription = "Banner do canal",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                // Subtle edge vignette so the banner blends smoothly into the dark theme
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.25f),
+                                ),
+                            ),
+                        ),
                 )
             }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 110.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Avatar + identity row
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .background(CardSurface)
+                    .border(BorderStroke(2.dp, Color.White.copy(alpha = 0.20f)), CircleShape)
+                    .clickable(enabled = avatarUrl != null) {
+                        avatarUrl?.let(onViewImage)
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                items(filtered, key = { it.id }) { item ->
-                    val tint = when (item.level) {
-                        DebugLevel.ERROR -> ColorError
-                        DebugLevel.SUCCESS -> ColorSuccess
-                        DebugLevel.WARN -> ColorWarn
-                        DebugLevel.INFO -> ColorInfo
-                    }
-                    Row(
+                if (avatarUrl != null) {
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = account.channelName ?: "Avatar",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(tint.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = "${item.time} [${item.tag}] ${item.message}",
-                            color = tint,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
+                            .fillMaxSize()
+                            .clip(CircleShape),
+                    )
+                } else {
+                    Icon(
+                        imageVector = AppIcons.Person,
+                        contentDescription = null,
+                        tint = MutedText,
+                        modifier = Modifier.size(36.dp),
+                    )
                 }
+            }
+
+            Spacer(Modifier.width(14.dp))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = hasChannelId, onClick = onOpenChannel),
+            ) {
+                Text(
+                    text = account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusColor),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "$statusLabel • ${account.lastSyncText()}",
+                        color = MutedText,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (hasChannelId) {
+                Icon(
+                    imageVector = AppIcons.ChevronRight,
+                    contentDescription = "Ver canal",
+                    tint = SubtleText,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clickable(onClick = onOpenChannel),
+                )
+            }
+        }
+
+        // Quick action pills
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (hasChannelId) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White)
+                        .clickable(onClick = onOpenChannel)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = AppIcons.OpenInNew,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Ver canal",
+                        color = Color.Black,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(PillSurface)
+                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(50))
+                    .clickable(enabled = !account.isSyncing, onClick = onRefresh)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = AppIcons.Sync,
+                    contentDescription = null,
+                    tint = if (account.isSyncing) SubtleText else Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (account.isSyncing) "Atualizando..." else "Atualizar",
+                    color = if (account.isSyncing) SubtleText else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
             }
         }
     }
 }
-"""
 
+@Composable
+private fun AccountStatsRow(account: AccountState) {
+    val stats = listOf(
+        "Curtidos" to account.likedVideoIds.size.toString(),
+        "Músicas" to account.likedMusicIds.size.toString(),
+        "Playlists" to account.myPlaylists.size.toString(),
+        "Inscrições" to account.subscribedChannelIds.size.toString(),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        stats.forEach { (label, value) ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CardSurface)
+                    .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(14.dp))
+                    .padding(vertical = 12.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = value,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    color = MutedText,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
-def replace_exact(rel_path: str, old: str, new: str, label: str, required: bool = True) -> bool:
-    path = Path(rel_path)
-    if not path.is_file():
-        print(f"{'ERROR' if required else 'SKIP'}: File not found: {rel_path}")
-        if required:
-            sys.exit(1)
-        return False
-    content = path.read_text(encoding="utf-8")
-    count = content.count(old)
-    if count != 1:
-        print(f"{'ERROR' if required else 'SKIP'}: Expected 1 match for [{label}] in {rel_path}, found {count}.")
-        if required:
-            sys.exit(1)
-        return False
-    path.write_text(content.replace(old, new, 1), encoding="utf-8")
-    print(f"OK: {rel_path} ({label})")
-    return True
+@Composable
+private fun SubscribedChannelItem(
+    channel: SubscribedChannel,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(72.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clip(CircleShape)
+                .background(CardSurface)
+                .border(BorderStroke(1.dp, CardBorder), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!channel.avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = channel.avatarUrl,
+                    contentDescription = channel.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = AppIcons.Person,
+                    contentDescription = null,
+                    tint = MutedText,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = channel.name,
+            color = Color.White,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun AccountPlaylistCard(
+    playlist: PlaylistInfo,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(156.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(CardSurface)
+                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!playlist.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = playlist.thumbnailUrl,
+                    contentDescription = playlist.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = playlist.title,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "${playlist.videoCount} vídeos",
+            color = MutedText,
+            fontSize = 11.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PublishedVideoRow(video: PublishedVideoInfo) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(124.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(CardSurface)
+                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(10.dp)),
+        ) {
+            if (!video.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.thumbnailUrl,
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = video.title,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "${video.viewCount} visualizações • ${video.publishedAt}",
+                color = MutedText,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VzStatsPlaceholderCard(account: AccountState) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardSurface)
+            .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(16.dp))
+            .padding(16.dp),
+    ) {
+        Text(
+            text = "Estatísticas do app",
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Comentários feitos: ${account.myComments.size} • Vídeos publicados: ${account.myPublishedVideos.size}. Mais estatísticas locais serão adicionadas nas próximas atualizações.",
+            color = MutedText,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+    }
+}
+
+@Composable
+private fun SignedOutCard(onOpenLogin: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 24.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardSurface)
+            .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(16.dp))
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = AppIcons.Person,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Nenhuma conta conectada",
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Conecte sua conta do YouTube ou YT Music para ver seu perfil, playlists, inscrições e vídeos.",
+            color = MutedText,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(14.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White)
+                .clickable(onClick = onOpenLogin)
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = "Entrar",
+                color = Color.Black,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+'''
 
 
 def main() -> None:
-    # 1. Create temporary debuglog folder + files
-    DEBUG_DIR.mkdir(parents=True, exist_ok=True)
-    (DEBUG_DIR / "VzDebugLog.kt").write_text(VZ_DEBUG_LOG_KT, encoding="utf-8")
-    (DEBUG_DIR / "DebugLogScreen.kt").write_text(DEBUG_LOG_SCREEN_KT, encoding="utf-8")
-    print(f"OK: Created {DEBUG_DIR}/VzDebugLog.kt and DebugLogScreen.kt")
+    root = Path.cwd()
+    target = root / TARGET_REL
+    if not target.exists():
+        print(f"ERROR: Target file not found: {target}", file=sys.stderr)
+        sys.exit(1)
 
-    # 2. Wire DebugLogScreen into unused Home tab in AppNavHost.kt
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/ui/navigation/AppNavHost.kt",
-        """                composable<Routes.Home> {
-                    ScreenSlideIn(fromLeft = tabFromLeft(AppTab.HOME)) {
-                        Placeholder("Home — coming soon")
-                    }
-                }""",
-        """                composable<Routes.Home> {
-                    ScreenSlideIn(fromLeft = tabFromLeft(AppTab.HOME)) {
-                        com.vztechcore.vztune.ui.screens.debuglog.DebugLogScreen()
-                    }
-                }""",
-        "Home tab -> DebugLogScreen",
-    )
-
-    # 3. Hook VzDebugLog into Auth.kt (works whether edit_account_profile.py ran or not)
-    auth_path = Path("app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt")
-    if auth_path.is_file():
-        auth_txt = auth_path.read_text(encoding="utf-8")
-        if 'android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code' in auth_txt:
-            auth_txt = auth_txt.replace(
-                'android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")',
-                'android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")\n'
-                '                if (code in 200..299) com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Auth", "$endpoint (WEB) HTTP=$code len=${text.length}")\n'
-                '                else com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "$endpoint (WEB) HTTP=$code ${text.take(180)}")',
-                1,
-            )
-            auth_txt = auth_txt.replace(
-                'android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")',
-                'android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")\n'
-                '            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.info("Auth", "menu: name=$foundName id=$foundChannelId avatar=${foundAvatar != null}")',
-                1,
-            )
-            auth_txt = auth_txt.replace(
-                'android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")',
-                'android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")\n'
-                '                val lvl = if (foundBanner != null) com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS else com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.WARN\n'
-                '                if (lvl == com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS) {\n'
-                '                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Banner", "ENCONTRADO: ${foundBanner?.take(90)}")\n'
-                '                } else {\n'
-                '                    val headerKeys = header?.keys()?.asSequence()?.toList()?.joinToString(",") ?: "header=null"\n'
-                '                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.warn("Banner", "banner=null | headerKeys=[$headerKeys]")\n'
-                '                }',
-                1,
-            )
-            auth_txt = auth_txt.replace(
-                'android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")',
-                'android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")\n'
-                '            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "refreshAccountName: ${e.javaClass.simpleName}: ${e.message}")',
-                1,
-            )
-            auth_path.write_text(auth_txt, encoding="utf-8")
-            print("OK: app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt (VzDebugLog hooks)")
-        else:
-            print("SKIP: Auth.kt does not have edit_account_profile.py logs yet (run edit_account_profile.py first).")
-
-    # 4. Best-effort check for the Account screen (added after VzTune-3.md)
-    screens_dir = Path("app/src/main/kotlin/com/vztechcore/vztune/ui/screens")
-    found_account_screen = None
-    if screens_dir.is_dir():
-        for kt in screens_dir.rglob("*.kt"):
-            if "debuglog" in kt.parts:
-                continue
-            txt = kt.read_text(encoding="utf-8", errors="ignore")
-            if "Sua conta" in txt and ("Curtidos" in txt or "Inscrições" in txt):
-                found_account_screen = kt
-                break
-
-    if found_account_screen:
-        print(f"INFO: Found Account screen at {found_account_screen}.")
-        txt = found_account_screen.read_text(encoding="utf-8")
-        if "bannerUrl" not in txt and "channelBannerUrl" not in txt:
-            print("WARN: Account screen does not reference bannerUrl or channelBannerUrl yet!")
-            print("      Send that file (or a quick VzDump) if you want an exact UI banner patch + redesign.")
-    else:
-        print("INFO: Account screen file not in this checkout; Home debug screen is ready.")
-
-    print("\nAll done!")
+    target.write_text(NEW_ACCOUNT_SCREEN, encoding="utf-8")
+    print(f"OK: Updated ONLY {TARGET_REL}")
 
 
 if __name__ == "__main__":

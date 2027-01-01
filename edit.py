@@ -1,20 +1,275 @@
 #!/usr/bin/env python3
 """
-Patch script for VzTune:
-1) 2-step YouTube account fetch (account/account_menu -> browse UC... channelId)
-   to get name, avatar (accepting yt3.ggpht.com + // URLs), channelId, and bannerUrl.
-2) Adds Logcat diagnostics (tag: VzAuth) without logging secrets/cookies.
-3) Adds bannerUrl to AccountState and AccountCacheStore.
-4) Propagates channelId, avatarUrl, and bannerUrl through CookieAccountRepository.
-5) Intercepts Routes.Artist when visit.id == Auth.channelId and redirects to the
-   user's own Account route (auto-detected from Routes.kt).
+TEMPORARY debug log screen + Account banner wiring for VzTune.
+To remove later: delete the folder
+  app/src/main/kotlin/com/vztechcore/vztune/ui/screens/debuglog/
+and restore Placeholder("Home — coming soon") in AppNavHost.kt (and strip VzDebugLog.* calls).
 
 Usage:
-    python3 edit_account_profile.py
+    python3 edit_debuglog_and_banner.py
 """
 from pathlib import Path
-import re
 import sys
+
+DEBUG_DIR = Path("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/debuglog")
+
+VZ_DEBUG_LOG_KT = """// TEMPORARY FILE - Remove after debugging account/banner flow.
+package com.vztechcore.vztune.ui.screens.debuglog
+
+import androidx.compose.runtime.mutableStateListOf
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class DebugLevel {
+    ERROR,   // Vermelho
+    SUCCESS, // Verde
+    WARN,    // Laranja
+    INFO,    // Branco
+}
+
+data class DebugEntry(
+    val id: Long,
+    val time: String,
+    val level: DebugLevel,
+    val tag: String,
+    val message: String,
+)
+
+object VzDebugLog {
+    private const val MAX_LINES = 800
+    private val lock = Any()
+    private var nextId = 1L
+    private val timeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+
+    val entries = mutableStateListOf<DebugEntry>()
+
+    fun info(tag: String, message: String) = add(DebugLevel.INFO, tag, message)
+    fun ok(tag: String, message: String) = add(DebugLevel.SUCCESS, tag, message)
+    fun warn(tag: String, message: String) = add(DebugLevel.WARN, tag, message)
+    fun error(tag: String, message: String) = add(DebugLevel.ERROR, tag, message)
+
+    private fun add(level: DebugLevel, tag: String, message: String) {
+        val entry = synchronized(lock) {
+            DebugEntry(
+                id = nextId++,
+                time = timeFmt.format(Date()),
+                level = level,
+                tag = tag,
+                message = message,
+            )
+        }
+        // Append on the main thread when possible to keep Compose SnapshotStateList happy
+        try {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                entries.add(entry)
+                if (entries.size > MAX_LINES) {
+                    val overflow = entries.size - MAX_LINES
+                    entries.removeRange(0, overflow)
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore in unit tests without Looper
+        }
+    }
+
+    fun clear() {
+        entries.clear()
+    }
+
+    fun asPlainText(): String =
+        entries.joinToString("\\n") { "[${it.time}] [${it.level.name}] [${it.tag}] ${it.message}" }
+}
+"""
+
+DEBUG_LOG_SCREEN_KT = """// TEMPORARY FILE - Remove after debugging account/banner flow.
+package com.vztechcore.vztune.ui.screens.debuglog
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vztechcore.vztune.data.auth.AccountRepo
+import com.vztechcore.vztune.ui.components.auth.Auth
+import kotlinx.coroutines.launch
+
+private val ColorError = Color(0xFFFF6B6B)   // Vermelho
+private val ColorSuccess = Color(0xFF69F0AE) // Verde
+private val ColorWarn = Color(0xFFFFB74D)    // Laranja
+private val ColorInfo = Color(0xFFFFFFFF)    // Branco
+
+@Composable
+fun DebugLogScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var filter by remember { mutableStateOf<DebugLevel?>(null) }
+
+    val filtered = remember(VzDebugLog.entries.size, filter) {
+        if (filter == null) VzDebugLog.entries.toList()
+        else VzDebugLog.entries.filter { it.level == filter }
+    }
+
+    LaunchedEffect(filtered.size) {
+        if (filtered.isNotEmpty()) {
+            listState.scrollToItem(filtered.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0A0D))
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Debug Log (Temp)",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "${VzDebugLog.entries.size} / 800 linhas • ID=${Auth.channelId ?: "null"}",
+                    color = Color(0xFF9E9EA8),
+                    fontSize = 11.sp,
+                )
+            }
+            TextButton(onClick = {
+                scope.launch {
+                    VzDebugLog.info("UI", "Forcando refresh manual da conta...")
+                    Auth.refreshAccountName(context)
+                    runCatching { AccountRepo.refreshManual() }
+                        .onSuccess { VzDebugLog.ok("UI", "refreshManual: $it") }
+                        .onFailure { VzDebugLog.error("UI", "refreshManual erro: ${it.message}") }
+                }
+            }) {
+                Text("Testar", color = ColorSuccess, fontSize = 12.sp)
+            }
+            TextButton(onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("VzDebugLog", VzDebugLog.asPlainText()))
+                Toast.makeText(context, "Logs copiados!", Toast.LENGTH_SHORT).show()
+            }) {
+                Text("Copiar", color = Color.White, fontSize = 12.sp)
+            }
+            TextButton(onClick = { VzDebugLog.clear() }) {
+                Text("Limpar", color = ColorWarn, fontSize = 12.sp)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            @Composable
+            fun chip(label: String, level: DebugLevel?, tint: Color) {
+                FilterChip(
+                    selected = filter == level,
+                    onClick = { filter = level },
+                    label = { Text(label, fontSize = 11.sp, color = tint) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = tint.copy(alpha = 0.18f),
+                        containerColor = Color(0xFF1A1A22),
+                    ),
+                )
+            }
+            chip("Todos", null, Color.White)
+            chip("Erros", DebugLevel.ERROR, ColorError)
+            chip("OK", DebugLevel.SUCCESS, ColorSuccess)
+            chip("Avisos", DebugLevel.WARN, ColorWarn)
+            chip("Info", DebugLevel.INFO, ColorInfo)
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        if (filtered.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Nenhum log ainda. Clique em 'Testar' ou abra sua conta.",
+                    color = Color(0xFF888894),
+                    fontSize = 13.sp,
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 110.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(filtered, key = { it.id }) { item ->
+                    val tint = when (item.level) {
+                        DebugLevel.ERROR -> ColorError
+                        DebugLevel.SUCCESS -> ColorSuccess
+                        DebugLevel.WARN -> ColorWarn
+                        DebugLevel.INFO -> ColorInfo
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(tint.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = "${item.time} [${item.tag}] ${item.message}",
+                            color = tint,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+"""
 
 
 def replace_exact(rel_path: str, old: str, new: str, label: str, required: bool = True) -> bool:
@@ -36,438 +291,92 @@ def replace_exact(rel_path: str, old: str, new: str, label: str, required: bool 
     return True
 
 
-def detect_account_route() -> str | None:
-    routes_path = Path("app/src/main/kotlin/com/vztechcore/vztune/ui/navigation/Routes.kt")
-    if not routes_path.is_file():
-        return None
-    text = routes_path.read_text(encoding="utf-8")
-    for candidate in ("Account", "UserAccount", "Profile", "MyAccount", "AccountScreen"):
-        if re.search(rf"data object\s+{candidate}\b", text):
-            return candidate
-    return None
-
-
 def main() -> None:
-    # 1. Auth.kt: constants, state, init/save/logout, normalize URL, 2-step refreshAccountName with Logcat
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt",
-        """    private const val PREFS = "vztune_web_auth"
-    private const val KEY_COOKIE = "cookie_header"
-    private const val KEY_CHANNEL = "channel_name\"""",
-        """    private const val PREFS = "vztune_web_auth"
-    private const val KEY_COOKIE = "cookie_header"
-    private const val KEY_CHANNEL = "channel_name"
-    private const val KEY_CHANNEL_ID = "channel_id"
-    private const val KEY_AVATAR = "channel_avatar"
-    private const val KEY_BANNER = "channel_banner"
-    private const val WEB_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
-    private const val WEB_CLIENT_VERSION = "2.20261120.00.00"
-    private const val WEB_ORIGIN = "https://www.youtube.com\"""",
-        "Auth constants",
-    )
+    # 1. Create temporary debuglog folder + files
+    DEBUG_DIR.mkdir(parents=True, exist_ok=True)
+    (DEBUG_DIR / "VzDebugLog.kt").write_text(VZ_DEBUG_LOG_KT, encoding="utf-8")
+    (DEBUG_DIR / "DebugLogScreen.kt").write_text(DEBUG_LOG_SCREEN_KT, encoding="utf-8")
+    print(f"OK: Created {DEBUG_DIR}/VzDebugLog.kt and DebugLogScreen.kt")
 
+    # 2. Wire DebugLogScreen into unused Home tab in AppNavHost.kt
     replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt",
-        """    internal var channelAvatarUrl by mutableStateOf<String?>(null)
-        private set""",
-        """    internal var channelAvatarUrl by mutableStateOf<String?>(null)
-        private set
-    internal var channelBannerUrl by mutableStateOf<String?>(null)
-        private set
-    var channelId by mutableStateOf<String?>(null)
-        private set""",
-        "Auth channelId and banner state",
-    )
-
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt",
-        """            session = CookieSession(saved, sapisid)
-            channelName = prefs.getString(KEY_CHANNEL, null) ?: "Conta conectada"
-            restoreCookiesToWebView(saved)""",
-        """            session = CookieSession(saved, sapisid)
-            channelName = prefs.getString(KEY_CHANNEL, null) ?: "Conta conectada"
-            channelId = prefs.getString(KEY_CHANNEL_ID, null)?.takeIf { it.isNotBlank() }
-            channelAvatarUrl = prefs.getString(KEY_AVATAR, null)?.takeIf { it.isNotBlank() }
-            channelBannerUrl = prefs.getString(KEY_BANNER, null)?.takeIf { it.isNotBlank() }
-            restoreCookiesToWebView(saved)""",
-        "Auth init restore",
-    )
-
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt",
-        """        val sapisid = sapisidFromHeader(merged) ?: return false
-        generation++
-        channelAvatarUrl = null
-        shortChannels.clear()""",
-        """        val sapisid = sapisidFromHeader(merged) ?: return false
-        generation++
-        channelAvatarUrl = null
-        channelBannerUrl = null
-        channelId = null
-        shortChannels.clear()""",
-        "Auth saveCookies reset",
-    )
-
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt",
-        """    fun logout(context: Context) {
-        generation++
-        channelAvatarUrl = null
-        shortChannels.clear()""",
-        """    fun logout(context: Context) {
-        generation++
-        channelAvatarUrl = null
-        channelBannerUrl = null
-        channelId = null
-        shortChannels.clear()""",
-        "Auth logout reset",
-    )
-
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt",
-        """    /**
-     * Melhor esforco: tenta descobrir o nome do canal. Se falhar, mantem
-     * "Conta conectada" e NAO derruba o login. Login nao depende disso.
-     */
-    internal suspend fun refreshAccountName(context: Context) {
-        val sess = session ?: return
-        try {
-            val res = postInnerTube("account/account_menu", sess, buildBody())
-            if (session !== sess) return
-            val actions = res.optJSONArray("actions")
-            if (actions != null) for (i in 0 until actions.length()) {
-                val header = actions.optJSONObject(i)?.optJSONObject("openPopupAction")
-                    ?.optJSONObject("popup")?.optJSONObject("multiPageMenuRenderer")
-                    ?.optJSONObject("header")?.optJSONObject("activeAccountHeaderRenderer") ?: continue
-                val photos = header.optJSONObject("accountPhoto")?.optJSONArray("thumbnails") ?: continue
-                for (j in photos.length() - 1 downTo 0) {
-                    val url = photos.optJSONObject(j)?.optString("url").orEmpty()
-                    val uri = android.net.Uri.parse(url)
-                    val host = uri.host.orEmpty()
-                    if (uri.scheme == "https" && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com"))) {
-                        channelAvatarUrl = url
-                        break
+        "app/src/main/kotlin/com/vztechcore/vztune/ui/navigation/AppNavHost.kt",
+        """                composable<Routes.Home> {
+                    ScreenSlideIn(fromLeft = tabFromLeft(AppTab.HOME)) {
+                        Placeholder("Home — coming soon")
                     }
-                }
-                if (channelAvatarUrl != null) break
-            }
-            val name = findAccountName(res)
-            if (!name.isNullOrBlank()) {
-                channelName = name
-                try {
-                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        .putString(KEY_CHANNEL, name)
-                        .apply()
-                } catch (_: Exception) {
-                }
-            }
-        } catch (_: Exception) {
-            // Ignora: nome e so cosmetico.
-        }
-    }""",
-        """    private fun normalizeYouTubeImageUrl(raw: String?): String? {
-        val trimmed = raw?.trim().orEmpty()
-        if (trimmed.isEmpty()) return null
-        val normalized = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
-        return try {
-            val uri = android.net.Uri.parse(normalized)
-            val host = uri.host.orEmpty().lowercase()
-            val allowedHost = host.endsWith("googleusercontent.com") ||
-                host.endsWith("ggpht.com") ||
-                host.endsWith("ytimg.com")
-            if (uri.scheme == "https" && allowedHost) normalized else null
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun pickLargestThumbnail(array: JSONArray?): String? {
-        if (array == null) return null
-        for (j in array.length() - 1 downTo 0) {
-            val url = normalizeYouTubeImageUrl(array.optJSONObject(j)?.optString("url"))
-            if (url != null) return url
-        }
-        return null
-    }
-
-    private fun findOwnChannelId(node: Any?): String? {
-        val ucRegex = Regex("^UC[A-Za-z0-9_-]{22}$")
-        when (node) {
-            is JSONObject -> {
-                val browse = node.optJSONObject("browseEndpoint")
-                if (browse != null) {
-                    val bid = browse.optString("browseId")
-                    if (ucRegex.matches(bid)) return bid
-                }
-                val keys = node.keys()
-                while (keys.hasNext()) {
-                    val found = findOwnChannelId(node.opt(keys.next()))
-                    if (found != null) return found
-                }
-            }
-            is JSONArray -> {
-                for (i in 0 until node.length()) {
-                    val found = findOwnChannelId(node.opt(i))
-                    if (found != null) return found
-                }
-            }
-        }
-        return null
-    }
-
-    private fun buildWebBody(): JSONObject = JSONObject().apply {
-        put("context", JSONObject().apply {
-            put("client", JSONObject().apply {
-                put("clientName", "WEB")
-                put("clientVersion", WEB_CLIENT_VERSION)
-                put("hl", "pt-BR")
-                put("gl", "BR")
-            })
-        })
-    }
-
-    private suspend fun postWebInnerTube(endpoint: String, sess: CookieSession, body: JSONObject): JSONObject =
-        withContext(Dispatchers.IO) {
-            val url = URL("$WEB_ORIGIN/youtubei/v1/$endpoint?prettyPrint=false&key=$WEB_API_KEY")
-            val conn = url.openConnection() as HttpURLConnection
-            try {
-                conn.requestMethod = "POST"
-                conn.connectTimeout = 15_000
-                conn.readTimeout = 20_000
-                conn.doOutput = true
-                conn.instanceFollowRedirects = false
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                conn.setRequestProperty("Accept", "application/json")
-                conn.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9")
-                conn.setRequestProperty("User-Agent", WEB_REMIX_UA)
-                conn.setRequestProperty("X-Goog-Api-Format-Version", "2")
-                conn.setRequestProperty("X-YouTube-Client-Name", "1")
-                conn.setRequestProperty("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
-                conn.setRequestProperty("X-Origin", WEB_ORIGIN)
-                conn.setRequestProperty("Origin", WEB_ORIGIN)
-                conn.setRequestProperty("Referer", "$WEB_ORIGIN/")
-                conn.setRequestProperty("Cookie", sess.cookieHeader)
-                val cookies = parseCookies(sess.cookieHeader)
-                val ts = System.currentTimeMillis() / 1000L
-                val primary = cookies["SAPISID"] ?: cookies["__Secure-3PAPISID"] ?: cookies["__Secure-1PAPISID"] ?: sess.sapisid
-                val authParts = mutableListOf("SAPISIDHASH ${ts}_${sha1Hex("$ts $primary $WEB_ORIGIN")}")
-                cookies["__Secure-1PAPISID"]?.takeIf { it.isNotBlank() }?.let {
-                    authParts.add("SAPISID1PHASH ${ts}_${sha1Hex("$ts $it $WEB_ORIGIN")}")
-                }
-                cookies["__Secure-3PAPISID"]?.takeIf { it.isNotBlank() }?.let {
-                    authParts.add("SAPISID3PHASH ${ts}_${sha1Hex("$ts $it $WEB_ORIGIN")}")
-                }
-                conn.setRequestProperty("Authorization", authParts.joinToString(" "))
-                val bytes = body.toString().toByteArray(Charsets.UTF_8)
-                conn.setFixedLengthStreamingMode(bytes.size)
-                conn.outputStream.use { it.write(bytes) }
-                val code = conn.responseCode
-                val text = try {
-                    conn.inputStream.bufferedReader().use { it.readText() }
-                } catch (_: Exception) {
-                    try {
-                        conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                    } catch (_: Exception) {
-                        ""
+                }""",
+        """                composable<Routes.Home> {
+                    ScreenSlideIn(fromLeft = tabFromLeft(AppTab.HOME)) {
+                        com.vztechcore.vztune.ui.screens.debuglog.DebugLogScreen()
                     }
-                }
-                android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")
-                if (code !in 200..299) throw ApiFailure(code, "WEB $endpoint HTTP $code")
-                if (text.isBlank()) JSONObject() else JSONObject(text)
-            } finally {
-                conn.disconnect()
-            }
-        }
-
-    /**
-     * Fluxo em 2 passos (estilo SimpMusic / NewPipeExtractor):
-     * 1) account/account_menu (WEB, fallback WEB_REMIX) -> nome, avatar e channelId (UC...)
-     * 2) browse(UC...) (WEB) -> banner (pageHeaderViewModel ou c4TabbedHeaderRenderer) e avatar
-     */
-    internal suspend fun refreshAccountName(context: Context) {
-        val sess = session ?: return
-        try {
-            val menuRes = runCatching { postWebInnerTube("account/account_menu", sess, buildWebBody()) }
-                .onFailure { android.util.Log.w("VzAuth", "account_menu WEB falhou: ${it.message}") }
-                .getOrNull()
-                ?: postInnerTube("account/account_menu", sess, buildBody())
-            if (session !== sess) return
-
-            var foundAvatar: String? = null
-            val actions = menuRes.optJSONArray("actions")
-            if (actions != null) for (i in 0 until actions.length()) {
-                val header = actions.optJSONObject(i)?.optJSONObject("openPopupAction")
-                    ?.optJSONObject("popup")?.optJSONObject("multiPageMenuRenderer")
-                    ?.optJSONObject("header")?.optJSONObject("activeAccountHeaderRenderer") ?: continue
-                foundAvatar = pickLargestThumbnail(header.optJSONObject("accountPhoto")?.optJSONArray("thumbnails"))
-                if (foundAvatar != null) break
-            }
-            val foundName = findAccountName(menuRes)
-            val foundChannelId = findOwnChannelId(menuRes)
-            android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")
-
-            var foundBanner: String? = null
-            if (!foundChannelId.isNullOrBlank()) {
-                val browseBody = buildWebBody().apply { put("browseId", foundChannelId) }
-                val channelRes = runCatching { postWebInnerTube("browse", sess, browseBody) }
-                    .onFailure { android.util.Log.w("VzAuth", "browse($foundChannelId) falhou: ${it.message}") }
-                    .getOrNull()
-                if (session !== sess) return
-                val header = channelRes?.optJSONObject("header")
-                if (header != null) {
-                    val pageVm = header.optJSONObject("pageHeaderRenderer")
-                        ?.optJSONObject("content")?.optJSONObject("pageHeaderViewModel")
-                    if (pageVm != null) {
-                        val bannerSources = pageVm.optJSONObject("banner")
-                            ?.optJSONObject("imageBannerViewModel")
-                            ?.optJSONObject("image")?.optJSONArray("sources")
-                        foundBanner = pickLargestThumbnail(bannerSources)
-                        if (foundAvatar == null) {
-                            val avatarSources = pageVm.optJSONObject("image")
-                                ?.optJSONObject("decoratedAvatarViewModel")
-                                ?.optJSONObject("avatar")?.optJSONObject("avatarViewModel")
-                                ?.optJSONObject("image")?.optJSONArray("sources")
-                            foundAvatar = pickLargestThumbnail(avatarSources)
-                        }
-                    }
-                    val c4 = header.optJSONObject("c4TabbedHeaderRenderer")
-                    if (c4 != null) {
-                        if (foundBanner == null) {
-                            foundBanner = pickLargestThumbnail(c4.optJSONObject("banner")?.optJSONArray("thumbnails"))
-                        }
-                        if (foundAvatar == null) {
-                            foundAvatar = pickLargestThumbnail(c4.optJSONObject("avatar")?.optJSONArray("thumbnails"))
-                        }
-                    }
-                }
-                android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")
-            }
-
-            if (!foundName.isNullOrBlank()) channelName = foundName
-            if (!foundChannelId.isNullOrBlank()) channelId = foundChannelId
-            if (!foundAvatar.isNullOrBlank()) channelAvatarUrl = foundAvatar
-            if (!foundBanner.isNullOrBlank()) channelBannerUrl = foundBanner
-
-            try {
-                val ed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                if (!foundName.isNullOrBlank()) ed.putString(KEY_CHANNEL, foundName)
-                if (!foundChannelId.isNullOrBlank()) ed.putString(KEY_CHANNEL_ID, foundChannelId)
-                if (!foundAvatar.isNullOrBlank()) ed.putString(KEY_AVATAR, foundAvatar)
-                if (!foundBanner.isNullOrBlank()) ed.putString(KEY_BANNER, foundBanner)
-                ed.apply()
-            } catch (_: Exception) {
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")
-        }
-    }""",
-        "2-step refreshAccountName with banner and Logcat",
+                }""",
+        "Home tab -> DebugLogScreen",
     )
 
-    # 2. AccountRepository.kt: add bannerUrl to AccountState
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/data/auth/AccountRepository.kt",
-        """    val channelId: String? = null,
-    val avatarUrl: String? = null,
-    val likedVideoIds: Set<String> = emptySet(), // YouTube""",
-        """    val channelId: String? = null,
-    val avatarUrl: String? = null,
-    val bannerUrl: String? = null,
-    val likedVideoIds: Set<String> = emptySet(), // YouTube""",
-        "AccountState bannerUrl",
-    )
+    # 3. Hook VzDebugLog into Auth.kt (works whether edit_account_profile.py ran or not)
+    auth_path = Path("app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt")
+    if auth_path.is_file():
+        auth_txt = auth_path.read_text(encoding="utf-8")
+        if 'android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code' in auth_txt:
+            auth_txt = auth_txt.replace(
+                'android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")',
+                'android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")\n'
+                '                if (code in 200..299) com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Auth", "$endpoint (WEB) HTTP=$code len=${text.length}")\n'
+                '                else com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "$endpoint (WEB) HTTP=$code ${text.take(180)}")',
+                1,
+            )
+            auth_txt = auth_txt.replace(
+                'android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")',
+                'android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")\n'
+                '            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.info("Auth", "menu: name=$foundName id=$foundChannelId avatar=${foundAvatar != null}")',
+                1,
+            )
+            auth_txt = auth_txt.replace(
+                'android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")',
+                'android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")\n'
+                '                val lvl = if (foundBanner != null) com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS else com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.WARN\n'
+                '                if (lvl == com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS) {\n'
+                '                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Banner", "ENCONTRADO: ${foundBanner?.take(90)}")\n'
+                '                } else {\n'
+                '                    val headerKeys = header?.keys()?.asSequence()?.toList()?.joinToString(",") ?: "header=null"\n'
+                '                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.warn("Banner", "banner=null | headerKeys=[$headerKeys]")\n'
+                '                }',
+                1,
+            )
+            auth_txt = auth_txt.replace(
+                'android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")',
+                'android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")\n'
+                '            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "refreshAccountName: ${e.javaClass.simpleName}: ${e.message}")',
+                1,
+            )
+            auth_path.write_text(auth_txt, encoding="utf-8")
+            print("OK: app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt (VzDebugLog hooks)")
+        else:
+            print("SKIP: Auth.kt does not have edit_account_profile.py logs yet (run edit_account_profile.py first).")
 
-    # 3. AccountCacheStore.kt: add bannerUrl to CachedAccount, toJson, fromJson
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/data/auth/AccountCacheStore.kt",
-        """    val channelId: String? = null,
-    val avatarUrl: String? = null
-)""",
-        """    val channelId: String? = null,
-    val avatarUrl: String? = null,
-    val bannerUrl: String? = null
-)""",
-        "CachedAccount bannerUrl",
-    )
+    # 4. Best-effort check for the Account screen (added after VzTune-3.md)
+    screens_dir = Path("app/src/main/kotlin/com/vztechcore/vztune/ui/screens")
+    found_account_screen = None
+    if screens_dir.is_dir():
+        for kt in screens_dir.rglob("*.kt"):
+            if "debuglog" in kt.parts:
+                continue
+            txt = kt.read_text(encoding="utf-8", errors="ignore")
+            if "Sua conta" in txt and ("Curtidos" in txt or "Inscrições" in txt):
+                found_account_screen = kt
+                break
 
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/data/auth/AccountCacheStore.kt",
-        """        o.put("channelId", c.channelId ?: "")
-        o.put("avatar", c.avatarUrl ?: "")
-        return o.toString()""",
-        """        o.put("channelId", c.channelId ?: "")
-        o.put("avatar", c.avatarUrl ?: "")
-        o.put("banner", c.bannerUrl ?: "")
-        return o.toString()""",
-        "AccountCacheStore toJson banner",
-    )
-
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/data/auth/AccountCacheStore.kt",
-        """        return CachedAccount(strArr("liked"), strArr("likedMusic"), strArr("subs"), subsFull, strArr("commented"), comments, playlists, pubs, strArr("tags"), o.optLong("lastSync"), o.optString("channelName").ifBlank { null }, o.optString("channelId").ifBlank { null }, o.optString("avatar").ifBlank { null })""",
-        """        return CachedAccount(strArr("liked"), strArr("likedMusic"), strArr("subs"), subsFull, strArr("commented"), comments, playlists, pubs, strArr("tags"), o.optLong("lastSync"), o.optString("channelName").ifBlank { null }, o.optString("channelId").ifBlank { null }, o.optString("avatar").ifBlank { null }, o.optString("banner").ifBlank { null })""",
-        "AccountCacheStore fromJson banner",
-    )
-
-    # 4. CookieAccountRepository.kt: propagate channelId, avatarUrl, bannerUrl
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/data/auth/CookieAccountRepository.kt",
-        """            channelId = cached.channelId ?: cur.channelId,
-            avatarUrl = cached.avatarUrl ?: cur.avatarUrl,""",
-        """            channelId = Auth.channelId ?: cached.channelId ?: cur.channelId,
-            avatarUrl = Auth.channelAvatarUrl ?: cached.avatarUrl ?: cur.avatarUrl,
-            bannerUrl = Auth.channelBannerUrl ?: cached.bannerUrl ?: cur.bannerUrl,""",
-        "restoreFromCache profile fields",
-    )
-
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/data/auth/CookieAccountRepository.kt",
-        """        AccountCacheStore.save(appContext, CachedAccount(s.likedVideoIds, s.likedMusicIds, s.subscribedChannelIds, s.subscribedChannels, s.myCommentedVideoIds, s.myComments, s.myPlaylists, s.myPublishedVideos, s.allTags, s.lastSyncMillis, s.channelName, s.channelId, s.avatarUrl))""",
-        """        AccountCacheStore.save(appContext, CachedAccount(s.likedVideoIds, s.likedMusicIds, s.subscribedChannelIds, s.subscribedChannels, s.myCommentedVideoIds, s.myComments, s.myPlaylists, s.myPublishedVideos, s.allTags, s.lastSyncMillis, s.channelName, s.channelId, s.avatarUrl, s.bannerUrl))""",
-        "persistCurrent bannerUrl",
-    )
-
-    replace_exact(
-        "app/src/main/kotlin/com/vztechcore/vztune/data/auth/CookieAccountRepository.kt",
-        """                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = Auth.channelName ?: stateFlow.value.channelName, avatarUrl = Auth.channelAvatarUrl ?: stateFlow.value.avatarUrl, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = latestComments.map { it.videoId }.toSet(), myComments = latestComments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)""",
-        """                stateFlow.value = stateFlow.value.copy(isLoggedIn = true, channelName = Auth.channelName ?: stateFlow.value.channelName, channelId = Auth.channelId ?: stateFlow.value.channelId, avatarUrl = Auth.channelAvatarUrl ?: stateFlow.value.avatarUrl, bannerUrl = Auth.channelBannerUrl ?: stateFlow.value.bannerUrl, likedVideoIds = liked, likedMusicIds = likedMusic, subscribedChannelIds = subs, subscribedChannels = subsFull, myCommentedVideoIds = latestComments.map { it.videoId }.toSet(), myComments = latestComments, myPlaylists = playlists, myPublishedVideos = published, allTags = tags, lastSyncMillis = newSync, connection = ConnectionState.ONLINE, isSyncing = false, lastError = null)""",
-        "sync propagate profile fields",
-    )
-
-    # 5. AppNavHost.kt: redirect own channelId clicks to Account route (auto-detected from Routes.kt)
-    account_route = detect_account_route()
-    if account_route:
-        replace_exact(
-            "app/src/main/kotlin/com/vztechcore/vztune/ui/navigation/AppNavHost.kt",
-            """                composable<Routes.Artist> { entry ->
-                    ScreenSlideIn(fromLeft = false) {
-                        val vm: ArtistViewModel = hiltViewModel()
-                        val state by vm.uiState.collectAsStateWithLifecycle()
-                        val visit = entry.toRoute<Routes.Artist>()""",
-            f"""                composable<Routes.Artist> {{ entry ->
-                    val visit = entry.toRoute<Routes.Artist>()
-                    if (com.vztechcore.vztune.ui.components.auth.Auth.isLoggedIn &&
-                        !com.vztechcore.vztune.ui.components.auth.Auth.channelId.isNullOrBlank() &&
-                        visit.id == com.vztechcore.vztune.ui.components.auth.Auth.channelId
-                    ) {{
-                        LaunchedEffect(visit.id) {{
-                            navController.navigate(Routes.{account_route}) {{
-                                popUpTo(entry.destination.id) {{ inclusive = true }}
-                                launchSingleTop = true
-                            }}
-                        }}
-                        return@composable
-                    }}
-                    ScreenSlideIn(fromLeft = false) {{
-                        val vm: ArtistViewModel = hiltViewModel()
-                        val state by vm.uiState.collectAsStateWithLifecycle()""",
-            f"redirect own channelId to Routes.{account_route}",
-            required=False,
-        )
+    if found_account_screen:
+        print(f"INFO: Found Account screen at {found_account_screen}.")
+        txt = found_account_screen.read_text(encoding="utf-8")
+        if "bannerUrl" not in txt and "channelBannerUrl" not in txt:
+            print("WARN: Account screen does not reference bannerUrl or channelBannerUrl yet!")
+            print("      Send that file (or a quick VzDump) if you want an exact UI banner patch + redesign.")
     else:
-        print("WARN: Could not auto-detect Account route in Routes.kt (add redirect manually once route name is confirmed).")
+        print("INFO: Account screen file not in this checkout; Home debug screen is ready.")
 
-    print("\nDone! Check Logcat tag 'VzAuth' after connecting your account.")
+    print("\nAll done!")
 
 
 if __name__ == "__main__":

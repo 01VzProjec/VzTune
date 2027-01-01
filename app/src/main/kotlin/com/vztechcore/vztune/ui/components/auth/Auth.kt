@@ -481,6 +481,8 @@ internal data class Action(val type: String, val id: String, val text: String? =
                     }
                 }
                 android.util.Log.d("VzAuth", "$endpoint (WEB) HTTP=$code len=${text.length} sample=${text.take(300)}")
+                if (code in 200..299) com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Auth", "$endpoint (WEB) HTTP=$code len=${text.length}")
+                else com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "$endpoint (WEB) HTTP=$code ${text.take(180)}")
                 if (code !in 200..299) throw ApiFailure(code, "WEB $endpoint HTTP $code")
                 if (text.isBlank()) JSONObject() else JSONObject(text)
             } finally {
@@ -514,6 +516,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
             val foundName = findAccountName(menuRes)
             val foundChannelId = findOwnChannelId(menuRes)
             android.util.Log.d("VzAuth", "menu parsed: name=$foundName channelId=$foundChannelId avatar=${foundAvatar != null}")
+            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.info("Auth", "menu: name=$foundName id=$foundChannelId avatar=${foundAvatar != null}")
 
             var foundBanner: String? = null
             if (!foundChannelId.isNullOrBlank()) {
@@ -550,6 +553,13 @@ internal data class Action(val type: String, val id: String, val text: String? =
                     }
                 }
                 android.util.Log.d("VzAuth", "channel parsed: banner=${foundBanner != null} avatar=${foundAvatar != null}")
+                val lvl = if (foundBanner != null) com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS else com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.WARN
+                if (lvl == com.vztechcore.vztune.ui.screens.debuglog.DebugLevel.SUCCESS) {
+                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.ok("Banner", "ENCONTRADO: ${foundBanner?.take(90)}")
+                } else {
+                    val headerKeys = header?.keys()?.asSequence()?.toList()?.joinToString(",") ?: "header=null"
+                    com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.warn("Banner", "banner=null | headerKeys=[$headerKeys]")
+                }
             }
 
             if (!foundName.isNullOrBlank()) channelName = foundName
@@ -568,6 +578,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
             }
         } catch (e: Exception) {
             android.util.Log.e("VzAuth", "refreshAccountName falhou: ${e.javaClass.simpleName}: ${e.message}")
+            com.vztechcore.vztune.ui.screens.debuglog.VzDebugLog.error("Auth", "refreshAccountName: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 

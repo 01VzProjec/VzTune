@@ -243,7 +243,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             ) {
                 composable<Routes.Home> {
                     ScreenSlideIn(fromLeft = tabFromLeft(AppTab.HOME)) {
-                        Placeholder("Home — coming soon")
+                        com.vztechcore.vztune.ui.screens.debuglog.DebugLogScreen()
                     }
                 }
                 composable<Routes.Feed> { feedEntry ->

@@ -153,6 +153,7 @@ internal fun ShortsScreen(
     isFeedMode: Boolean = false,
     onOpenHashtag: (String) -> Unit = {},
 ) {
+    var isHolding2x by remember { mutableStateOf(false) }
     val context = LocalContext.current
     DisposableEffect(context) {
         val window = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
@@ -221,7 +222,6 @@ internal fun ShortsScreen(
     var showQuality by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var cueVisible by remember { mutableStateOf(false) }
-    var isHolding2x by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.index) {
         if (pagerState.currentPage != state.index && state.index in state.items.indices) { pagerState.scrollToPage(state.index) }

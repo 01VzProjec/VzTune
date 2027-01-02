@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vztechcore.vztune.data.auth.AccountRepo
+import com.vztechcore.vztune.ui.components.auth.Auth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +66,17 @@ fun BoxScope.PlaybackChrome(
 ) {
     if (isShortsScreen || isInPiP) return
     val accountState by AccountRepo.account.collectAsStateWithLifecycle()
+    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
+    val activeKey by Auth.activeAccountKey.collectAsStateWithLifecycle()
+    val isLocalActive = sessionGen >= 0L && activeKey != null &&
+        Auth.activeAccountType == Auth.AccountType.LOCAL &&
+        Auth.activeAccountId == Auth.LOCAL_ACCOUNT_ID
+    val showAccountTab = accountState.isLoggedIn || isLocalActive
+    val resolvedAvatar = if (isLocalActive) {
+        Auth.channelAvatarUrl
+    } else {
+        accountState.avatarUrl ?: Auth.channelAvatarUrl
+    }
     Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -77,8 +89,8 @@ fun BoxScope.PlaybackChrome(
                 selected = currentTab,
                 onSelect = { navController.navigateToTab(it) },
                 docked = true,
-                isLoggedIn = accountState.isLoggedIn,
-                avatarUrl = accountState.avatarUrl,
+                isLoggedIn = showAccountTab,
+                avatarUrl = resolvedAvatar,
             )
             return@Column
         }
@@ -174,8 +186,8 @@ fun BoxScope.PlaybackChrome(
                             AppBottomBar(
                                 selected = currentTab,
                                 onSelect = { navController.navigateToTab(it) },
-                                isLoggedIn = accountState.isLoggedIn,
-                                avatarUrl = accountState.avatarUrl,
+                                isLoggedIn = showAccountTab,
+                                avatarUrl = resolvedAvatar,
                             )
                         }
                     }
@@ -184,8 +196,8 @@ fun BoxScope.PlaybackChrome(
                     AppBottomBar(
                         selected = currentTab,
                         onSelect = { navController.navigateToTab(it) },
-                        isLoggedIn = accountState.isLoggedIn,
-                        avatarUrl = accountState.avatarUrl,
+                        isLoggedIn = showAccountTab,
+                        avatarUrl = resolvedAvatar,
                     )
                 }
             }

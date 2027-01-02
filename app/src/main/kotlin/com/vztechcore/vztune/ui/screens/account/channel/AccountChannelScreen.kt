@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.LocalAccountSetupSheet
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.rows.SheetOptionRow
 import com.vztechcore.vztune.ui.components.sheets.SheetContainerColor
@@ -90,23 +91,51 @@ fun AccountChannelScreen(
 ) {
     val context = LocalContext.current
     val account by AccountRepo.account.collectAsState()
+    val sessionGen by Auth.sessionGeneration.collectAsState()
+    val isLocalAccount = sessionGen >= 0L &&
+        Auth.activeAccountType == Auth.AccountType.LOCAL &&
+        Auth.activeAccountId == Auth.LOCAL_ACCOUNT_ID
 
-    val channelName = account.channelName?.takeIf { it.isNotBlank() }
-        ?: Auth.channelName?.takeIf { it.isNotBlank() }
-        ?: "Meu canal"
-    val channelId = account.channelId?.takeIf { it.isNotBlank() }
-        ?: Auth.channelId.orEmpty()
-    val avatarUrl = account.avatarUrl?.takeIf { it.isNotBlank() }
-        ?: Auth.channelAvatarUrl?.takeIf { it.isNotBlank() }
-    val bannerUrl = account.bannerUrl?.takeIf { it.isNotBlank() }
-        ?: Auth.channelBannerUrl?.takeIf { it.isNotBlank() }
-    val handle = Auth.channelHandle?.takeIf { it.isNotBlank() }
-        ?: ("@" + channelName.lowercase().replace(Regex("\\s+"), ""))
-    val description = Auth.channelDescription?.takeIf { it.isNotBlank() }
-        ?: "Nenhuma descrição adicionada ao canal."
+    val channelName = if (isLocalAccount) {
+        Auth.channelName?.takeIf { it.isNotBlank() } ?: "Conta local"
+    } else {
+        account.channelName?.takeIf { it.isNotBlank() }
+            ?: Auth.channelName?.takeIf { it.isNotBlank() }
+            ?: "Meu canal"
+    }
+    val channelId = if (isLocalAccount) {
+        ""
+    } else {
+        account.channelId?.takeIf { it.isNotBlank() } ?: Auth.channelId.orEmpty()
+    }
+    val avatarUrl = if (isLocalAccount) {
+        Auth.channelAvatarUrl?.takeIf { it.isNotBlank() }
+    } else {
+        account.avatarUrl?.takeIf { it.isNotBlank() }
+            ?: Auth.channelAvatarUrl?.takeIf { it.isNotBlank() }
+    }
+    val bannerUrl = if (isLocalAccount) {
+        null
+    } else {
+        account.bannerUrl?.takeIf { it.isNotBlank() }
+            ?: Auth.channelBannerUrl?.takeIf { it.isNotBlank() }
+    }
+    val handle = if (isLocalAccount) {
+        "Conta local"
+    } else {
+        Auth.channelHandle?.takeIf { it.isNotBlank() }
+            ?: ("@" + channelName.lowercase().replace(Regex("\\s+"), ""))
+    }
+    val description = if (isLocalAccount) {
+        "Perfil local salvo somente neste aparelho."
+    } else {
+        Auth.channelDescription?.takeIf { it.isNotBlank() }
+            ?: "Nenhuma descrição adicionada ao canal."
+    }
 
     var showMoreSheet by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
+    var showLocalSetupSheet by remember { mutableStateOf(false) }
     var viewerImageUrl by remember { mutableStateOf<String?>(null) }
     var descriptionExpanded by remember { mutableStateOf(false) }
 
@@ -343,7 +372,10 @@ fun AccountChannelScreen(
                         .padding(horizontal = 16.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color.White)
-                        .clickable { openManageChannel(context, channelId) }
+                        .clickable {
+                            if (isLocalAccount) showLocalSetupSheet = true
+                            else openManageChannel(context, channelId)
+                        }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
@@ -356,7 +388,7 @@ fun AccountChannelScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Gerenciar canal",
+                        text = if (isLocalAccount) "Editar conta local" else "Gerenciar canal",
                         color = ManageButtonInk,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -540,6 +572,17 @@ fun AccountChannelScreen(
                     }
                 }
             }
+        }
+
+        if (showLocalSetupSheet) {
+            LocalAccountSetupSheet(
+                onCreate = { name, uri ->
+                    Auth.createOrUpdateLocalAccount(context, name, uri)
+                    showLocalSetupSheet = false
+                },
+                onSkip = { showLocalSetupSheet = false },
+                onGoYouTubeLogin = { showLocalSetupSheet = false },
+            )
         }
 
         ImageViewerOverlay(

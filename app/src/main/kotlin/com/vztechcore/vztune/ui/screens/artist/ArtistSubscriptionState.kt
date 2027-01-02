@@ -21,14 +21,15 @@ private val validChannelId = Regex("UC[A-Za-z0-9_-]{22}")
 @Composable
 internal fun rememberArtistSubscription(state: ArtistUiState): ArtistSubscriptionUi {
     val account by AccountRepo.account.collectAsStateWithLifecycle()
+    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
     val channelId = state.subscriptionChannelId ?: state.artistId.takeIf(validChannelId::matches)
-    val hasAccount = account.isLoggedIn && Auth.isLoggedIn
+    val hasAccount = sessionGen >= 0L && account.isLoggedIn && Auth.isLoggedIn
     val revision = Auth.accountRevision
-    var confirmed by remember(channelId, hasAccount, revision) { mutableStateOf<Boolean?>(null) }
-    var checking by remember(channelId, hasAccount, revision) { mutableStateOf(false) }
-    var request by remember(channelId, hasAccount, revision) { mutableIntStateOf(0) }
+    var confirmed by remember(channelId, hasAccount, revision, sessionGen) { mutableStateOf<Boolean?>(null) }
+    var checking by remember(channelId, hasAccount, revision, sessionGen) { mutableStateOf(false) }
+    var request by remember(channelId, hasAccount, revision, sessionGen) { mutableIntStateOf(0) }
 
-    LaunchedEffect(channelId, hasAccount, revision, request) {
+    LaunchedEffect(channelId, hasAccount, revision, sessionGen, request) {
         if (channelId == null || !hasAccount) return@LaunchedEffect
         checking = true
         try {

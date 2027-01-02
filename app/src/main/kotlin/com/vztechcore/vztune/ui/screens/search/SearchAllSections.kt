@@ -314,6 +314,7 @@ internal fun SearchFeaturedSection(
 ) {
     val profile = featured.visit
     val following by remember(profile.key, follows) { follows(profile) }.collectAsStateWithLifecycle(initialValue = false)
+    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
     var login by remember(profile.key) { mutableStateOf(false) }
     val render: @Composable (SearchHit) -> Unit = { hit ->
         when (hit) {
@@ -351,8 +352,8 @@ internal fun SearchFeaturedSection(
             if (profile.channel) {
                 SubscribeButton(
                     vzSubscribed = following,
-                    ytSubscribed = Auth.isSubscribed(profile.id),
-                    hasAccount = Auth.isLoggedIn,
+                    ytSubscribed = sessionGen >= 0L && Auth.isSubscribed(profile.id),
+                    hasAccount = sessionGen >= 0L && Auth.isLoggedIn,
                     onVzToggle = { onFollow(profile) },
                     onYtClick = { Auth.openSubscribe(profile.id) },
                     onNeedLogin = { login = true },

@@ -18,6 +18,8 @@ import com.vztechcore.vztune.ui.components.comments.ShortReplyBatch
 import com.vztechcore.vztune.ui.components.comments.ShortAuthorProfile
 import com.vztechcore.vztune.ui.components.comments.Comment
 import com.vztechcore.vztune.data.auth.AccountRepo
+import com.vztechcore.vztune.ui.components.auth.Auth
+import kotlinx.coroutines.flow.drop
 import com.vztechcore.vztune.data.auth.AccountResult
 import com.vztechcore.vztune.ui.components.notifications.InfoAction
 import com.vztechcore.vztune.ui.components.notifications.InfoCenter
@@ -344,6 +346,20 @@ class ShortsViewModel @Inject constructor(
                     favKeys = keys
                     _state.update { it.copy(isFavorite = keyOf(it.index) in keys) }
                 }
+        }
+        viewModelScope.launch {
+            Auth.sessionGeneration.drop(1).collect {
+                _state.update {
+                    it.copy(
+                        commentLikedIds = emptySet(),
+                        commentsError = null,
+                    )
+                }
+                val vid = _state.value.items.getOrNull(_state.value.index)?.id
+                if (vid != null && Auth.isLoggedIn) {
+                    runCatching { AccountRepo.checkVideo(vid) }
+                }
+            }
         }
     }
 

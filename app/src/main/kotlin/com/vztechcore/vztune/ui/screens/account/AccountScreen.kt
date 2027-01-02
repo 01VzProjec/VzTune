@@ -73,6 +73,7 @@ import coil.compose.AsyncImage
 import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.data.auth.PlaylistInfo
 import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.LocalAccountSetupSheet
 import com.vztechcore.vztune.ui.components.auth.LoginWebViewContent
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.feedback.Loading
@@ -107,23 +108,49 @@ fun AccountScreen(
 ) {
     val context = LocalContext.current
     val account by AccountRepo.account.collectAsStateWithLifecycle()
+    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
+    val activeKey by Auth.activeAccountKey.collectAsStateWithLifecycle()
     val savedAccounts = Auth.savedAccounts
     val isIncognito = Auth.isIncognito
+    val isLocalAccount = Auth.activeAccountType == Auth.AccountType.LOCAL &&
+        Auth.activeAccountId == Auth.LOCAL_ACCOUNT_ID
+    val localProfile = savedAccounts.firstOrNull {
+        it.type == Auth.AccountType.LOCAL && it.id == Auth.LOCAL_ACCOUNT_ID
+    }
+    val hasLocalAccount = localProfile != null
+    val isAnyActive = account.isLoggedIn || isLocalAccount
+    val displayName = if (isLocalAccount) {
+        localProfile?.channelName?.takeIf { it.isNotBlank() }
+            ?: Auth.channelName?.takeIf { it.isNotBlank() }
+            ?: "Conta local"
+    } else {
+        account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta"
+    }
+    val displayAvatar = if (isLocalAccount) {
+        localProfile?.avatarUrl ?: Auth.channelAvatarUrl
+    } else {
+        account.avatarUrl ?: Auth.channelAvatarUrl
+    }
 
     var viewerImageUrl by remember { mutableStateOf<String?>(null) }
     var showAccountsSheet by remember { mutableStateOf(false) }
     var showOpenInMenu by remember { mutableStateOf(false) }
     var showAddAccountWebView by remember { mutableStateOf(false) }
+    var showLocalSetupSheet by remember { mutableStateOf(false) }
 
-    val handleText = Auth.channelHandle?.takeIf { it.isNotBlank() }
-        ?: account.channelName?.takeIf { it.isNotBlank() }?.let {
-            "@" + it.lowercase().replace(Regex("\\s+"), "")
-        }
+    val handleText = if (isLocalAccount) {
+        "Conta local"
+    } else {
+        Auth.channelHandle?.takeIf { it.isNotBlank() }
+            ?: account.channelName?.takeIf { it.isNotBlank() }?.let {
+                "@" + it.lowercase().replace(Regex("\\s+"), "")
+            }
+    }
 
-    val accentColor = rememberAvatarAccentColor(account.avatarUrl)
+    val accentColor = rememberAvatarAccentColor(displayAvatar)
 
-    LaunchedEffect(isIncognito) {
-        if (!isIncognito) {
+    LaunchedEffect(isIncognito, sessionGen, activeKey, isLocalAccount) {
+        if (!isIncognito && !isLocalAccount && Auth.isLoggedIn) {
             AccountRepo.onEnterPage()
         }
     }
@@ -134,7 +161,7 @@ fun AccountScreen(
             .background(Color.Black),
     ) {
         // Top-left radial glow using the avatar's accent color covering nearly half the screen
-        if (!isIncognito && account.isLoggedIn) {
+        if (!isIncognito && isAnyActive) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -241,7 +268,7 @@ fun AccountScreen(
         ) {
             item {
                 AccountTopBar(
-                    showAccountsPill = account.isLoggedIn || savedAccounts.isNotEmpty(),
+                    showAccountsPill = isAnyActive || savedAccounts.isNotEmpty(),
                     onAccountsClick = { showAccountsSheet = true },
                     onSettingsClick = { },
                     onSearchClick = onOpenSearch,
@@ -249,7 +276,7 @@ fun AccountScreen(
                 )
             }
 
-            if (!account.isLoggedIn) {
+            if (!isAnyActive) {
                 item {
                     SignedOutCard(onOpenLogin = { showAddAccountWebView = true })
                 }
@@ -258,80 +285,136 @@ fun AccountScreen(
 
             item {
                 AccountIdentitySection(
-                    channelName = account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta",
+                    channelName = displayName,
                     handle = handleText,
                     handleColor = accentColor,
-                    avatarUrl = account.avatarUrl,
+                    avatarUrl = displayAvatar,
                     onAvatarClick = {
-                        account.avatarUrl?.takeIf { it.isNotBlank() }?.let { viewerImageUrl = it }
+                        displayAvatar?.takeIf { it.isNotBlank() }?.let { viewerImageUrl = it }
                     },
                 )
             }
 
-            item {
-                Spacer(Modifier.height(16.dp))
-                AccountActionsRow(
-                    hasChannel = !account.channelId.isNullOrBlank(),
-                    showOpenInMenu = showOpenInMenu,
-                    onViewChannel = onOpenMyChannel,
-                    onToggleOpenInMenu = { showOpenInMenu = !showOpenInMenu },
-                    onOpenYouTube = {
-                        showOpenInMenu = false
-                        val cid = account.channelId ?: return@AccountActionsRow
-                        openExternalUrl(context, "https://www.youtube.com/channel/$cid")
-                    },
-                    onOpenYouTubeMusic = {
-                        showOpenInMenu = false
-                        val cid = account.channelId ?: return@AccountActionsRow
-                        openExternalUrl(context, "https://music.youtube.com/channel/$cid")
-                    },
-                )
-            }
-
-            // Favorited videos card
-            item {
-                Spacer(Modifier.height(22.dp))
-                SectionHeader(title = "Vídeos favoritados")
-                Spacer(Modifier.height(4.dp))
-                FavoritedVideosRow(
-                    count = account.likedVideoIds.size,
-                    onClick = {
-                        onOpenPlaylist(
-                            PlaylistInfo(
-                                id = "LL",
-                                title = "Vídeos favoritados",
-                                videoCount = account.likedVideoIds.size,
-                                thumbnailUrl = null,
-                            ),
-                        )
-                    },
-                )
-            }
-
-            // User-created playlists in horizontal 16:9 card layout
-            if (account.myPlaylists.isNotEmpty()) {
+            if (isLocalAccount) {
                 item {
-                    Spacer(Modifier.height(18.dp))
-                    SectionHeader(title = "Suas playlists")
-                    Spacer(Modifier.height(4.dp))
-                }
-                items(account.myPlaylists, key = { it.id }) { playlist ->
-                    ChannelPlaylistCard(
-                        playlist = Playlist(
-                            id = playlist.id,
-                            title = playlist.title.ifBlank { "Playlist" },
-                            owner = playlist.owner?.takeIf { it.isNotBlank() } ?: account.channelName,
-                            thumbnailUrl = playlist.thumbnailUrl,
-                            trackCount = playlist.videoCount.takeIf { it > 0 },
-                            source = Source.YOUTUBE,
-                        ),
-                        onClick = { onOpenPlaylist(playlist) },
-                        onMoreClick = { onOpenPlaylist(playlist) },
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White)
+                                .clickable { showLocalSetupSheet = true }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Editar conta local",
+                                color = Color.Black,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(PillSurface)
+                                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(50))
+                                .clickable { showAddAccountWebView = true }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Conectar YouTube",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = "Tudo que você salva na conta local fica separado das suas contas do YouTube. Para curtir, comentar ou se inscrever no YouTube, conecte uma conta.",
+                        color = MutedText,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
+            } else {
+                item {
+                    Spacer(Modifier.height(16.dp))
+                    AccountActionsRow(
+                        hasChannel = !account.channelId.isNullOrBlank(),
+                        showOpenInMenu = showOpenInMenu,
+                        onViewChannel = onOpenMyChannel,
+                        onToggleOpenInMenu = { showOpenInMenu = !showOpenInMenu },
+                        onOpenYouTube = {
+                            showOpenInMenu = false
+                            val cid = account.channelId ?: return@AccountActionsRow
+                            openExternalUrl(context, "https://www.youtube.com/channel/$cid")
+                        },
+                        onOpenYouTubeMusic = {
+                            showOpenInMenu = false
+                            val cid = account.channelId ?: return@AccountActionsRow
+                            openExternalUrl(context, "https://music.youtube.com/channel/$cid")
+                        },
+                    )
+                }
+
+                // Favorited videos card
+                item {
+                    Spacer(Modifier.height(22.dp))
+                    SectionHeader(title = "Vídeos favoritados")
+                    Spacer(Modifier.height(4.dp))
+                    FavoritedVideosRow(
+                        count = account.likedVideoIds.size,
+                        onClick = {
+                            onOpenPlaylist(
+                                PlaylistInfo(
+                                    id = "LL",
+                                    title = "Vídeos favoritados",
+                                    videoCount = account.likedVideoIds.size,
+                                    thumbnailUrl = null,
+                                ),
+                            )
+                        },
+                    )
+                }
+
+                // User-created playlists in horizontal 16:9 card layout
+                if (account.myPlaylists.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(18.dp))
+                        SectionHeader(title = "Suas playlists")
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    items(account.myPlaylists, key = { it.id }) { playlist ->
+                        ChannelPlaylistCard(
+                            playlist = Playlist(
+                                id = playlist.id,
+                                title = playlist.title.ifBlank { "Playlist" },
+                                owner = playlist.owner?.takeIf { it.isNotBlank() } ?: account.channelName,
+                                thumbnailUrl = playlist.thumbnailUrl,
+                                trackCount = playlist.videoCount.takeIf { it > 0 },
+                                source = Source.YOUTUBE,
+                            ),
+                            onClick = { onOpenPlaylist(playlist) },
+                            onMoreClick = { onOpenPlaylist(playlist) },
+                        )
+                    }
+                }
             }
 
-            if (account.isSyncing) {
+            if (!isLocalAccount && account.isSyncing) {
                 item {
                     Box(
                         modifier = Modifier
@@ -370,7 +453,10 @@ fun AccountScreen(
                     Spacer(Modifier.height(6.dp))
 
                     savedAccounts.forEach { saved ->
-                        val isActive = saved.id == Auth.activeAccountId && Auth.isLoggedIn
+                        val isActive = saved.id == Auth.activeAccountId && !isIncognito && (
+                            (saved.type == Auth.AccountType.YOUTUBE && Auth.isLoggedIn) ||
+                                (saved.type == Auth.AccountType.LOCAL && Auth.activeAccountType == Auth.AccountType.LOCAL)
+                            )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -410,16 +496,22 @@ fun AccountScreen(
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = saved.channelName?.takeIf { it.isNotBlank() } ?: "Conta Google",
+                                    text = saved.channelName?.takeIf { it.isNotBlank() }
+                                        ?: if (saved.type == Auth.AccountType.LOCAL) "Conta local" else "Conta Google",
                                     color = Color.White,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (!saved.handle.isNullOrBlank()) {
+                                val subtitleText = if (saved.type == Auth.AccountType.LOCAL) {
+                                    "Conta local"
+                                } else {
+                                    saved.handle?.takeIf { it.isNotBlank() }
+                                }
+                                if (!subtitleText.isNullOrBlank()) {
                                     Text(
-                                        text = saved.handle,
+                                        text = subtitleText,
                                         color = MutedText,
                                         fontSize = 12.sp,
                                         maxLines = 1,
@@ -439,6 +531,43 @@ fun AccountScreen(
                     }
 
                     Spacer(Modifier.height(6.dp))
+
+                    if (!hasLocalAccount) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    showAccountsSheet = false
+                                    showLocalSetupSheet = true
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(CardSurface)
+                                    .border(BorderStroke(1.dp, CardBorder), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Person,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Text(
+                                text = "Criar conta local",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
 
                     Row(
                         modifier = Modifier
@@ -533,6 +662,20 @@ fun AccountScreen(
                     onDismiss = { showAddAccountWebView = false },
                 )
             }
+        }
+
+        if (showLocalSetupSheet) {
+            LocalAccountSetupSheet(
+                onCreate = { name, uri ->
+                    Auth.createOrUpdateLocalAccount(context, name, uri)
+                    showLocalSetupSheet = false
+                },
+                onSkip = { showLocalSetupSheet = false },
+                onGoYouTubeLogin = {
+                    showLocalSetupSheet = false
+                    showAddAccountWebView = true
+                },
+            )
         }
 
         ImageViewerOverlay(

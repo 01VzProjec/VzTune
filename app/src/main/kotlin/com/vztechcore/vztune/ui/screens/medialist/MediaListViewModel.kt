@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -93,6 +94,13 @@ class MediaListViewModel @Inject constructor(
         viewModelScope.launch {
             favoritesStore.contains(route.id).collect { favorite ->
                 _uiState.update { it.copy(isFavorite = favorite) }
+            }
+        }
+        viewModelScope.launch {
+            Auth.sessionGeneration.drop(1).collect {
+                if (!_uiState.value.isLocal && isYouTubePlaylistRoute()) {
+                    loadContent()
+                }
             }
         }
     }

@@ -218,6 +218,8 @@ internal fun ShortsScreen(
     var showLoginGate by remember { mutableStateOf(false) }
     var showLoginExplainer by remember { mutableStateOf(false) }
     val activeVideoId = state.items.getOrNull(pagerState.settledPage)?.id
+    val sessionGen by Auth.sessionGeneration.collectAsState()
+    val accountState by com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState()
     var loginGateTitle by remember { mutableStateOf("Nao da pra interagir sem conta") }
     var showDescription by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
@@ -420,7 +422,7 @@ internal fun ShortsScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     ShortActionLabeled(
-                        icon = if (activeVideoId != null && Auth.isLiked(activeVideoId)) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
+                        icon = if (sessionGen >= 0L && activeVideoId != null && Auth.isLiked(activeVideoId)) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,
                         label = state.info?.likeCount?.takeIf { it >= 0L }?.let(::vzShortCount) ?: "",
                         onClick = {
                             if (!Auth.isLoggedIn) {
@@ -433,7 +435,7 @@ internal fun ShortsScreen(
                     )
                     ShortActionLabeled(
                         icon = AppIcons.Comment,
-                        label = if (Auth.isLoggedIn && com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
+                        label = if (sessionGen >= 0L && Auth.isLoggedIn && accountState.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",
                     ) {
                         showComments = true
                     }
@@ -487,7 +489,7 @@ internal fun ShortsScreen(
                         Spacer(Modifier.width(10.dp))
                         SubscribeButton(
                             vzSubscribed = state.isFollowing,
-                            ytSubscribed = Auth.isSubscribed(activeVideoId?.let { Auth.shortChannels[it] } ?: activeVideoId),
+                            ytSubscribed = sessionGen >= 0L && Auth.isSubscribed(activeVideoId?.let { Auth.shortChannels[it] } ?: activeVideoId),
                             hasAccount = Auth.isLoggedIn,
                             onVzToggle = { onToggleFollow() },
                             onYtClick = { activeVideoId?.let { id -> Auth.shortChannels[id]?.let { Auth.openSubscribe(it) } ?: Auth.openSubscribeFromVideo(id) } },

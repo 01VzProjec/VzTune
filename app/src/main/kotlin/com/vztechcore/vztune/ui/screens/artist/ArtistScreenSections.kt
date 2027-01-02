@@ -111,6 +111,7 @@ import com.vztechcore.vztune.ui.components.sheets.ProfileOptionsSheet
 import androidx.compose.ui.draw.blur
 import com.vztechcore.vztune.ui.components.feedback.ImageViewerOverlay
 import com.vztechcore.vztune.ui.components.text.LinkifiedText
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vztechcore.vztune.ui.components.auth.Auth
 import com.vztechcore.vztune.ui.components.auth.AuthGateSheet
 import com.vztechcore.vztune.ui.components.auth.LoginExplainerSheet
@@ -322,19 +323,23 @@ Modifier.size(80.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f
             Spacer(Modifier.height(12.dp))
         }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val followShape = RoundedCornerShape(50)
-            SubscribeButton(
-                vzSubscribed = state.isFollowing,
-                ytSubscribed = Auth.isSubscribed(state.artistId),
-                hasAccount = Auth.isLoggedIn,
-                onVzToggle = { onFollowClick() },
-                onYtClick = { Auth.openSubscribe(state.artistId) },
-                onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
-            )
+        val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
+        val isOwn = sessionGen >= 0L && Auth.isOwnChannel(state.artistId)
+        if (!isOwn) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val followShape = RoundedCornerShape(50)
+                SubscribeButton(
+                    vzSubscribed = state.isFollowing,
+                    ytSubscribed = sessionGen >= 0L && Auth.isSubscribed(state.artistId),
+                    hasAccount = sessionGen >= 0L && Auth.isLoggedIn,
+                    onVzToggle = { onFollowClick() },
+                    onYtClick = { Auth.openSubscribe(state.artistId) },
+                    onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
+                )
+            }
         }
         if (!state.debugLog.isNullOrBlank()) {
             TextButton(onClick = { showTempLog = true }, modifier = Modifier.padding(horizontal = 12.dp)) {

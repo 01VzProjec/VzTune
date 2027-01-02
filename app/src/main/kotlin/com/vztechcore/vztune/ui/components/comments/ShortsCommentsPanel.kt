@@ -108,19 +108,20 @@ internal fun ShortsCommentsPanel(
     val expanded = remember(videoId, newest) { mutableStateMapOf<String, Int>() }
     val requestMore by rememberUpdatedState(onMore)
     var composerOpen by remember(videoId) { mutableStateOf(false) }
-    var composerText by rememberSaveable(videoId, Auth.accountRevision) { mutableStateOf("") }
-    var replyTo by remember(videoId, Auth.accountRevision) { mutableStateOf<Comment?>(null) }
+    val sessionGen by Auth.sessionGeneration.collectAsState()
+    var composerText by rememberSaveable(videoId, sessionGen) { mutableStateOf("") }
+    var replyTo by remember(videoId, sessionGen) { mutableStateOf<Comment?>(null) }
 
-    val loggedIn = Auth.isLoggedIn
+    val loggedIn = sessionGen >= 0L && Auth.isLoggedIn
     val account by AccountRepo.account.collectAsState()
     val composerContext = androidx.compose.ui.platform.LocalContext.current
-    val cachedAvatar = remember(loggedIn, Auth.accountRevision, account.channelId) {
+    val cachedAvatar = remember(loggedIn, sessionGen, account.channelId) {
         if (loggedIn) AccountCacheStore.load(composerContext).let {
             it.avatarUrl.takeIf { _ -> account.channelId == null || it.channelId == account.channelId }
         } else null
     }
     val avatar = listOf(Auth.channelAvatarUrl, account.avatarUrl, cachedAvatar).firstOrNull { !it.isNullOrBlank() }
-    LaunchedEffect(loggedIn, Auth.accountRevision) {
+    LaunchedEffect(loggedIn, sessionGen) {
         if (loggedIn && avatar == null) Auth.refreshAccountName(composerContext)
     }
     val ownName = Auth.channelName ?: "Sua conta"

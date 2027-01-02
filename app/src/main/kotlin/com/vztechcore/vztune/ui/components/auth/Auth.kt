@@ -6,6 +6,7 @@
 package com.vztechcore.vztune.ui.components.auth
 
 import com.vztechcore.vztune.data.auth.AccountCacheStore
+import com.vztechcore.vztune.data.prefs.store.ActiveAccountScope
 import com.vztechcore.vztune.data.auth.AccountAvatarStorage
 import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.data.auth.AccountRepository
@@ -87,6 +88,7 @@ object Auth {
         private set
 
     private fun bumpGeneration(newKey: String?) {
+        ActiveAccountScope.set(newKey)
         generation++
         _sessionGeneration.value = generation.toLong()
         _activeAccountKey.value = newKey
@@ -258,6 +260,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
                 channelBannerUrl = activeSaved.bannerUrl
                 channelDescription = activeSaved.description
                 _activeAccountKey.value = activeSaved.id
+                ActiveAccountScope.set(activeSaved.id)
                 return
             }
             val saved = prefs.getString(KEY_COOKIE, null).orEmpty()
@@ -271,6 +274,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
                     channelBannerUrl = localFallback.bannerUrl
                     channelDescription = localFallback.description
                     _activeAccountKey.value = localFallback.id
+                    ActiveAccountScope.set(localFallback.id)
                 }
                 return
             }
@@ -287,6 +291,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
             val resolvedKey = channelId ?: activeAccountId ?: "acc_${sha1Hex(sapisid).take(12)}"
             activeAccountId = resolvedKey
             _activeAccountKey.value = resolvedKey
+            ActiveAccountScope.set(resolvedKey)
             restoreCookiesToWebView(saved)
         } catch (_: Exception) {
 

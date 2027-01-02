@@ -30,46 +30,53 @@ class ShortInterestStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val lock = Any()
-    private val file by lazy { File(context.filesDir, FILE_NAME) }
     private val topicWeights = mutableMapOf<String, Double>()
     private val channelWeights = mutableMapOf<String, Double>()
     private var lastDecayMs = 0L
-    private var loaded = false
+    private var loadedAccountId: String? = null
 
-    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            if (loaded) return@synchronized
-            loaded = true
-            runCatching {
-                if (!file.exists()) {
-                    lastDecayMs = System.currentTimeMillis()
-                    return@runCatching
+    private fun fileFor(accountId: String) = File(context.filesDir, "vztune_short_interest__${accountId}.json")
+
+    private fun ensureLoadedLocked(accountId: String) {
+        if (loadedAccountId == accountId) return
+        loadedAccountId = accountId
+        topicWeights.clear()
+        channelWeights.clear()
+        lastDecayMs = System.currentTimeMillis()
+        runCatching {
+            val f = fileFor(accountId)
+            if (!f.exists()) return@runCatching
+            val root = JSONObject(f.readText())
+            lastDecayMs = root.optLong("lastDecayMs", System.currentTimeMillis())
+            root.optJSONObject("topics")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    topicWeights[k] = obj.optDouble(k, 0.0)
                 }
-                val root = JSONObject(file.readText())
-                lastDecayMs = root.optLong("lastDecayMs", System.currentTimeMillis())
-                root.optJSONObject("topics")?.let { obj ->
-                    val keys = obj.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        topicWeights[k] = obj.optDouble(k, 0.0)
-                    }
-                }
-                root.optJSONObject("channels")?.let { obj ->
-                    val keys = obj.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        channelWeights[k] = obj.optDouble(k, 0.0)
-                    }
-                }
-                applyDecayLocked(System.currentTimeMillis())
             }
+            root.optJSONObject("channels")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    channelWeights[k] = obj.optDouble(k, 0.0)
+                }
+            }
+            applyDecayLocked(System.currentTimeMillis())
         }
     }
 
+    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
+        val accId = ActiveAccountScope.currentId
+        synchronized(lock) { ensureLoadedLocked(accId) }
+    }
+
     suspend fun recordSignal(track: Track, signal: ShortSignal) {
+        val accId = ActiveAccountScope.currentId
         val topics = extractTopics(track.title)
         val channel = track.artist.trim().lowercase()
         val payload = synchronized(lock) {
+            ensureLoadedLocked(accId)
             applyDecayLocked(System.currentTimeMillis())
             topics.forEach { tag ->
                 val updated = (topicWeights[tag] ?: 0.0) + signal.weight
@@ -83,7 +90,7 @@ class ShortInterestStore @Inject constructor(
             pruneLocked(channelWeights, MAX_CHANNELS)
             serializeLocked()
         }
-        withContext(Dispatchers.IO) { persist(payload) }
+        withContext(Dispatchers.IO) { persist(fileFor(accId), payload) }
     }
 
     fun topTopics(limit: Int = 8): List<String> = synchronized(lock) {
@@ -158,13 +165,13 @@ class ShortInterestStore @Inject constructor(
         return root.toString()
     }
 
-    private fun persist(payload: String) {
+    private fun persist(target: File, payload: String) {
         synchronized(lock) {
             runCatching {
-                val tmp = File(file.parentFile, "${file.name}.tmp")
+                val tmp = File(target.parentFile, "${target.name}.tmp")
                 tmp.writeText(payload)
-                if (!tmp.renameTo(file)) {
-                    file.writeText(payload)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(payload)
                     tmp.delete()
                 }
             }

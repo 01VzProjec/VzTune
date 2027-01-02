@@ -9,12 +9,15 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -24,7 +27,7 @@ import java.io.IOException
 abstract class JsonListStore<T : Any>(
     context: Context,
     storeName: String,
-    keyName: String,
+    private val keyName: String,
     serializer: KSerializer<T>,
     private val idOf: (T) -> String,
     private val maxItems: Int = Int.MAX_VALUE,
@@ -32,13 +35,19 @@ abstract class JsonListStore<T : Any>(
     private val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
         produceFile = { context.preferencesDataStoreFile(storeName) }
     )
-    private val key = stringPreferencesKey(keyName)
+    private val legacyKey = stringPreferencesKey(keyName)
+    private val migratedKey = booleanPreferencesKey("__migrated_$keyName")
     private val listSerializer = ListSerializer(serializer)
     private val json = Json { ignoreUnknownKeys = true }
 
-    val items: Flow<List<T>> = dataStore.data
-        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
-        .map { it.readList() }
+    private fun keyFor(accountId: String) = stringPreferencesKey("${keyName}__$accountId")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val items: Flow<List<T>> = ActiveAccountScope.accountId.flatMapLatest { accId ->
+        dataStore.data
+            .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+            .map { prefs -> prefs.readList(accId) }
+    }
 
     fun contains(id: String): Flow<Boolean> = items.map { list -> list.any { idOf(it) == id } }
 
@@ -61,17 +70,35 @@ abstract class JsonListStore<T : Any>(
     }
 
     suspend fun clear() {
-        dataStore.edit { it.remove(key) }
-    }
-
-    protected suspend fun edit(transform: (List<T>) -> List<T>) {
+        val accId = ActiveAccountScope.currentId
         dataStore.edit { prefs ->
-            prefs[key] = json.encodeToString(listSerializer, transform(prefs.readList()))
+            prefs.remove(keyFor(accId))
+            prefs[migratedKey] = true
         }
     }
 
-    private fun Preferences.readList(): List<T> =
-        this[key]?.let {
+    protected suspend fun edit(transform: (List<T>) -> List<T>) {
+        val accId = ActiveAccountScope.currentId
+        val targetKey = keyFor(accId)
+        dataStore.edit { prefs ->
+            val current = prefs.readList(accId)
+            prefs[targetKey] = json.encodeToString(listSerializer, transform(current))
+            if (accId != ActiveAccountScope.INCOGNITO_ID && prefs[migratedKey] != true) {
+                prefs[migratedKey] = true
+                prefs.remove(legacyKey)
+            }
+        }
+    }
+
+    private fun Preferences.readList(accountId: String): List<T> {
+        val raw = this[keyFor(accountId)]
+            ?: if (accountId != ActiveAccountScope.INCOGNITO_ID && this[migratedKey] != true) {
+                this[legacyKey]
+            } else {
+                null
+            }
+        return raw?.let {
             runCatching { json.decodeFromString(listSerializer, it) }.getOrDefault(emptyList())
         } ?: emptyList()
+    }
 }

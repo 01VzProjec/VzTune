@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-VzTune - Fase 2: Reatividade Multi-Conta & Conta Local na UI/ViewModels.
+VzTune - Fase 3: Isolamento Total de Dados Locais por Conta.
 
-Aplica patches cirúrgicos nos 10 arquivos de UI e ViewModel para reagir
-imediatamente a Auth.sessionGeneration, Auth.activeAccountKey e
-Auth.activeAccountType (YOUTUBE / LOCAL / INCOGNITO).
+Garante que absolutamente tudo salvo localmente (biblioteca, favoritos,
+playlists locais, artistas seguidos, histórico de reprodução, mais tocadas,
+recentes, busca, shorts vistos, interesses do feed, sons salvos, índice de
+downloads, ordenação de listas) seja 100% isolado por conta ativa.
 
 Uso:
-    python3 phase2_multi_account_ui.py /caminho/para/o/projeto/VzTune
+    python3 phase3_isolated_local_stores.py /caminho/para/o/projeto/VzTune
 """
 
 import sys
@@ -20,6 +21,13 @@ def replace_once(content: str, old: str, new: str, label: str) -> str:
     if count != 1:
         raise RuntimeError(f"[{label}] esperada exatamente 1 ocorrência, encontrada(s): {count}")
     return content.replace(old, new, 1)
+
+
+def write_new_file(root: Path, rel_path: str, content: str) -> None:
+    path = root / rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    print(f"[NEW] {rel_path}")
 
 
 def patch_file(root: Path, rel_path: str, fn) -> None:
@@ -35,929 +43,666 @@ def patch_file(root: Path, rel_path: str, fn) -> None:
         print(f"[SKIP] {rel_path} (sem alterações)")
 
 
-def patch_playback_chrome(src: str) -> str:
-    src = replace_once(
-        src,
-        "import com.vztechcore.vztune.data.auth.AccountRepo",
-        "import com.vztechcore.vztune.data.auth.AccountRepo\nimport com.vztechcore.vztune.ui.components.auth.Auth",
-        "PlaybackChrome:import Auth",
+ACTIVE_ACCOUNT_SCOPE_KT = """/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.vztechcore.vztune.data.prefs.store
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+object ActiveAccountScope {
+    const val DEFAULT_LOCAL_ID = "local_default"
+    const val INCOGNITO_ID = "incognito"
+
+    private val sanitizeRegex = Regex("[^A-Za-z0-9_-]")
+
+    private val _accountId = MutableStateFlow(DEFAULT_LOCAL_ID)
+    val accountId: StateFlow<String> = _accountId.asStateFlow()
+
+    val currentId: String
+        get() = _accountId.value
+
+    fun set(rawId: String?) {
+        val clean = rawId?.trim().orEmpty().replace(sanitizeRegex, "_")
+        _accountId.value = if (clean.isBlank()) INCOGNITO_ID else clean
+    }
+
+    fun setIncognito() {
+        _accountId.value = INCOGNITO_ID
+    }
+}
+"""
+
+
+JSON_LIST_STORE_KT = """/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.vztechcore.vztune.data.prefs.store
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStoreFile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.IOException
+
+abstract class JsonListStore<T : Any>(
+    context: Context,
+    storeName: String,
+    private val keyName: String,
+    serializer: KSerializer<T>,
+    private val idOf: (T) -> String,
+    private val maxItems: Int = Int.MAX_VALUE,
+) {
+    private val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        produceFile = { context.preferencesDataStoreFile(storeName) }
     )
-    src = replace_once(
-        src,
-        "    val accountState by AccountRepo.account.collectAsStateWithLifecycle()",
-        """    val accountState by AccountRepo.account.collectAsStateWithLifecycle()
-    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
-    val activeKey by Auth.activeAccountKey.collectAsStateWithLifecycle()
-    val isLocalActive = sessionGen >= 0L && activeKey != null &&
-        Auth.activeAccountType == Auth.AccountType.LOCAL &&
-        Auth.activeAccountId == Auth.LOCAL_ACCOUNT_ID
-    val showAccountTab = accountState.isLoggedIn || isLocalActive
-    val resolvedAvatar = if (isLocalActive) {
-        Auth.channelAvatarUrl
-    } else {
-        accountState.avatarUrl ?: Auth.channelAvatarUrl
-    }""",
-        "PlaybackChrome:state",
-    )
-    for idx in range(3):
-        src = replace_once(
-            src,
-            """                isLoggedIn = accountState.isLoggedIn,
-                avatarUrl = accountState.avatarUrl,""",
-            """                isLoggedIn = showAccountTab,
-                avatarUrl = resolvedAvatar,""",
-            f"PlaybackChrome:bottomBar_{idx + 1}_indent16",
-        ) if """                isLoggedIn = accountState.isLoggedIn,
-                avatarUrl = accountState.avatarUrl,""" in src else (
-            replace_once(
-                src,
-                """                                isLoggedIn = accountState.isLoggedIn,
-                                avatarUrl = accountState.avatarUrl,""",
-                """                                isLoggedIn = showAccountTab,
-                                avatarUrl = resolvedAvatar,""",
-                f"PlaybackChrome:bottomBar_{idx + 1}_indent32",
-            ) if """                                isLoggedIn = accountState.isLoggedIn,
-                                avatarUrl = accountState.avatarUrl,""" in src else replace_once(
-                src,
-                """                        isLoggedIn = accountState.isLoggedIn,
-                        avatarUrl = accountState.avatarUrl,""",
-                """                        isLoggedIn = showAccountTab,
-                        avatarUrl = resolvedAvatar,""",
-                f"PlaybackChrome:bottomBar_{idx + 1}_indent24",
-            )
-        )
-    return src
+    private val legacyKey = stringPreferencesKey(keyName)
+    private val migratedKey = booleanPreferencesKey("__migrated_$keyName")
+    private val listSerializer = ListSerializer(serializer)
+    private val json = Json { ignoreUnknownKeys = true }
 
+    private fun keyFor(accountId: String) = stringPreferencesKey("${keyName}__$accountId")
 
-def patch_account_screen(src: str) -> str:
-    src = replace_once(
-        src,
-        "import com.vztechcore.vztune.ui.components.auth.Auth",
-        """import com.vztechcore.vztune.ui.components.auth.Auth
-import com.vztechcore.vztune.ui.components.auth.LocalAccountSetupSheet""",
-        "AccountScreen:import LocalAccountSetupSheet",
-    )
-    src = replace_once(
-        src,
-        """    val account by AccountRepo.account.collectAsStateWithLifecycle()
-    val savedAccounts = Auth.savedAccounts
-    val isIncognito = Auth.isIncognito
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val items: Flow<List<T>> = ActiveAccountScope.accountId.flatMapLatest { accId ->
+        dataStore.data
+            .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+            .map { prefs -> prefs.readList(accId) }
+    }
 
-    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
-    var showAccountsSheet by remember { mutableStateOf(false) }
-    var showOpenInMenu by remember { mutableStateOf(false) }
-    var showAddAccountWebView by remember { mutableStateOf(false) }
+    fun contains(id: String): Flow<Boolean> = items.map { list -> list.any { idOf(it) == id } }
 
-    val handleText = Auth.channelHandle?.takeIf { it.isNotBlank() }
-        ?: account.channelName?.takeIf { it.isNotBlank() }?.let {
-            "@" + it.lowercase().replace(Regex("\\\\s+"), "")
+    suspend fun addFirst(item: T) = edit { current ->
+        (listOf(item) + current.filterNot { idOf(it) == idOf(item) }).take(maxItems)
+    }
+
+    suspend fun toggle(item: T) = edit { current ->
+        if (current.any { idOf(it) == idOf(item) }) {
+            current.filterNot { idOf(it) == idOf(item) }
+        } else {
+            listOf(item) + current
         }
+    }
 
-    val accentColor = rememberAvatarAccentColor(account.avatarUrl)
+    suspend fun remove(id: String) = edit { current -> current.filterNot { idOf(it) == id } }
 
-    LaunchedEffect(isIncognito) {
-        if (!isIncognito) {
-            AccountRepo.onEnterPage()
+    suspend fun update(id: String, transform: (T) -> T) = edit { current ->
+        current.map { if (idOf(it) == id) transform(it) else it }
+    }
+
+    suspend fun clear() {
+        val accId = ActiveAccountScope.currentId
+        dataStore.edit { prefs ->
+            prefs.remove(keyFor(accId))
+            prefs[migratedKey] = true
         }
-    }""",
-        """    val account by AccountRepo.account.collectAsStateWithLifecycle()
-    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
-    val activeKey by Auth.activeAccountKey.collectAsStateWithLifecycle()
-    val savedAccounts = Auth.savedAccounts
-    val isIncognito = Auth.isIncognito
-    val isLocalAccount = Auth.activeAccountType == Auth.AccountType.LOCAL &&
-        Auth.activeAccountId == Auth.LOCAL_ACCOUNT_ID
-    val localProfile = savedAccounts.firstOrNull {
-        it.type == Auth.AccountType.LOCAL && it.id == Auth.LOCAL_ACCOUNT_ID
-    }
-    val hasLocalAccount = localProfile != null
-    val isAnyActive = account.isLoggedIn || isLocalAccount
-    val displayName = if (isLocalAccount) {
-        localProfile?.channelName?.takeIf { it.isNotBlank() }
-            ?: Auth.channelName?.takeIf { it.isNotBlank() }
-            ?: "Conta local"
-    } else {
-        account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta"
-    }
-    val displayAvatar = if (isLocalAccount) {
-        localProfile?.avatarUrl ?: Auth.channelAvatarUrl
-    } else {
-        account.avatarUrl ?: Auth.channelAvatarUrl
     }
 
-    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
-    var showAccountsSheet by remember { mutableStateOf(false) }
-    var showOpenInMenu by remember { mutableStateOf(false) }
-    var showAddAccountWebView by remember { mutableStateOf(false) }
-    var showLocalSetupSheet by remember { mutableStateOf(false) }
-
-    val handleText = if (isLocalAccount) {
-        "Conta local"
-    } else {
-        Auth.channelHandle?.takeIf { it.isNotBlank() }
-            ?: account.channelName?.takeIf { it.isNotBlank() }?.let {
-                "@" + it.lowercase().replace(Regex("\\\\s+"), "")
+    protected suspend fun edit(transform: (List<T>) -> List<T>) {
+        val accId = ActiveAccountScope.currentId
+        val targetKey = keyFor(accId)
+        dataStore.edit { prefs ->
+            val current = prefs.readList(accId)
+            prefs[targetKey] = json.encodeToString(listSerializer, transform(current))
+            if (accId != ActiveAccountScope.INCOGNITO_ID && prefs[migratedKey] != true) {
+                prefs[migratedKey] = true
+                prefs.remove(legacyKey)
             }
-    }
-
-    val accentColor = rememberAvatarAccentColor(displayAvatar)
-
-    LaunchedEffect(isIncognito, sessionGen, activeKey, isLocalAccount) {
-        if (!isIncognito && !isLocalAccount && Auth.isLoggedIn) {
-            AccountRepo.onEnterPage()
         }
-    }""",
-        "AccountScreen:state",
-    )
-    src = replace_once(
-        src,
-        "        if (!isIncognito && account.isLoggedIn) {",
-        "        if (!isIncognito && isAnyActive) {",
-        "AccountScreen:glow",
-    )
-    src = replace_once(
-        src,
-        "                    showAccountsPill = account.isLoggedIn || savedAccounts.isNotEmpty(),",
-        "                    showAccountsPill = isAnyActive || savedAccounts.isNotEmpty(),",
-        "AccountScreen:topBar",
-    )
-    src = replace_once(
-        src,
-        """            if (!account.isLoggedIn) {
-                item {
-                    SignedOutCard(onOpenLogin = { showAddAccountWebView = true })
-                }
-                return@LazyColumn
-            }
+    }
 
-            item {
-                AccountIdentitySection(
-                    channelName = account.channelName?.takeIf { it.isNotBlank() } ?: "Sua conta",
-                    handle = handleText,
-                    handleColor = accentColor,
-                    avatarUrl = account.avatarUrl,
-                    onAvatarClick = {
-                        account.avatarUrl?.takeIf { it.isNotBlank() }?.let { viewerImageUrl = it }
-                    },
-                )
-            }
-
-            item {
-                Spacer(Modifier.height(16.dp))
-                AccountActionsRow(
-                    hasChannel = !account.channelId.isNullOrBlank(),
-                    showOpenInMenu = showOpenInMenu,
-                    onViewChannel = onOpenMyChannel,
-                    onToggleOpenInMenu = { showOpenInMenu = !showOpenInMenu },
-                    onOpenYouTube = {
-                        showOpenInMenu = false
-                        val cid = account.channelId ?: return@AccountActionsRow
-                        openExternalUrl(context, "https://www.youtube.com/channel/$cid")
-                    },
-                    onOpenYouTubeMusic = {
-                        showOpenInMenu = false
-                        val cid = account.channelId ?: return@AccountActionsRow
-                        openExternalUrl(context, "https://music.youtube.com/channel/$cid")
-                    },
-                )
-            }
-
-            // Favorited videos card
-            item {
-                Spacer(Modifier.height(22.dp))
-                SectionHeader(title = "Vídeos favoritados")
-                Spacer(Modifier.height(4.dp))
-                FavoritedVideosRow(
-                    count = account.likedVideoIds.size,
-                    onClick = {
-                        onOpenPlaylist(
-                            PlaylistInfo(
-                                id = "LL",
-                                title = "Vídeos favoritados",
-                                videoCount = account.likedVideoIds.size,
-                                thumbnailUrl = null,
-                            ),
-                        )
-                    },
-                )
-            }
-
-            // User-created playlists in horizontal 16:9 card layout
-            if (account.myPlaylists.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(18.dp))
-                    SectionHeader(title = "Suas playlists")
-                    Spacer(Modifier.height(4.dp))
-                }
-                items(account.myPlaylists, key = { it.id }) { playlist ->
-                    ChannelPlaylistCard(
-                        playlist = Playlist(
-                            id = playlist.id,
-                            title = playlist.title.ifBlank { "Playlist" },
-                            owner = playlist.owner?.takeIf { it.isNotBlank() } ?: account.channelName,
-                            thumbnailUrl = playlist.thumbnailUrl,
-                            trackCount = playlist.videoCount.takeIf { it > 0 },
-                            source = Source.YOUTUBE,
-                        ),
-                        onClick = { onOpenPlaylist(playlist) },
-                        onMoreClick = { onOpenPlaylist(playlist) },
-                    )
-                }
-            }
-
-            if (account.isSyncing) {""",
-        """            if (!isAnyActive) {
-                item {
-                    SignedOutCard(onOpenLogin = { showAddAccountWebView = true })
-                }
-                return@LazyColumn
-            }
-
-            item {
-                AccountIdentitySection(
-                    channelName = displayName,
-                    handle = handleText,
-                    handleColor = accentColor,
-                    avatarUrl = displayAvatar,
-                    onAvatarClick = {
-                        displayAvatar?.takeIf { it.isNotBlank() }?.let { viewerImageUrl = it }
-                    },
-                )
-            }
-
-            if (isLocalAccount) {
-                item {
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White)
-                                .clickable { showLocalSetupSheet = true }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Editar conta local",
-                                color = Color.Black,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(PillSurface)
-                                .border(BorderStroke(1.dp, CardBorder), RoundedCornerShape(50))
-                                .clickable { showAddAccountWebView = true }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Conectar YouTube",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        text = "Tudo que você salva na conta local fica separado das suas contas do YouTube. Para curtir, comentar ou se inscrever no YouTube, conecte uma conta.",
-                        color = MutedText,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
+    private fun Preferences.readList(accountId: String): List<T> {
+        val raw = this[keyFor(accountId)]
+            ?: if (accountId != ActiveAccountScope.INCOGNITO_ID && this[migratedKey] != true) {
+                this[legacyKey]
             } else {
-                item {
-                    Spacer(Modifier.height(16.dp))
-                    AccountActionsRow(
-                        hasChannel = !account.channelId.isNullOrBlank(),
-                        showOpenInMenu = showOpenInMenu,
-                        onViewChannel = onOpenMyChannel,
-                        onToggleOpenInMenu = { showOpenInMenu = !showOpenInMenu },
-                        onOpenYouTube = {
-                            showOpenInMenu = false
-                            val cid = account.channelId ?: return@AccountActionsRow
-                            openExternalUrl(context, "https://www.youtube.com/channel/$cid")
-                        },
-                        onOpenYouTubeMusic = {
-                            showOpenInMenu = false
-                            val cid = account.channelId ?: return@AccountActionsRow
-                            openExternalUrl(context, "https://music.youtube.com/channel/$cid")
-                        },
-                    )
-                }
+                null
+            }
+        return raw?.let {
+            runCatching { json.decodeFromString(listSerializer, it) }.getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+}
+"""
 
-                // Favorited videos card
-                item {
-                    Spacer(Modifier.height(22.dp))
-                    SectionHeader(title = "Vídeos favoritados")
-                    Spacer(Modifier.height(4.dp))
-                    FavoritedVideosRow(
-                        count = account.likedVideoIds.size,
-                        onClick = {
-                            onOpenPlaylist(
-                                PlaylistInfo(
-                                    id = "LL",
-                                    title = "Vídeos favoritados",
-                                    videoCount = account.likedVideoIds.size,
-                                    thumbnailUrl = null,
-                                ),
-                            )
-                        },
-                    )
-                }
 
-                // User-created playlists in horizontal 16:9 card layout
-                if (account.myPlaylists.isNotEmpty()) {
-                    item {
-                        Spacer(Modifier.height(18.dp))
-                        SectionHeader(title = "Suas playlists")
-                        Spacer(Modifier.height(4.dp))
+SEARCH_HISTORY_STORE_KT = """/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.vztechcore.vztune.data.prefs.store
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.historyDataStore: DataStore<Preferences> by
+    preferencesDataStore(name = "vztune_search_history")
+
+private const val MAX_HISTORY = 30
+
+@Singleton
+class SearchHistoryStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private val legacyKey = stringPreferencesKey("history")
+    private val migratedKey = booleanPreferencesKey("__migrated_history")
+
+    private fun keyFor(accountId: String) = stringPreferencesKey("history__$accountId")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val history: Flow<List<String>> = ActiveAccountScope.accountId.flatMapLatest { accId ->
+        context.historyDataStore.data
+            .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+            .map { prefs -> prefs.readList(accId) }
+    }
+
+    suspend fun add(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        val accId = ActiveAccountScope.currentId
+        val targetKey = keyFor(accId)
+        context.historyDataStore.edit { prefs ->
+            val current = prefs.readList(accId)
+            val updated = (listOf(q) + current.filter { it != q }).take(MAX_HISTORY)
+            prefs[targetKey] = Json.encodeToString(updated)
+            if (accId != ActiveAccountScope.INCOGNITO_ID && prefs[migratedKey] != true) {
+                prefs[migratedKey] = true
+                prefs.remove(legacyKey)
+            }
+        }
+    }
+
+    suspend fun remove(query: String) {
+        val accId = ActiveAccountScope.currentId
+        val targetKey = keyFor(accId)
+        context.historyDataStore.edit { prefs ->
+            val filtered = prefs.readList(accId).filter { it != query }
+            prefs[targetKey] = Json.encodeToString(filtered)
+        }
+    }
+
+    suspend fun clear() {
+        val accId = ActiveAccountScope.currentId
+        context.historyDataStore.edit { prefs ->
+            prefs.remove(keyFor(accId))
+            prefs[migratedKey] = true
+        }
+    }
+
+    private fun Preferences.readList(accountId: String): List<String> {
+        val raw = this[keyFor(accountId)]
+            ?: if (accountId != ActiveAccountScope.INCOGNITO_ID && this[migratedKey] != true) {
+                this[legacyKey]
+            } else {
+                null
+            }
+        return raw?.let {
+            runCatching { Json.decodeFromString<List<String>>(it) }
+                .getOrDefault(emptyList())
+        } ?: emptyList()
+    }
+}
+"""
+
+
+def patch_seen_shorts_store(src: str) -> str:
+    src = replace_once(
+        src,
+        """    private val file by lazy { File(context.filesDir, FILE_NAME) }
+    private val orderedIds = LinkedHashSet<String>()
+    private var loaded = false
+
+    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            if (loaded) return@synchronized
+            loaded = true
+            runCatching {
+                if (!file.exists()) return@runCatching
+                val arr = JSONArray(file.readText())
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i).trim()
+                    if (id.isNotEmpty()) orderedIds.add(id)
+                }
+                trimLocked()
+            }
+        }
+    }
+
+    fun hasSeen(videoId: String): Boolean = synchronized(lock) {
+        videoId in orderedIds
+    }
+
+    fun filterUnseen(tracks: List<Track>): List<Track> = synchronized(lock) {
+        tracks.filter { it.id.isNotBlank() && it.id !in orderedIds }
+    }
+
+    suspend fun markSeen(videoId: String) {
+        if (videoId.isBlank()) return
+        val snapshot = synchronized(lock) {
+            orderedIds.remove(videoId)
+            orderedIds.add(videoId)
+            trimLocked()
+            ArrayList(orderedIds)
+        }
+        withContext(Dispatchers.IO) { persist(snapshot) }
+    }""",
+        """    private val orderedIds = LinkedHashSet<String>()
+    private var loadedAccountId: String? = null
+
+    private fun fileFor(accountId: String) = File(context.filesDir, "vztune_seen_shorts__${accountId}.json")
+
+    private fun ensureLoadedLocked(accountId: String) {
+        if (loadedAccountId == accountId) return
+        loadedAccountId = accountId
+        orderedIds.clear()
+        runCatching {
+            val f = fileFor(accountId)
+            if (!f.exists()) return@runCatching
+            val arr = JSONArray(f.readText())
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i).trim()
+                if (id.isNotEmpty()) orderedIds.add(id)
+            }
+            trimLocked()
+        }
+    }
+
+    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
+        val accId = ActiveAccountScope.currentId
+        synchronized(lock) { ensureLoadedLocked(accId) }
+    }
+
+    fun hasSeen(videoId: String): Boolean = synchronized(lock) {
+        ensureLoadedLocked(ActiveAccountScope.currentId)
+        videoId in orderedIds
+    }
+
+    fun filterUnseen(tracks: List<Track>): List<Track> = synchronized(lock) {
+        ensureLoadedLocked(ActiveAccountScope.currentId)
+        tracks.filter { it.id.isNotBlank() && it.id !in orderedIds }
+    }
+
+    suspend fun markSeen(videoId: String) {
+        if (videoId.isBlank()) return
+        val accId = ActiveAccountScope.currentId
+        val snapshot = synchronized(lock) {
+            ensureLoadedLocked(accId)
+            orderedIds.remove(videoId)
+            orderedIds.add(videoId)
+            trimLocked()
+            ArrayList(orderedIds)
+        }
+        withContext(Dispatchers.IO) { persist(fileFor(accId), snapshot) }
+    }""",
+        "SeenShortsStore:body",
+    )
+    src = replace_once(
+        src,
+        """    private fun persist(ids: List<String>) {
+        synchronized(lock) {
+            runCatching {
+                val arr = JSONArray()
+                ids.forEach { arr.put(it) }
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp.writeText(arr.toString())
+                if (!tmp.renameTo(file)) {
+                    file.writeText(arr.toString())
+                    tmp.delete()
+                }
+            }
+        }
+    }""",
+        """    private fun persist(target: File, ids: List<String>) {
+        synchronized(lock) {
+            runCatching {
+                val arr = JSONArray()
+                ids.forEach { arr.put(it) }
+                val tmp = File(target.parentFile, "${target.name}.tmp")
+                tmp.writeText(arr.toString())
+                if (!tmp.renameTo(target)) {
+                    target.writeText(arr.toString())
+                    tmp.delete()
+                }
+            }
+        }
+    }""",
+        "SeenShortsStore:persist",
+    )
+    return src
+
+
+def patch_short_interest_store(src: str) -> str:
+    src = replace_once(
+        src,
+        """    private val file by lazy { File(context.filesDir, FILE_NAME) }
+    private val topicWeights = mutableMapOf<String, Double>()
+    private val channelWeights = mutableMapOf<String, Double>()
+    private var lastDecayMs = 0L
+    private var loaded = false
+
+    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            if (loaded) return@synchronized
+            loaded = true
+            runCatching {
+                if (!file.exists()) {
+                    lastDecayMs = System.currentTimeMillis()
+                    return@runCatching
+                }
+                val root = JSONObject(file.readText())
+                lastDecayMs = root.optLong("lastDecayMs", System.currentTimeMillis())
+                root.optJSONObject("topics")?.let { obj ->
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        topicWeights[k] = obj.optDouble(k, 0.0)
                     }
-                    items(account.myPlaylists, key = { it.id }) { playlist ->
-                        ChannelPlaylistCard(
-                            playlist = Playlist(
-                                id = playlist.id,
-                                title = playlist.title.ifBlank { "Playlist" },
-                                owner = playlist.owner?.takeIf { it.isNotBlank() } ?: account.channelName,
-                                thumbnailUrl = playlist.thumbnailUrl,
-                                trackCount = playlist.videoCount.takeIf { it > 0 },
-                                source = Source.YOUTUBE,
-                            ),
-                            onClick = { onOpenPlaylist(playlist) },
-                            onMoreClick = { onOpenPlaylist(playlist) },
-                        )
+                }
+                root.optJSONObject("channels")?.let { obj ->
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        channelWeights[k] = obj.optDouble(k, 0.0)
                     }
                 }
+                applyDecayLocked(System.currentTimeMillis())
             }
-
-            if (!isLocalAccount && account.isSyncing) {""",
-        "AccountScreen:body",
-    )
-    src = replace_once(
-        src,
-        """                    savedAccounts.forEach { saved ->
-                        val isActive = saved.id == Auth.activeAccountId && Auth.isLoggedIn""",
-        """                    savedAccounts.forEach { saved ->
-                        val isActive = saved.id == Auth.activeAccountId && !isIncognito && (
-                            (saved.type == Auth.AccountType.YOUTUBE && Auth.isLoggedIn) ||
-                                (saved.type == Auth.AccountType.LOCAL && Auth.activeAccountType == Auth.AccountType.LOCAL)
-                            )""",
-        "AccountScreen:sheet_isActive",
-    )
-    src = replace_once(
-        src,
-        """                                Text(
-                                    text = saved.channelName?.takeIf { it.isNotBlank() } ?: "Conta Google",
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (!saved.handle.isNullOrBlank()) {
-                                    Text(
-                                        text = saved.handle,
-                                        color = MutedText,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }""",
-        """                                Text(
-                                    text = saved.channelName?.takeIf { it.isNotBlank() }
-                                        ?: if (saved.type == Auth.AccountType.LOCAL) "Conta local" else "Conta Google",
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val subtitleText = if (saved.type == Auth.AccountType.LOCAL) {
-                                    "Conta local"
-                                } else {
-                                    saved.handle?.takeIf { it.isNotBlank() }
-                                }
-                                if (!subtitleText.isNullOrBlank()) {
-                                    Text(
-                                        text = subtitleText,
-                                        color = MutedText,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }""",
-        "AccountScreen:sheet_subtitle",
-    )
-    src = replace_once(
-        src,
-        """                    Spacer(Modifier.height(6.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                showAccountsSheet = false
-                                showAddAccountWebView = true
-                            }""",
-        """                    Spacer(Modifier.height(6.dp))
-
-                    if (!hasLocalAccount) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    showAccountsSheet = false
-                                    showLocalSetupSheet = true
-                                }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(CardSurface)
-                                    .border(BorderStroke(1.dp, CardBorder), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Person,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Text(
-                                text = "Criar conta local",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                showAccountsSheet = false
-                                showAddAccountWebView = true
-                            }""",
-        "AccountScreen:sheet_create_local",
-    )
-    src = replace_once(
-        src,
-        """        ImageViewerOverlay(
-            url = viewerImageUrl,
-            onDismiss = { viewerImageUrl = null },
-        )""",
-        """        if (showLocalSetupSheet) {
-            LocalAccountSetupSheet(
-                onCreate = { name, uri ->
-                    Auth.createOrUpdateLocalAccount(context, name, uri)
-                    showLocalSetupSheet = false
-                },
-                onSkip = { showLocalSetupSheet = false },
-                onGoYouTubeLogin = {
-                    showLocalSetupSheet = false
-                    showAddAccountWebView = true
-                },
-            )
         }
-
-        ImageViewerOverlay(
-            url = viewerImageUrl,
-            onDismiss = { viewerImageUrl = null },
-        )""",
-        "AccountScreen:render_local_sheet",
-    )
-    return src
-
-
-def patch_account_channel_screen(src: str) -> str:
-    src = replace_once(
-        src,
-        "import com.vztechcore.vztune.ui.components.auth.Auth",
-        """import com.vztechcore.vztune.ui.components.auth.Auth
-import com.vztechcore.vztune.ui.components.auth.LocalAccountSetupSheet""",
-        "AccountChannelScreen:import",
-    )
-    src = replace_once(
-        src,
-        """    val account by AccountRepo.account.collectAsState()
-
-    val channelName = account.channelName?.takeIf { it.isNotBlank() }
-        ?: Auth.channelName?.takeIf { it.isNotBlank() }
-        ?: "Meu canal"
-    val channelId = account.channelId?.takeIf { it.isNotBlank() }
-        ?: Auth.channelId.orEmpty()
-    val avatarUrl = account.avatarUrl?.takeIf { it.isNotBlank() }
-        ?: Auth.channelAvatarUrl?.takeIf { it.isNotBlank() }
-    val bannerUrl = account.bannerUrl?.takeIf { it.isNotBlank() }
-        ?: Auth.channelBannerUrl?.takeIf { it.isNotBlank() }
-    val handle = Auth.channelHandle?.takeIf { it.isNotBlank() }
-        ?: ("@" + channelName.lowercase().replace(Regex("\\\\s+"), ""))
-    val description = Auth.channelDescription?.takeIf { it.isNotBlank() }
-        ?: "Nenhuma descrição adicionada ao canal."
-
-    var showMoreSheet by remember { mutableStateOf(false) }
-    var showAboutSheet by remember { mutableStateOf(false) }
-    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
-    var descriptionExpanded by remember { mutableStateOf(false) }""",
-        """    val account by AccountRepo.account.collectAsState()
-    val sessionGen by Auth.sessionGeneration.collectAsState()
-    val isLocalAccount = sessionGen >= 0L &&
-        Auth.activeAccountType == Auth.AccountType.LOCAL &&
-        Auth.activeAccountId == Auth.LOCAL_ACCOUNT_ID
-
-    val channelName = if (isLocalAccount) {
-        Auth.channelName?.takeIf { it.isNotBlank() } ?: "Conta local"
-    } else {
-        account.channelName?.takeIf { it.isNotBlank() }
-            ?: Auth.channelName?.takeIf { it.isNotBlank() }
-            ?: "Meu canal"
-    }
-    val channelId = if (isLocalAccount) {
-        ""
-    } else {
-        account.channelId?.takeIf { it.isNotBlank() } ?: Auth.channelId.orEmpty()
-    }
-    val avatarUrl = if (isLocalAccount) {
-        Auth.channelAvatarUrl?.takeIf { it.isNotBlank() }
-    } else {
-        account.avatarUrl?.takeIf { it.isNotBlank() }
-            ?: Auth.channelAvatarUrl?.takeIf { it.isNotBlank() }
-    }
-    val bannerUrl = if (isLocalAccount) {
-        null
-    } else {
-        account.bannerUrl?.takeIf { it.isNotBlank() }
-            ?: Auth.channelBannerUrl?.takeIf { it.isNotBlank() }
-    }
-    val handle = if (isLocalAccount) {
-        "Conta local"
-    } else {
-        Auth.channelHandle?.takeIf { it.isNotBlank() }
-            ?: ("@" + channelName.lowercase().replace(Regex("\\\\s+"), ""))
-    }
-    val description = if (isLocalAccount) {
-        "Perfil local salvo somente neste aparelho."
-    } else {
-        Auth.channelDescription?.takeIf { it.isNotBlank() }
-            ?: "Nenhuma descrição adicionada ao canal."
     }
 
-    var showMoreSheet by remember { mutableStateOf(false) }
-    var showAboutSheet by remember { mutableStateOf(false) }
-    var showLocalSetupSheet by remember { mutableStateOf(false) }
-    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
-    var descriptionExpanded by remember { mutableStateOf(false) }""",
-        "AccountChannelScreen:state",
-    )
-    src = replace_once(
-        src,
-        """                        .clickable { openManageChannel(context, channelId) }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Edit2,
-                        contentDescription = null,
-                        tint = ManageButtonInk,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Gerenciar canal",""",
-        """                        .clickable {
-                            if (isLocalAccount) showLocalSetupSheet = true
-                            else openManageChannel(context, channelId)
-                        }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Edit2,
-                        contentDescription = null,
-                        tint = ManageButtonInk,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (isLocalAccount) "Editar conta local" else "Gerenciar canal",""",
-        "AccountChannelScreen:manage_button",
-    )
-    src = replace_once(
-        src,
-        """        ImageViewerOverlay(
-            url = viewerImageUrl,
-            onDismiss = { viewerImageUrl = null },
-        )""",
-        """        if (showLocalSetupSheet) {
-            LocalAccountSetupSheet(
-                onCreate = { name, uri ->
-                    Auth.createOrUpdateLocalAccount(context, name, uri)
-                    showLocalSetupSheet = false
-                },
-                onSkip = { showLocalSetupSheet = false },
-                onGoYouTubeLogin = { showLocalSetupSheet = false },
-            )
+    suspend fun recordSignal(track: Track, signal: ShortSignal) {
+        val topics = extractTopics(track.title)
+        val channel = track.artist.trim().lowercase()
+        val payload = synchronized(lock) {
+            applyDecayLocked(System.currentTimeMillis())
+            topics.forEach { tag ->
+                val updated = (topicWeights[tag] ?: 0.0) + signal.weight
+                topicWeights[tag] = updated.coerceIn(-20.0, 120.0)
+            }
+            if (channel.isNotBlank() && channel != "desconhecido") {
+                val updated = (channelWeights[channel] ?: 0.0) + signal.weight
+                channelWeights[channel] = updated.coerceIn(-20.0, 120.0)
+            }
+            pruneLocked(topicWeights, MAX_TOPICS)
+            pruneLocked(channelWeights, MAX_CHANNELS)
+            serializeLocked()
         }
-
-        ImageViewerOverlay(
-            url = viewerImageUrl,
-            onDismiss = { viewerImageUrl = null },
-        )""",
-        "AccountChannelScreen:render_local_sheet",
-    )
-    return src
-
-
-def patch_shorts_viewmodel(src: str) -> str:
-    src = replace_once(
-        src,
-        "import com.vztechcore.vztune.data.auth.AccountRepo",
-        """import com.vztechcore.vztune.data.auth.AccountRepo
-import com.vztechcore.vztune.ui.components.auth.Auth
-import kotlinx.coroutines.flow.drop""",
-        "ShortsViewModel:imports",
-    )
-    src = replace_once(
-        src,
-        """        viewModelScope.launch {
-            favoriteTracksStore.tracks
-                .map { list -> list.map { StoredTrack.from(it).key }.toSet() }
-                .collect { keys ->
-                    favKeys = keys
-                    _state.update { it.copy(isFavorite = keyOf(it.index) in keys) }
-                }
-        }
+        withContext(Dispatchers.IO) { persist(payload) }
     }""",
-        """        viewModelScope.launch {
-            favoriteTracksStore.tracks
-                .map { list -> list.map { StoredTrack.from(it).key }.toSet() }
-                .collect { keys ->
-                    favKeys = keys
-                    _state.update { it.copy(isFavorite = keyOf(it.index) in keys) }
+        """    private val topicWeights = mutableMapOf<String, Double>()
+    private val channelWeights = mutableMapOf<String, Double>()
+    private var lastDecayMs = 0L
+    private var loadedAccountId: String? = null
+
+    private fun fileFor(accountId: String) = File(context.filesDir, "vztune_short_interest__${accountId}.json")
+
+    private fun ensureLoadedLocked(accountId: String) {
+        if (loadedAccountId == accountId) return
+        loadedAccountId = accountId
+        topicWeights.clear()
+        channelWeights.clear()
+        lastDecayMs = System.currentTimeMillis()
+        runCatching {
+            val f = fileFor(accountId)
+            if (!f.exists()) return@runCatching
+            val root = JSONObject(f.readText())
+            lastDecayMs = root.optLong("lastDecayMs", System.currentTimeMillis())
+            root.optJSONObject("topics")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    topicWeights[k] = obj.optDouble(k, 0.0)
                 }
+            }
+            root.optJSONObject("channels")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    channelWeights[k] = obj.optDouble(k, 0.0)
+                }
+            }
+            applyDecayLocked(System.currentTimeMillis())
         }
-        viewModelScope.launch {
-            Auth.sessionGeneration.drop(1).collect {
-                _state.update {
-                    it.copy(
-                        commentLikedIds = emptySet(),
-                        commentsError = null,
-                    )
-                }
-                val vid = _state.value.items.getOrNull(_state.value.index)?.id
-                if (vid != null && Auth.isLoggedIn) {
-                    runCatching { AccountRepo.checkVideo(vid) }
+    }
+
+    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
+        val accId = ActiveAccountScope.currentId
+        synchronized(lock) { ensureLoadedLocked(accId) }
+    }
+
+    suspend fun recordSignal(track: Track, signal: ShortSignal) {
+        val accId = ActiveAccountScope.currentId
+        val topics = extractTopics(track.title)
+        val channel = track.artist.trim().lowercase()
+        val payload = synchronized(lock) {
+            ensureLoadedLocked(accId)
+            applyDecayLocked(System.currentTimeMillis())
+            topics.forEach { tag ->
+                val updated = (topicWeights[tag] ?: 0.0) + signal.weight
+                topicWeights[tag] = updated.coerceIn(-20.0, 120.0)
+            }
+            if (channel.isNotBlank() && channel != "desconhecido") {
+                val updated = (channelWeights[channel] ?: 0.0) + signal.weight
+                channelWeights[channel] = updated.coerceIn(-20.0, 120.0)
+            }
+            pruneLocked(topicWeights, MAX_TOPICS)
+            pruneLocked(channelWeights, MAX_CHANNELS)
+            serializeLocked()
+        }
+        withContext(Dispatchers.IO) { persist(fileFor(accId), payload) }
+    }""",
+        "ShortInterestStore:body",
+    )
+    src = replace_once(
+        src,
+        """    private fun persist(payload: String) {
+        synchronized(lock) {
+            runCatching {
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp.writeText(payload)
+                if (!tmp.renameTo(file)) {
+                    file.writeText(payload)
+                    tmp.delete()
                 }
             }
         }
     }""",
-        "ShortsViewModel:session_observer",
-    )
-    return src
-
-
-def patch_shorts_screen(src: str) -> str:
-    src = replace_once(
-        src,
-        "    val activeVideoId = state.items.getOrNull(pagerState.settledPage)?.id",
-        """    val activeVideoId = state.items.getOrNull(pagerState.settledPage)?.id
-    val sessionGen by Auth.sessionGeneration.collectAsState()
-    val accountState by com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState()""",
-        "ShortsScreen:session_collect",
-    )
-    src = replace_once(
-        src,
-        "                        icon = if (activeVideoId != null && Auth.isLiked(activeVideoId)) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,",
-        "                        icon = if (sessionGen >= 0L && activeVideoId != null && Auth.isLiked(activeVideoId)) AppIcons.FavoriteFilled else AppIcons.FavoriteOutline,",
-        "ShortsScreen:like_icon",
-    )
-    src = replace_once(
-        src,
-        """                        label = if (Auth.isLoggedIn && com.vztechcore.vztune.data.auth.AccountRepo.account.collectAsState().value.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",""",
-        """                        label = if (sessionGen >= 0L && Auth.isLoggedIn && accountState.myComments.any { it.videoId == activeVideoId && it.text.isNotBlank() }) "Comentado" else panelTotal?.let(::vzShortCount) ?: "",""",
-        "ShortsScreen:comment_label",
-    )
-    src = replace_once(
-        src,
-        "                            ytSubscribed = Auth.isSubscribed(activeVideoId?.let { Auth.shortChannels[it] } ?: activeVideoId),",
-        "                            ytSubscribed = sessionGen >= 0L && Auth.isSubscribed(activeVideoId?.let { Auth.shortChannels[it] } ?: activeVideoId),",
-        "ShortsScreen:subscribe_button",
-    )
-    return src
-
-
-def patch_shorts_comments_panel(src: str) -> str:
-    src = replace_once(
-        src,
-        """    var composerText by rememberSaveable(videoId, Auth.accountRevision) { mutableStateOf("") }
-    var replyTo by remember(videoId, Auth.accountRevision) { mutableStateOf<Comment?>(null) }
-
-    val loggedIn = Auth.isLoggedIn
-    val account by AccountRepo.account.collectAsState()
-    val composerContext = androidx.compose.ui.platform.LocalContext.current
-    val cachedAvatar = remember(loggedIn, Auth.accountRevision, account.channelId) {
-        if (loggedIn) AccountCacheStore.load(composerContext).let {
-            it.avatarUrl.takeIf { _ -> account.channelId == null || it.channelId == account.channelId }
-        } else null
-    }
-    val avatar = listOf(Auth.channelAvatarUrl, account.avatarUrl, cachedAvatar).firstOrNull { !it.isNullOrBlank() }
-    LaunchedEffect(loggedIn, Auth.accountRevision) {
-        if (loggedIn && avatar == null) Auth.refreshAccountName(composerContext)
-    }""",
-        """    val sessionGen by Auth.sessionGeneration.collectAsState()
-    var composerText by rememberSaveable(videoId, sessionGen) { mutableStateOf("") }
-    var replyTo by remember(videoId, sessionGen) { mutableStateOf<Comment?>(null) }
-
-    val loggedIn = sessionGen >= 0L && Auth.isLoggedIn
-    val account by AccountRepo.account.collectAsState()
-    val composerContext = androidx.compose.ui.platform.LocalContext.current
-    val cachedAvatar = remember(loggedIn, sessionGen, account.channelId) {
-        if (loggedIn) AccountCacheStore.load(composerContext).let {
-            it.avatarUrl.takeIf { _ -> account.channelId == null || it.channelId == account.channelId }
-        } else null
-    }
-    val avatar = listOf(Auth.channelAvatarUrl, account.avatarUrl, cachedAvatar).firstOrNull { !it.isNullOrBlank() }
-    LaunchedEffect(loggedIn, sessionGen) {
-        if (loggedIn && avatar == null) Auth.refreshAccountName(composerContext)
-    }""",
-        "ShortsCommentsPanel:session_gen",
-    )
-    return src
-
-
-def patch_artist_subscription_state(src: str) -> str:
-    src = replace_once(
-        src,
-        """    val account by AccountRepo.account.collectAsStateWithLifecycle()
-    val channelId = state.subscriptionChannelId ?: state.artistId.takeIf(validChannelId::matches)
-    val hasAccount = account.isLoggedIn && Auth.isLoggedIn
-    val revision = Auth.accountRevision
-    var confirmed by remember(channelId, hasAccount, revision) { mutableStateOf<Boolean?>(null) }
-    var checking by remember(channelId, hasAccount, revision) { mutableStateOf(false) }
-    var request by remember(channelId, hasAccount, revision) { mutableIntStateOf(0) }
-
-    LaunchedEffect(channelId, hasAccount, revision, request) {""",
-        """    val account by AccountRepo.account.collectAsStateWithLifecycle()
-    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
-    val channelId = state.subscriptionChannelId ?: state.artistId.takeIf(validChannelId::matches)
-    val hasAccount = sessionGen >= 0L && account.isLoggedIn && Auth.isLoggedIn
-    val revision = Auth.accountRevision
-    var confirmed by remember(channelId, hasAccount, revision, sessionGen) { mutableStateOf<Boolean?>(null) }
-    var checking by remember(channelId, hasAccount, revision, sessionGen) { mutableStateOf(false) }
-    var request by remember(channelId, hasAccount, revision, sessionGen) { mutableIntStateOf(0) }
-
-    LaunchedEffect(channelId, hasAccount, revision, sessionGen, request) {""",
-        "ArtistSubscriptionState:session_gen",
-    )
-    return src
-
-
-def patch_artist_screen_sections(src: str) -> str:
-    src = replace_once(
-        src,
-        "import com.vztechcore.vztune.ui.components.auth.Auth\n",
-        "import androidx.lifecycle.compose.collectAsStateWithLifecycle\nimport com.vztechcore.vztune.ui.components.auth.Auth\n",
-        "ArtistScreenSections:import",
-    )
-    src = replace_once(
-        src,
-        """        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val followShape = RoundedCornerShape(50)
-            SubscribeButton(
-                vzSubscribed = state.isFollowing,
-                ytSubscribed = Auth.isSubscribed(state.artistId),
-                hasAccount = Auth.isLoggedIn,
-                onVzToggle = { onFollowClick() },
-                onYtClick = { Auth.openSubscribe(state.artistId) },
-                onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
-            )
-        }""",
-        """        val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()
-        val isOwn = sessionGen >= 0L && Auth.isOwnChannel(state.artistId)
-        if (!isOwn) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val followShape = RoundedCornerShape(50)
-                SubscribeButton(
-                    vzSubscribed = state.isFollowing,
-                    ytSubscribed = sessionGen >= 0L && Auth.isSubscribed(state.artistId),
-                    hasAccount = sessionGen >= 0L && Auth.isLoggedIn,
-                    onVzToggle = { onFollowClick() },
-                    onYtClick = { Auth.openSubscribe(state.artistId) },
-                    onNeedLogin = { loginGateTitle = "Nao da pra se inscrever no YouTube sem conta"; showLoginGate = true },
-                )
-            }
-        }""",
-        "ArtistScreenSections:subscribe",
-    )
-    return src
-
-
-def patch_medialist_viewmodel(src: str) -> str:
-    src = replace_once(
-        src,
-        "import kotlinx.coroutines.flow.asStateFlow",
-        """import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop""",
-        "MediaListViewModel:import_drop",
-    )
-    src = replace_once(
-        src,
-        """        viewModelScope.launch {
-            favoritesStore.contains(route.id).collect { favorite ->
-                _uiState.update { it.copy(isFavorite = favorite) }
-            }
-        }
-    }""",
-        """        viewModelScope.launch {
-            favoritesStore.contains(route.id).collect { favorite ->
-                _uiState.update { it.copy(isFavorite = favorite) }
-            }
-        }
-        viewModelScope.launch {
-            Auth.sessionGeneration.drop(1).collect {
-                if (!_uiState.value.isLocal && isYouTubePlaylistRoute()) {
-                    loadContent()
+        """    private fun persist(target: File, payload: String) {
+        synchronized(lock) {
+            runCatching {
+                val tmp = File(target.parentFile, "${target.name}.tmp")
+                tmp.writeText(payload)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(payload)
+                    tmp.delete()
                 }
             }
         }
     }""",
-        "MediaListViewModel:session_observer",
+        "ShortInterestStore:persist",
     )
     return src
 
 
-def patch_search_all_sections(src: str) -> str:
+MEDIA_LIST_PREFS_KT = """/*
+ * Copyright (C) 2026 VzTechCore
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.vztechcore.vztune.data.prefs.store
+
+import android.content.Context
+import com.vztechcore.vztune.core.domain.search.SortOrder
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class MediaListPreferencesStore @Inject constructor(
+    @ApplicationContext context: Context,
+) {
+    private val prefs = context.getSharedPreferences("vztune_medialists", Context.MODE_PRIVATE)
+
+    private fun sortKey(id: String) = "${ActiveAccountScope.currentId}__sort_$id"
+    private fun manualKey(id: String) = "${ActiveAccountScope.currentId}__manual_$id"
+
+    fun getSortOrder(id: String): SortOrder {
+        val name = prefs.getString(sortKey(id), SortOrder.OLD_TO_RECENT.name)
+        return runCatching { SortOrder.valueOf(name ?: "") }
+            .getOrDefault(SortOrder.OLD_TO_RECENT)
+    }
+
+    fun setSortOrder(id: String, order: SortOrder) {
+        prefs.edit().putString(sortKey(id), order.name).apply()
+    }
+
+    fun getManualOrder(id: String): List<String> {
+        val raw = prefs.getString(manualKey(id), null) ?: return emptyList()
+        return raw.split("\\u0001").filter { it.isNotBlank() }
+    }
+
+    fun setManualOrder(id: String, trackIds: List<String>) {
+        prefs.edit().putString(manualKey(id), trackIds.joinToString("\\u0001")).apply()
+    }
+}
+"""
+
+
+def patch_auth(src: str) -> str:
     src = replace_once(
         src,
-        "    val following by remember(profile.key, follows) { follows(profile) }.collectAsStateWithLifecycle(initialValue = false)",
-        """    val following by remember(profile.key, follows) { follows(profile) }.collectAsStateWithLifecycle(initialValue = false)
-    val sessionGen by Auth.sessionGeneration.collectAsStateWithLifecycle()""",
-        "SearchAllSections:session_collect",
+        "import com.vztechcore.vztune.data.auth.AccountCacheStore",
+        """import com.vztechcore.vztune.data.auth.AccountCacheStore
+import com.vztechcore.vztune.data.prefs.store.ActiveAccountScope""",
+        "Auth:import ActiveAccountScope",
     )
     src = replace_once(
         src,
-        """                    ytSubscribed = Auth.isSubscribed(profile.id),
-                    hasAccount = Auth.isLoggedIn,""",
-        """                    ytSubscribed = sessionGen >= 0L && Auth.isSubscribed(profile.id),
-                    hasAccount = sessionGen >= 0L && Auth.isLoggedIn,""",
-        "SearchAllSections:subscribe",
+        """    private fun bumpGeneration(newKey: String?) {
+        generation++
+        _sessionGeneration.value = generation.toLong()
+        _activeAccountKey.value = newKey
+    }""",
+        """    private fun bumpGeneration(newKey: String?) {
+        ActiveAccountScope.set(newKey)
+        generation++
+        _sessionGeneration.value = generation.toLong()
+        _activeAccountKey.value = newKey
+    }""",
+        "Auth:bumpGeneration",
+    )
+    src = replace_once(
+        src,
+        """                _activeAccountKey.value = activeSaved.id
+                return""",
+        """                _activeAccountKey.value = activeSaved.id
+                ActiveAccountScope.set(activeSaved.id)
+                return""",
+        "Auth:load_local_saved",
+    )
+    src = replace_once(
+        src,
+        """                    _activeAccountKey.value = localFallback.id
+                }
+                return""",
+        """                    _activeAccountKey.value = localFallback.id
+                    ActiveAccountScope.set(localFallback.id)
+                }
+                return""",
+        "Auth:load_local_fallback",
+    )
+    src = replace_once(
+        src,
+        """            _activeAccountKey.value = resolvedKey
+            restoreCookiesToWebView(saved)""",
+        """            _activeAccountKey.value = resolvedKey
+            ActiveAccountScope.set(resolvedKey)
+            restoreCookiesToWebView(saved)""",
+        "Auth:load_youtube",
     )
     return src
-
-
-PATCHES = [
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/navigation/PlaybackChrome.kt", patch_playback_chrome),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/account/AccountScreen.kt", patch_account_screen),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/account/channel/AccountChannelScreen.kt", patch_account_channel_screen),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsViewModel.kt", patch_shorts_viewmodel),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/shorts/ShortsScreen.kt", patch_shorts_screen),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/components/comments/ShortsCommentsPanel.kt", patch_shorts_comments_panel),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/artist/ArtistSubscriptionState.kt", patch_artist_subscription_state),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/artist/ArtistScreenSections.kt", patch_artist_screen_sections),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/medialist/MediaListViewModel.kt", patch_medialist_viewmodel),
-    ("app/src/main/kotlin/com/vztechcore/vztune/ui/screens/search/SearchAllSections.kt", patch_search_all_sections),
-]
 
 
 def main() -> None:
     root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
-    if not (root / "app/src/main/kotlin").is_dir():
+    if not (root / "data/src/main/kotlin").is_dir() or not (root / "app/src/main/kotlin").is_dir():
         raise SystemExit(f"Diretório inválido do projeto VzTune: {root}")
-    print(f"Aplicando Fase 2 (Multi-Conta UI) em: {root}")
-    for rel_path, fn in PATCHES:
-        patch_file(root, rel_path, fn)
-    print("\nFase 2 aplicada com sucesso! (10 arquivos atualizados)")
+    print(f"Aplicando Fase 3 (Isolamento Total de Dados Locais) em: {root}")
+
+    write_new_file(
+        root,
+        "data/src/main/kotlin/com/vztechcore/vztune/data/prefs/store/ActiveAccountScope.kt",
+        ACTIVE_ACCOUNT_SCOPE_KT,
+    )
+    write_new_file(
+        root,
+        "data/src/main/kotlin/com/vztechcore/vztune/data/prefs/store/JsonListStore.kt",
+        JSON_LIST_STORE_KT,
+    )
+    write_new_file(
+        root,
+        "data/src/main/kotlin/com/vztechcore/vztune/data/prefs/store/SearchHistoryStore.kt",
+        SEARCH_HISTORY_STORE_KT,
+    )
+    patch_file(
+        root,
+        "data/src/main/kotlin/com/vztechcore/vztune/data/prefs/store/SeenShortsStore.kt",
+        patch_seen_shorts_store,
+    )
+    patch_file(
+        root,
+        "data/src/main/kotlin/com/vztechcore/vztune/data/prefs/store/ShortInterestStore.kt",
+        patch_short_interest_store,
+    )
+    write_new_file(
+        root,
+        "data/src/main/kotlin/com/vztechcore/vztune/data/prefs/store/MediaListPreferencesStore.kt",
+        MEDIA_LIST_PREFS_KT,
+    )
+    patch_file(
+        root,
+        "app/src/main/kotlin/com/vztechcore/vztune/ui/components/auth/Auth.kt",
+        patch_auth,
+    )
+    print("\nFase 3 aplicada com sucesso! (7 arquivos criados/atualizados)")
 
 
 if __name__ == "__main__":

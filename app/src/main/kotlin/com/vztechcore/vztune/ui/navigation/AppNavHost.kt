@@ -38,6 +38,8 @@ import com.vztechcore.vztune.core.domain.music.Track
 import com.vztechcore.vztune.data.prefs.models.StoredTrack
 import com.vztechcore.vztune.data.prefs.models.isLocalPlaylistId
 import com.vztechcore.vztune.ui.components.AppCredits
+import com.vztechcore.vztune.ui.components.auth.Auth
+import com.vztechcore.vztune.ui.components.auth.LocalAccountSetupSheet
 import com.vztechcore.vztune.ui.components.feedback.EclipseBackground
 import com.vztechcore.vztune.ui.components.notifications.InfoBarHost
 import com.vztechcore.vztune.ui.components.notifications.InfoCenter
@@ -85,6 +87,35 @@ private data class ActiveTrackMenu(
 fun AppNavHost(modifier: Modifier = Modifier) {
     com.vztechcore.vztune.ui.components.auth.YouTubeActions()
     val navController = rememberNavController()
+    var showLocalSetup by remember {
+        mutableStateOf(
+            !Auth.hasCompletedLocalSetup &&
+                !Auth.isLoggedIn &&
+                !Auth.isIncognito &&
+                Auth.savedAccounts.isEmpty(),
+        )
+    }
+    if (showLocalSetup) {
+        LocalAccountSetupSheet(
+            onCreate = { name, uri ->
+                Auth.createOrUpdateLocalAccount(
+                    context = navController.context,
+                    name = name,
+                    avatarUri = uri,
+                )
+                showLocalSetup = false
+            },
+            onSkip = {
+                Auth.markLocalSetupSkipped(navController.context)
+                showLocalSetup = false
+            },
+            onGoYouTubeLogin = {
+                Auth.markLocalSetupSkipped(navController.context)
+                showLocalSetup = false
+                navController.navigate(Routes.Login) { launchSingleTop = true }
+            },
+        )
+    }
     fun openLibraryShort(track: Track, items: List<Track>) {
         val feed = (items.ifEmpty { listOf(track) }).distinctBy { it.id }
         val index = feed.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
@@ -628,10 +659,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 
                 composable<Routes.Artist> { entry ->
                     val visit = entry.toRoute<Routes.Artist>()
-                    if (com.vztechcore.vztune.ui.components.auth.Auth.isLoggedIn &&
-                        !com.vztechcore.vztune.ui.components.auth.Auth.channelId.isNullOrBlank() &&
-                        visit.id == com.vztechcore.vztune.ui.components.auth.Auth.channelId
-                    ) {
+                    if (Auth.isOwnChannel(visit.id)) {
                         LaunchedEffect(visit.id) {
                             navController.navigate(Routes.Account) {
                                 popUpTo(entry.destination.id) { inclusive = true }

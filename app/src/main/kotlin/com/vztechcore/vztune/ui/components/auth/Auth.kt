@@ -6,10 +6,12 @@
 package com.vztechcore.vztune.ui.components.auth
 
 import com.vztechcore.vztune.data.auth.AccountCacheStore
+import com.vztechcore.vztune.data.auth.AccountAvatarStorage
 import com.vztechcore.vztune.data.auth.AccountRepo
 import com.vztechcore.vztune.data.auth.AccountRepository
 
 import android.content.Context
+import android.net.Uri
 import com.vztechcore.vztune.ui.components.notifications.InfoCenter
 import com.vztechcore.vztune.ui.components.notifications.actionForType
 import com.vztechcore.vztune.ui.components.notifications.extractHttpCode
@@ -33,6 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -56,6 +61,8 @@ object Auth {
     private const val KEY_SAVED_ACCOUNTS = "saved_accounts_json"
     private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
     private const val KEY_INCOGNITO = "incognito_mode"
+    private const val KEY_LOCAL_SETUP_DONE = "local_setup_done"
+    const val LOCAL_ACCOUNT_ID = "local_default"
     private const val WEB_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
     private const val WEB_CLIENT_VERSION = "2.20261120.00.00"
     private const val WEB_ORIGIN = "https://www.youtube.com"
@@ -66,8 +73,30 @@ object Auth {
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private const val ORIGIN = "https://music.youtube.com"
 
+    enum class AccountType { YOUTUBE, LOCAL, INCOGNITO }
+
     @Volatile private var generation = 0
     internal val accountRevision get() = generation
+    private val _sessionGeneration = MutableStateFlow(0L)
+    val sessionGeneration: StateFlow<Long> = _sessionGeneration.asStateFlow()
+    private val _activeAccountKey = MutableStateFlow<String?>(null)
+    val activeAccountKey: StateFlow<String?> = _activeAccountKey.asStateFlow()
+    var activeAccountType by mutableStateOf(AccountType.LOCAL)
+        private set
+    var hasCompletedLocalSetup by mutableStateOf(false)
+        private set
+
+    private fun bumpGeneration(newKey: String?) {
+        generation++
+        _sessionGeneration.value = generation.toLong()
+        _activeAccountKey.value = newKey
+    }
+
+    fun isOwnChannel(id: String?): Boolean {
+        if (id.isNullOrBlank()) return false
+        if (activeAccountType != AccountType.YOUTUBE) return false
+        return !channelId.isNullOrBlank() && id == channelId
+    }
     internal var channelAvatarUrl by mutableStateOf<String?>(null)
         private set
     internal var channelBannerUrl by mutableStateOf<String?>(null)
@@ -139,6 +168,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
         val description: String?,
         val cookieHeader: String,
         val sapisid: String,
+        val type: AccountType = AccountType.YOUTUBE,
     )
 
     fun parseCookies(header: String?): Map<String, String> {
@@ -204,7 +234,9 @@ internal data class Action(val type: String, val id: String, val text: String? =
             savedAccounts = loadSavedAccounts(prefs)
             activeAccountId = prefs.getString(KEY_ACTIVE_ACCOUNT_ID, null)?.takeIf { it.isNotBlank() }
             isIncognito = prefs.getBoolean(KEY_INCOGNITO, false)
+            hasCompletedLocalSetup = prefs.getBoolean(KEY_LOCAL_SETUP_DONE, false) || savedAccounts.isNotEmpty()
             if (isIncognito) {
+                activeAccountType = AccountType.INCOGNITO
                 session = null
                 channelName = null
                 channelId = null
@@ -212,12 +244,39 @@ internal data class Action(val type: String, val id: String, val text: String? =
                 channelAvatarUrl = null
                 channelBannerUrl = null
                 channelDescription = null
+                _activeAccountKey.value = null
+                return
+            }
+            val activeSaved = savedAccounts.firstOrNull { it.id == activeAccountId }
+            if (activeSaved?.type == AccountType.LOCAL) {
+                activeAccountType = AccountType.LOCAL
+                session = null
+                channelName = activeSaved.channelName ?: "Conta local"
+                channelId = null
+                channelHandle = null
+                channelAvatarUrl = activeSaved.avatarUrl
+                channelBannerUrl = activeSaved.bannerUrl
+                channelDescription = activeSaved.description
+                _activeAccountKey.value = activeSaved.id
                 return
             }
             val saved = prefs.getString(KEY_COOKIE, null).orEmpty()
-            if (saved.isBlank()) return
+            if (saved.isBlank()) {
+                val localFallback = savedAccounts.firstOrNull { it.type == AccountType.LOCAL }
+                if (localFallback != null) {
+                    activeAccountType = AccountType.LOCAL
+                    activeAccountId = localFallback.id
+                    channelName = localFallback.channelName ?: "Conta local"
+                    channelAvatarUrl = localFallback.avatarUrl
+                    channelBannerUrl = localFallback.bannerUrl
+                    channelDescription = localFallback.description
+                    _activeAccountKey.value = localFallback.id
+                }
+                return
+            }
             val sapisid = sapisidFromHeader(saved) ?: return
             if (!isValidCookieHeader(saved)) return
+            activeAccountType = AccountType.YOUTUBE
             session = CookieSession(saved, sapisid)
             channelName = prefs.getString(KEY_CHANNEL, null) ?: "Conta conectada"
             channelId = prefs.getString(KEY_CHANNEL_ID, null)?.takeIf { it.isNotBlank() }
@@ -225,6 +284,9 @@ internal data class Action(val type: String, val id: String, val text: String? =
             channelAvatarUrl = prefs.getString(KEY_AVATAR, null)?.takeIf { it.isNotBlank() }
             channelBannerUrl = prefs.getString(KEY_BANNER, null)?.takeIf { it.isNotBlank() }
             channelDescription = prefs.getString(KEY_DESCRIPTION, null)?.takeIf { it.isNotBlank() }
+            val resolvedKey = channelId ?: activeAccountId ?: "acc_${sha1Hex(sapisid).take(12)}"
+            activeAccountId = resolvedKey
+            _activeAccountKey.value = resolvedKey
             restoreCookiesToWebView(saved)
         } catch (_: Exception) {
 
@@ -237,26 +299,40 @@ internal data class Action(val type: String, val id: String, val text: String? =
         val merged = mergeCookieHeaders(musicCookie, youtubeCookie)
         if (!isValidCookieHeader(merged)) return false
         val sapisid = sapisidFromHeader(merged) ?: return false
-        generation++
+        if (activeAccountKey.value != null && !isIncognito) {
+            runCatching { AccountRepo.saveCurrentToCache() }
+            if (session != null || activeAccountType == AccountType.LOCAL) {
+                runCatching { upsertCurrentAccount(context) }
+            }
+        }
+        val tempKey = "acc_${sha1Hex(sapisid).take(12)}"
+        isIncognito = false
+        activeAccountType = AccountType.YOUTUBE
+        activeAccountId = tempKey
+        hasCompletedLocalSetup = true
         channelAvatarUrl = null
         channelBannerUrl = null
         channelId = null
+        channelHandle = null
+        channelDescription = null
         shortChannels.clear()
         liked.clear()
         subscriptions.clear()
-        runCatching { AccountCacheStore.clear(context) }
         session = CookieSession(merged, sapisid)
-        channelName = null
-        AccountRepo.onSessionChanged()
-        if (channelName.isNullOrBlank()) channelName = "Conta conectada"
+        channelName = "Conta conectada"
+        bumpGeneration(tempKey)
         try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_COOKIE, merged)
                 .putString(KEY_CHANNEL, channelName)
+                .putString(KEY_ACTIVE_ACCOUNT_ID, tempKey)
+                .putBoolean(KEY_INCOGNITO, false)
+                .putBoolean(KEY_LOCAL_SETUP_DONE, true)
                 .apply()
             restoreCookiesToWebView(merged)
         } catch (_: Exception) {
         }
+        AccountRepo.onSessionChanged()
         return true
     }
 
@@ -522,8 +598,11 @@ internal data class Action(val type: String, val id: String, val text: String? =
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
-                val cookie = o.optString("cookie").takeIf { it.isNotBlank() } ?: continue
-                val sap = o.optString("sapisid").takeIf { it.isNotBlank() } ?: continue
+                val typeName = o.optString("type").ifBlank { AccountType.YOUTUBE.name }
+                val type = runCatching { AccountType.valueOf(typeName) }.getOrDefault(AccountType.YOUTUBE)
+                val cookie = o.optString("cookie")
+                val sap = o.optString("sapisid")
+                if (type == AccountType.YOUTUBE && (cookie.isBlank() || sap.isBlank())) continue
                 list.add(
                     SavedAccount(
                         id = id,
@@ -535,6 +614,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
                         description = o.optString("description").takeIf { it.isNotBlank() },
                         cookieHeader = cookie,
                         sapisid = sap,
+                        type = type,
                     ),
                 )
             }
@@ -556,6 +636,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
                     put("description", a.description ?: "")
                     put("cookie", a.cookieHeader)
                     put("sapisid", a.sapisid)
+                    put("type", a.type.name)
                 },
             )
         }
@@ -566,12 +647,71 @@ internal data class Action(val type: String, val id: String, val text: String? =
             .apply()
     }
 
+    fun markLocalSetupSkipped(context: Context) {
+        hasCompletedLocalSetup = true
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_LOCAL_SETUP_DONE, true)
+            .apply()
+    }
+
+    fun createOrUpdateLocalAccount(context: Context, name: String, avatarUri: Uri? = null) {
+        val cleanName = name.trim().ifBlank { "Conta local" }
+        val existing = savedAccounts.firstOrNull { it.id == LOCAL_ACCOUNT_ID && it.type == AccountType.LOCAL }
+        val copiedAvatar = avatarUri?.let { AccountAvatarStorage.copyAvatarToInternal(context, LOCAL_ACCOUNT_ID, it) }
+            ?: existing?.avatarUrl
+        val entry = SavedAccount(
+            id = LOCAL_ACCOUNT_ID,
+            channelName = cleanName,
+            channelId = null,
+            handle = null,
+            avatarUrl = copiedAvatar,
+            bannerUrl = existing?.bannerUrl,
+            description = existing?.description,
+            cookieHeader = "",
+            sapisid = "",
+            type = AccountType.LOCAL,
+        )
+        val current = savedAccounts.toMutableList()
+        val idx = current.indexOfFirst { it.id == LOCAL_ACCOUNT_ID }
+        if (idx >= 0) current[idx] = entry else current.add(0, entry)
+        savedAccounts = current
+        hasCompletedLocalSetup = true
+        persistSavedAccounts(context, current)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_LOCAL_SETUP_DONE, true)
+            .apply()
+        switchAccount(context, LOCAL_ACCOUNT_ID)
+    }
+
     private fun upsertCurrentAccount(context: Context) {
+        if (isIncognito) return
+        if (activeAccountType == AccountType.LOCAL) {
+            val key = activeAccountId ?: LOCAL_ACCOUNT_ID
+            val entry = SavedAccount(
+                id = key,
+                channelName = channelName ?: "Conta local",
+                channelId = null,
+                handle = null,
+                avatarUrl = channelAvatarUrl,
+                bannerUrl = channelBannerUrl,
+                description = channelDescription,
+                cookieHeader = "",
+                sapisid = "",
+                type = AccountType.LOCAL,
+            )
+            val current = savedAccounts.toMutableList()
+            val idx = current.indexOfFirst { it.id == key }
+            if (idx >= 0) current[idx] = entry else current.add(0, entry)
+            savedAccounts = current
+            persistSavedAccounts(context, current)
+            return
+        }
         val sess = session ?: return
         val accountKey = channelId?.takeIf { it.isNotBlank() }
             ?: activeAccountId?.takeIf { it.isNotBlank() }
             ?: "acc_${sha1Hex(sess.sapisid).take(12)}"
         activeAccountId = accountKey
+        _activeAccountKey.value = accountKey
         val entry = SavedAccount(
             id = accountKey,
             channelName = channelName,
@@ -582,6 +722,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
             description = channelDescription,
             cookieHeader = sess.cookieHeader,
             sapisid = sess.sapisid,
+            type = AccountType.YOUTUBE,
         )
         val current = savedAccounts.toMutableList()
         val idxExisting = current.indexOfFirst { it.id == accountKey || (!channelId.isNullOrBlank() && it.channelId == channelId) }
@@ -598,34 +739,63 @@ internal data class Action(val type: String, val id: String, val text: String? =
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (savedAccounts.isEmpty()) savedAccounts = loadSavedAccounts(prefs)
         val target = savedAccounts.firstOrNull { it.id == accountId } ?: return
-        generation++
+        if (!isIncognito && activeAccountKey.value != null) {
+            runCatching { AccountRepo.saveCurrentToCache() }
+            runCatching { upsertCurrentAccount(context) }
+        }
+        shortChannels.clear()
+        liked.clear()
+        subscriptions.clear()
         isIncognito = false
         activeAccountId = target.id
-        session = CookieSession(target.cookieHeader, target.sapisid)
-        channelName = target.channelName
-        channelId = target.channelId
-        channelHandle = target.handle
-        channelAvatarUrl = target.avatarUrl
-        channelBannerUrl = target.bannerUrl
-        channelDescription = target.description
-        prefs.edit()
-            .putString(KEY_COOKIE, target.cookieHeader)
-            .putString(KEY_CHANNEL, target.channelName)
-            .putString(KEY_CHANNEL_ID, target.channelId)
-            .putString(KEY_HANDLE, target.handle)
-            .putString(KEY_AVATAR, target.avatarUrl)
-            .putString(KEY_BANNER, target.bannerUrl)
-            .putString(KEY_DESCRIPTION, target.description)
-            .putString(KEY_ACTIVE_ACCOUNT_ID, target.id)
-            .putBoolean(KEY_INCOGNITO, false)
-            .apply()
+        activeAccountType = target.type
+        if (target.type == AccountType.LOCAL) {
+            session = null
+            channelName = target.channelName ?: "Conta local"
+            channelId = null
+            channelHandle = null
+            channelAvatarUrl = target.avatarUrl
+            channelBannerUrl = target.bannerUrl
+            channelDescription = target.description
+            prefs.edit()
+                .putString(KEY_ACTIVE_ACCOUNT_ID, target.id)
+                .putBoolean(KEY_INCOGNITO, false)
+                .apply()
+        } else {
+            session = CookieSession(target.cookieHeader, target.sapisid)
+            channelName = target.channelName
+            channelId = target.channelId
+            channelHandle = target.handle
+            channelAvatarUrl = target.avatarUrl
+            channelBannerUrl = target.bannerUrl
+            channelDescription = target.description
+            prefs.edit()
+                .putString(KEY_COOKIE, target.cookieHeader)
+                .putString(KEY_CHANNEL, target.channelName)
+                .putString(KEY_CHANNEL_ID, target.channelId)
+                .putString(KEY_HANDLE, target.handle)
+                .putString(KEY_AVATAR, target.avatarUrl)
+                .putString(KEY_BANNER, target.bannerUrl)
+                .putString(KEY_DESCRIPTION, target.description)
+                .putString(KEY_ACTIVE_ACCOUNT_ID, target.id)
+                .putBoolean(KEY_INCOGNITO, false)
+                .apply()
+            restoreCookiesToWebView(target.cookieHeader)
+        }
+        bumpGeneration(target.id)
         AccountRepo.onSessionChanged()
     }
 
     fun enableIncognito(context: Context) {
-        if (session != null) upsertCurrentAccount(context)
-        generation++
+        if (!isIncognito && activeAccountKey.value != null) {
+            runCatching { AccountRepo.saveCurrentToCache() }
+            runCatching { upsertCurrentAccount(context) }
+        }
+        shortChannels.clear()
+        liked.clear()
+        subscriptions.clear()
         isIncognito = true
+        activeAccountType = AccountType.INCOGNITO
         session = null
         channelName = null
         channelId = null
@@ -636,6 +806,7 @@ internal data class Action(val type: String, val id: String, val text: String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_INCOGNITO, true)
             .apply()
+        bumpGeneration(null)
         AccountRepo.onSessionChanged()
     }
 
@@ -649,7 +820,9 @@ internal data class Action(val type: String, val id: String, val text: String? =
             switchAccount(context, targetId)
         } else {
             isIncognito = false
+            activeAccountType = AccountType.LOCAL
             prefs.edit().putBoolean(KEY_INCOGNITO, false).apply()
+            bumpGeneration(null)
         }
     }
 

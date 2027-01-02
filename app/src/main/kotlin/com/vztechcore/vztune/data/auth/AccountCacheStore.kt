@@ -30,7 +30,8 @@ data class CachedAccount(
 
 object AccountCacheStore {
     private const val PREFS = "vztune_account_cache"
-    private const val KEY_JSON = "account_json_v2"
+    private const val KEY_JSON_LEGACY = "account_json_v2"
+    private const val KEY_PREFIX = "account_json_v3_"
 
     private const val KEY_LIKED = "liked_ids"
     private const val KEY_SUBS = "subscribed_ids"
@@ -38,46 +39,101 @@ object AccountCacheStore {
     private const val KEY_LAST_SYNC = "last_sync_millis"
     private const val KEY_CHANNEL_NAME = "channel_name"
 
+    private fun keyFor(accountId: String): String {
+        val clean = accountId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        return "$KEY_PREFIX$clean"
+    }
+
     fun load(context: Context): CachedAccount {
+        return load(context, Auth.activeAccountKey.value)
+    }
+
+    fun load(context: Context, accountId: String?): CachedAccount {
+        if (accountId.isNullOrBlank()) return CachedAccount()
         return try {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val json = prefs.getString(KEY_JSON, null)
+            val scopedKey = keyFor(accountId)
+            val json = prefs.getString(scopedKey, null)
             if (!json.isNullOrBlank()) return fromJson(json)
 
-            CachedAccount(
-                likedVideoIds = prefs.getStringSet(KEY_LIKED, emptySet())?.toSet().orEmpty(),
-                subscribedChannelIds = prefs.getStringSet(KEY_SUBS, emptySet())?.toSet().orEmpty(),
-                myCommentedVideoIds = prefs.getStringSet(KEY_COMMENTED, emptySet())?.toSet().orEmpty(),
-                lastSyncMillis = prefs.getLong(KEY_LAST_SYNC, 0L),
-                channelName = prefs.getString(KEY_CHANNEL_NAME, null)
-            )
-        } catch (_: Exception) { CachedAccount() }
+            // Migração automática do cache v2 legado apenas para a primeira conta que carregar
+            val legacy = prefs.getString(KEY_JSON_LEGACY, null)
+            if (!legacy.isNullOrBlank()) {
+                val migrated = fromJson(legacy)
+                if (migrated.channelId.isNullOrBlank() || migrated.channelId == accountId) {
+                    prefs.edit()
+                        .putString(scopedKey, legacy)
+                        .remove(KEY_JSON_LEGACY)
+                        .apply()
+                    return migrated
+                }
+            }
+
+            if (prefs.contains(KEY_LIKED) || prefs.contains(KEY_SUBS)) {
+                val old = CachedAccount(
+                    likedVideoIds = prefs.getStringSet(KEY_LIKED, emptySet())?.toSet().orEmpty(),
+                    subscribedChannelIds = prefs.getStringSet(KEY_SUBS, emptySet())?.toSet().orEmpty(),
+                    myCommentedVideoIds = prefs.getStringSet(KEY_COMMENTED, emptySet())?.toSet().orEmpty(),
+                    lastSyncMillis = prefs.getLong(KEY_LAST_SYNC, 0L),
+                    channelName = prefs.getString(KEY_CHANNEL_NAME, null)
+                )
+                save(context, accountId, old)
+                prefs.edit()
+                    .remove(KEY_LIKED)
+                    .remove(KEY_SUBS)
+                    .remove(KEY_COMMENTED)
+                    .remove(KEY_LAST_SYNC)
+                    .remove(KEY_CHANNEL_NAME)
+                    .apply()
+                return old
+            }
+
+            CachedAccount()
+        } catch (_: Exception) {
+            CachedAccount()
+        }
     }
 
     fun save(context: Context, cached: CachedAccount) {
+        save(context, Auth.activeAccountKey.value, cached)
+    }
+
+    fun save(context: Context, accountId: String?, cached: CachedAccount) {
+        if (accountId.isNullOrBlank()) return
         try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_JSON, toJson(cached))
+                .putString(keyFor(accountId), toJson(cached))
                 .apply()
         } catch (_: Exception) { }
     }
 
     fun saveSnapshot(context: Context, liked: Set<String>, subscribed: Set<String>, commented: Set<String>, lastSync: Long, channelName: String?) {
-        val old = load(context)
-        save(context, old.copy(likedVideoIds = liked, subscribedChannelIds = subscribed, myCommentedVideoIds = commented, lastSyncMillis = lastSync, channelName = channelName))
+        val accId = Auth.activeAccountKey.value ?: return
+        val old = load(context, accId)
+        save(context, accId, old.copy(likedVideoIds = liked, subscribedChannelIds = subscribed, myCommentedVideoIds = commented, lastSyncMillis = lastSync, channelName = channelName))
     }
 
     fun saveActions(context: Context, liked: Map<String, Boolean>, subscriptions: Map<String, Boolean>, channelName: String?) {
-        val old = load(context)
-        save(context, old.copy(
+        val accId = Auth.activeAccountKey.value ?: return
+        val old = load(context, accId)
+        save(context, accId, old.copy(
             likedVideoIds = liked.filterValues { it }.keys.toSet(),
             subscribedChannelIds = subscriptions.filterValues { it }.keys.toSet(),
             channelName = channelName
         ))
     }
 
+    fun clearAccount(context: Context, accountId: String?) {
+        if (accountId.isNullOrBlank()) return
+        try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove(keyFor(accountId))
+                .apply()
+        } catch (_: Exception) { }
+    }
+
     fun clear(context: Context) {
-        try { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() } catch (_: Exception) { }
+        clearAccount(context, Auth.activeAccountKey.value)
     }
 
     private fun toJson(c: CachedAccount): String {

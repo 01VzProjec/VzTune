@@ -42,6 +42,42 @@ class CookieAccountRepository(
     fun resetAccountState() {
         stateFlow.value = AccountState(isLoggedIn = Auth.isLoggedIn, syncSettings = stateFlow.value.syncSettings)
     }
+
+    fun persistCurrentSnapshot() {
+        if (Auth.isIncognito || Auth.activeAccountKey.value.isNullOrBlank()) return
+        persistCurrent()
+    }
+
+    fun reloadForActiveAccount() {
+        val accKey = Auth.activeAccountKey.value
+        val settings = SyncSettingsStore.load(appContext)
+        if (Auth.isIncognito || accKey.isNullOrBlank()) {
+            stateFlow.value = AccountState(isLoggedIn = false, syncSettings = settings)
+            pushToVzAuth(emptySet(), emptySet())
+            return
+        }
+        val cached = AccountCacheStore.load(appContext, accKey)
+        stateFlow.value = AccountState(
+            isLoggedIn = Auth.isLoggedIn,
+            channelName = Auth.channelName ?: cached.channelName,
+            channelId = Auth.channelId ?: cached.channelId,
+            avatarUrl = Auth.channelAvatarUrl ?: cached.avatarUrl,
+            bannerUrl = Auth.channelBannerUrl ?: cached.bannerUrl,
+            likedVideoIds = cached.likedVideoIds,
+            likedMusicIds = cached.likedMusicIds,
+            subscribedChannelIds = cached.subscribedChannelIds,
+            subscribedChannels = cached.subscribedChannels,
+            myCommentedVideoIds = cached.myCommentedVideoIds,
+            myComments = cached.myComments,
+            myPlaylists = cached.myPlaylists,
+            myPublishedVideos = cached.myPublishedVideos,
+            allTags = cached.allTags,
+            lastSyncMillis = cached.lastSyncMillis,
+            syncSettings = settings,
+            connection = if (Auth.isLoggedIn) ConnectionState.ONLINE else ConnectionState.OFFLINE,
+        )
+        pushToVzAuth(cached.likedVideoIds, cached.subscribedChannelIds)
+    }
     companion object {
         private const val YT_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
         private const val WEB_REMIX_VERSION = "1.20261120.01.00"
@@ -86,8 +122,10 @@ class CookieAccountRepository(
         return try { Auth.liked.filterValues { it }.keys.toSet() to Auth.subscriptions.filterValues { it }.keys.toSet() } catch (_: Exception) { emptySet<String>() to emptySet<String>() }
     }
     private fun persistCurrent() {
+        val accKey = Auth.activeAccountKey.value ?: return
+        if (Auth.isIncognito) return
         val s = stateFlow.value
-        AccountCacheStore.save(appContext, CachedAccount(s.likedVideoIds, s.likedMusicIds, s.subscribedChannelIds, s.subscribedChannels, s.myCommentedVideoIds, s.myComments, s.myPlaylists, s.myPublishedVideos, s.allTags, s.lastSyncMillis, s.channelName, s.channelId, s.avatarUrl, s.bannerUrl))
+        AccountCacheStore.save(appContext, accKey, CachedAccount(s.likedVideoIds, s.likedMusicIds, s.subscribedChannelIds, s.subscribedChannels, s.myCommentedVideoIds, s.myComments, s.myPlaylists, s.myPublishedVideos, s.allTags, s.lastSyncMillis, s.channelName, s.channelId, s.avatarUrl, s.bannerUrl))
     }
     fun updateSettings(settings: SyncSettings) {
         SyncSettingsStore.save(appContext, settings)

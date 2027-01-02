@@ -53,8 +53,11 @@ object AccountRepo {
     suspend fun addComment(id: String, text: String, ctx: Context, parentId: String? = null) = impl?.addComment(id, text, ctx, parentId) ?: AccountResult.NeedsLogin
     suspend fun likeComment(id: String, like: Boolean, ctx: Context) = impl?.likeComment(id, like, ctx) ?: AccountResult.NeedsLogin
     fun updateSettings(s: SyncSettings) { impl?.updateSettings(s) }
+    fun saveCurrentToCache() {
+        impl?.persistCurrentSnapshot()
+    }
     fun onSessionChanged() {
-        impl?.resetAccountState()
+        impl?.reloadForActiveAccount()
         if (Auth.isLoggedIn) scope.launch { runCatching { impl?.sync(force = true) } }
     }
 }
